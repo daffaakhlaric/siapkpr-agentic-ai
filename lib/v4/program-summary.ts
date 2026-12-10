@@ -2,8 +2,8 @@
 // Semua angka diturunkan dari state V4 (program, pembayaran, fasilitas, skor). Yang belum ada bernilai null.
 import type { Program, State } from "./engine";
 
-export type ProgramKind = "debt" | "saving";
-export const programLabels: Record<ProgramKind, string> = { debt: "Pelunasan utang", saving: "Save to Own" };
+export type ProgramKind = "debt" | "saving" | "sto";
+export const programLabels: Record<ProgramKind, string> = { debt: "Pelunasan utang", saving: "Save to Own", sto: "Save to Own" };
 export type RowStatus = "paid" | "pending" | "rejected" | "overdue" | "next" | "upcoming";
 export const rowStatusLabels: Record<RowStatus, string> = {
   paid: "Terverifikasi",

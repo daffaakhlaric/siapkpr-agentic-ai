@@ -25,6 +25,7 @@ import {
   allocate,
 } from "./finance";
 import { monthDate } from "../v2/calculations";
+import { applySto } from "./sto-engine";
 import { racWeights, draftRules, Rule, scoreModel, validateModel, upgradeRules } from "./rac";
 export type Schedule = {
   month: number;
@@ -38,7 +39,7 @@ export type Schedule = {
 };
 export type Program = {
   id: string;
-  kind: "saving" | "debt";
+  kind: "saving" | "debt" | "sto";
   status: "draft" | "active" | "completed";
   terms: any;
   schedule: Schedule[];
@@ -257,7 +258,7 @@ export function milestones(s: State, today: string) {
           program: p.id,
           track: p.kind,
           title:
-            (p.kind === "saving" ? "Tabungan" : "Pelunasan") +
+            (p.kind === "saving" ? "Tabungan" : p.kind === "sto" ? "Save to Own" : "Pelunasan") +
             " bulan " +
             row.month,
           due: row.due,
@@ -280,6 +281,7 @@ export function milestones(s: State, today: string) {
             (x) => x.program === p.id && x.month === row.month,
           ),
           facility: row.facility,
+          facilities: [row.facility, ...(((row as any).debts || []) as { facility: string }[]).map((d) => d.facility)].filter(Boolean) as string[],
         };
       });
       const step = (key: string, title: string, done: boolean) => ({
@@ -309,15 +311,18 @@ export function milestones(s: State, today: string) {
             ].map((t, i) => step("prep" + i, t, true))
           : []),
         ...rows,
-        ...(p.kind === "saving"
+        ...(p.kind === "saving" || p.kind === "sto"
           ? [
               step(
                 "dp",
                 "Target DP terverifikasi",
-                p.terms.calculation.initial + totals(s, p.id).saving >=
+                (p.kind === "sto" ? p.terms.initial : p.terms.calculation.initial) + totals(s, p.id).saving >=
                   p.terms.target,
               ),
             ]
+          : []),
+        ...(p.kind === "saving"
+          ? []
           : p.terms.facilities.flatMap((f: any) => {
               const closed = s.obligations.some(
                 (o) => o.id === f.id && o.owner === f.owner && o.closed,
@@ -326,9 +331,10 @@ export function milestones(s: State, today: string) {
                 step(
                   "paid" + f.id,
                   "Pembayaran " + f.lender + " terverifikasi",
-                  rows
-                    .filter((r) => r.facility === f.owner + ":" + f.id)
-                    .every((r) => r.status === "completed"),
+                  rows.some((r) => r.facilities.includes(f.owner + ":" + f.id)) &&
+                    rows
+                      .filter((r) => r.facilities.includes(f.owner + ":" + f.id))
+                      .every((r) => r.status === "completed"),
                 ),
                 step(
                   "closure" + f.id,
@@ -554,7 +560,8 @@ export function transition(
     applyBankStatements(s,action,b,actor,role,at,eventId) ||
     applyFinancialDocument(s,action,b,actor,role,at,eventId) ||
     applyEnrichment(s, action, b, actor, at) ||
-    applyDeclaration(s, action, b, actor, role, at, eventId)
+    applyDeclaration(s, action, b, actor, role, at, eventId) ||
+    applySto(s, action, b, actor, role, at, eventId)
   ) {
   } else if(action==='project-label'){
     requireValue(['organization_admin','super_admin','bank_admin'].includes(role),'Pemetaan proyek memerlukan administrator');s.project_label={name:text.parse(b.name),reference:text.parse(b.reference),actor,at};
@@ -601,7 +608,7 @@ export function transition(
       !s.programs.some(
         (x) =>
           x.status !== "draft" &&
-          x.kind === "debt" &&
+          (x.kind === "debt" || x.kind === "sto") &&
           x.terms.facilities.some(
             (f: any) => f.id === p.id && f.owner === p.owner,
           ),
@@ -716,7 +723,13 @@ export function transition(
   } else if (action === "activate") {
     const p = program();
     requireValue(p.status === "draft", "Program sudah diaktifkan");
-    if (s.declaration_policy?.required_on_activation)
+    // Save to Own terpadu: SP wajib sudah ditandatangani dan diverifikasi sebelum program jalan.
+    if (p.kind === "sto")
+      requireValue(
+        (s.declarations || []).some((d) => d.type === ("sto" as any) && d.program === p.id && d.status === "verified"),
+        "Surat pernyataan Save to Own belum ditandatangani dan diverifikasi",
+      );
+    if (s.declaration_policy?.required_on_activation && p.kind !== "sto")
       requireValue(
         declarationGaps(s, p.kind, p.id, today).length === 0,
         "Deklarasi wajib belum diverifikasi dengan template yang disetujui legal",
@@ -737,14 +750,15 @@ export function transition(
         (x) =>
           x.id !== p.id &&
           x.status === "active" &&
-          (p.kind === "saving"
-            ? x.kind === "saving"
-            : x.kind === "debt" &&
-              x.terms.facilities.some((f: any) =>
-                p.terms.facilities.some(
+          ((p.kind === "saving" && x.kind === "saving") ||
+            (p.kind === "sto" && x.kind === "sto") ||
+            (p.kind !== "saving" &&
+              (x.kind === "debt" || x.kind === "sto") &&
+              (x.terms.facilities || []).some((f: any) =>
+                (p.terms.facilities || []).some(
                   (g: any) => g.id === f.id && g.owner === f.owner,
                 ),
-              )),
+              ))),
       ),
       "Ada program aktif untuk target/fasilitas yang sama",
     );
@@ -818,8 +832,9 @@ export function transition(
     const p = s.payments.find((p) => p.id === b.id);
     requireValue(p && p.status === "verified", "Hanya pembayaran terverifikasi yang bisa dibatalkan");
     const line = s.programs.find((x) => x.id === p.program)?.schedule.find((r) => r.month === p.month) as any;
+    const lineFacilities: string[] = [line?.facility, ...((line?.debts || []) as { facility: string }[]).map((d) => d.facility)].filter(Boolean);
     requireValue(
-      !line?.facility || !s.obligations.some((o) => o.owner + ":" + o.id === line.facility && o.closed),
+      !s.obligations.some((o) => lineFacilities.includes(o.owner + ":" + o.id) && o.closed),
       "Fasilitas sudah dikonfirmasi lunas; validasi tidak bisa dibatalkan",
     );
     p.status = "reversed";
