@@ -31,6 +31,16 @@ export function getMilestoneStatus(c: Customer, today: string) {
   };
 }
 
+/** Save to Own terpadu yang aktif: jadwal, bulan berjalan, dan progres DP. */
+export function getStoStatus(c: Customer, today: string) {
+  const v = activeView(c, "sto", today);
+  if (!v) return null;
+  return { programId: v.program.id, rows: v.rows, months: v.months, current: v.months.find((m) => !m.done) ?? null, collected: v.collected, target: v.target, percent: v.collectedPct, settled: v.settled, facilities: v.facilities, schedule: v.program.schedule as any[], next: v.next };
+}
+/** Tugas milestone yang dicentang admin dan masih terbuka (janji "tidak menambah utang" tidak ditagih). */
+export const openAdminTasks = (row: { tasks: { kind?: string; done: boolean; label: string }[] }) =>
+  row.tasks.filter((t) => !t.done && (t.kind === "account" || t.kind === "custom"));
+
 /** Hanya arah perubahan skor, tanpa angkanya. */
 export function getRescoreResult(c: Customer): { at: string; direction: "membaik" | "tetap" | "menurun" } | null {
   const values = (c.state?.scores || []).map((s: any) => {
@@ -102,8 +112,31 @@ export function listDueActions(customers: Customer[], today: string, log: { last
         if (diff === 7 || diff === 2) add("milestone_reminder", `quote:${debt.programId}:${q.facility}:${diff}`, "quote_expiry", { tanggal: tanggal(q.expires) }, `Quote kedaluwarsa H-${diff}`, { programId: debt.programId, facility: q.facility });
       }
     }
+    const sto = getStoStatus(c, today);
+    if (sto) {
+      const oldest = sto.rows.find((r) => r.status === "overdue");
+      for (const r of sto.rows) {
+        const diff = days(r.due, today);
+        const data = { programId: sto.programId, month: r.month };
+        if (r.status !== "paid" && r.status !== "pending") {
+          const vars = { bulan: String(r.month), nominal: rupiah(r.total), tanggal: tanggal(r.due) };
+          const template = diff === 3 ? "sto_deposit_h3" : diff === 0 ? "sto_deposit_h0" : r === oldest && lateStep(diff) ? "sto_late" : null;
+          if (template) add("saving_reminder", `sto:${sto.programId}:${r.month}:deposit:${diff}`, template, vars, template === "sto_late" ? `Setoran bulan ${r.month} terlambat` : `Setoran bulan ${r.month}`, data);
+        }
+        // Pinjaman yang dijadwalkan lunas bulan ini: diingatkan seminggu sebelumnya, sekaligus minta bukti lunas.
+        const line = sto.schedule.find((x) => x.month === r.month);
+        const lenders = ((line?.debts ?? []) as { facility: string; lender: string; final: boolean }[]).filter((d) => d.final && !c.state?.obligations.some((o) => `${o.owner}:${o.id}` === d.facility && o.closed));
+        if (diff === 7 && lenders.length)
+          add("milestone_reminder", `sto:${sto.programId}:${r.month}:debt:${diff}`, "sto_debt_due", { bulan: String(r.month), kreditur: lenders.map((d) => d.lender).join(" dan "), tanggal: tanggal(r.due) }, `Pelunasan utang bulan ${r.month}`, { ...data, kind: "debt" });
+        const open = openAdminTasks(r);
+        if (diff === 5 && open.length)
+          add("milestone_reminder", `sto:${sto.programId}:${r.month}:tasks:${diff}`, "sto_tasks_pending", { bulan: String(r.month), tugas: open.map((t, i) => `(${i + 1}) ${t.label}.`).join(" "), tanggal: tanggal(r.due) }, `Tugas bulan ${r.month}`, { ...data, kind: "tasks" });
+      }
+    }
     if (Number(today.slice(8)) === summaryDay) {
-      if (saving)
+      if (sto)
+        add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_sto", { total: rupiah(sto.collected), persen: `${sto.percent}%`, target: rupiah(sto.target ?? 0), lunas: String(sto.settled), utang: String(sto.facilities), berikutnya: nextText(sto.next) }, "Rangkuman bulanan Save to Own");
+      else if (saving)
         add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_saving", { total: rupiah(saving.collected), persen: `${saving.percent}%`, target: rupiah(saving.target), sisa: rupiah(saving.remaining), berikutnya: nextText(saving.next) }, "Resume bulanan", {}, 2);
       else if (debt)
         add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_debt", { selesai: String(debt.done), jumlah: String(debt.total), tersisa: String(debt.remaining), berikutnya: nextText(debt.next) }, "Resume bulanan", {}, 2);
@@ -119,7 +152,7 @@ export function listDueActions(customers: Customer[], today: string, log: { last
       lastIn = log.lastIn[c.lead_id];
     if (lastOut && days(today, lastOut) >= 14 && (!lastIn || lastIn < lastOut) && getCustomerProgram(c))
       add("silent_followup", `silent:${c.lead_id}:${lastOut.slice(0, 10)}`, "silent_followup", {}, "Tanpa respons 14 hari", {}, 3);
-    const late = (saving?.late ?? 0) + (debt?.rows.filter((r) => r.status === "overdue").length ?? 0);
+    const late = (saving?.late ?? 0) + (debt?.rows.filter((r) => r.status === "overdue").length ?? 0) + (sto?.rows.filter((r) => r.status === "overdue").length ?? 0);
     if (late >= 2) add("late_risk", `risk:${c.lead_id}:${late}`, null, {}, `${late} pembayaran lewat jatuh tempo`);
   }
   return out;
@@ -127,8 +160,16 @@ export function listDueActions(customers: Customer[], today: string, log: { last
 
 /** Diperiksa ulang tepat sebelum kirim: pengingat tidak dikirim bila sudah dibayar atau diperpanjang. */
 export function stillRelevant(a: { kind: string; data: Record<string, unknown> }, c: Customer, today: string) {
+  const sto = (a.kind === "saving_reminder" || a.kind === "milestone_reminder") ? getStoStatus(c, today) : null;
+  if (sto && sto.programId === a.data.programId) {
+    const row = sto.rows.find((r) => r.month === a.data.month);
+    if (!row) return false;
+    if (a.data.kind === "tasks") return openAdminTasks(row).length > 0;
+    if (a.data.kind === "debt") return row.tasks.some((t) => t.kind === "debt" && !t.done);
+    return row.status !== "paid" && row.status !== "pending";
+  }
   if (a.kind === "saving_reminder" || a.kind === "milestone_reminder") {
-    const v = a.kind === "saving_reminder" ? getSavingsSummary(c, today) : getMilestoneStatus(c, today);
+    const v =a.kind === "saving_reminder" ? getSavingsSummary(c, today) : getMilestoneStatus(c, today);
     if (!v || v.programId !== a.data.programId) return false;
     if (a.data.facility) return (v as NonNullable<ReturnType<typeof getMilestoneStatus>>).quotes.some((q) => q.facility === a.data.facility);
     const row = v.rows.find((r) => r.month === a.data.month);

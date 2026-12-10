@@ -1,0 +1,104 @@
+// Agen WhatsApp untuk Save to Own terpadu: pengingat setoran, pelunasan utang, tugas milestone, dan langkah berikutnya.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { emptyState, transition, type State } from "../lib/v4/engine";
+import { planSto } from "../lib/v4/sto-plan";
+import { getStoStatus, listDueActions, stillRelevant } from "../lib/v4/agent/tools";
+import { nextSteps } from "../lib/v4/agent/next-steps";
+import { checkMessage, defaultTemplates, render } from "../lib/v4/agent/text";
+import type { Customer } from "../lib/v4/agent/types";
+
+let n = 0;
+const run = (s: State, a: string, d: any) => transition(s, { action: a, data: d }, "x", "organization_admin", `2026-12-10T0${(n++ % 9) + 1}:00:00Z`, "a" + n);
+const debts = [
+  { owner: "borrower" as const, id: "f1", lender: "Kredivo", kol: 5, outstanding: 509_500 },
+  { owner: "borrower" as const, id: "f2", lender: "Bank Neo Commerce", kol: 5, outstanding: 496_736 },
+];
+const plan = planSto({ period: 3, deposit_day: 5, start: "2027-01-05", target: 3_000_000, initial: 0, fee_basis_amount: 0, budget: 2_000_000, bank: "NOBU", debts });
+function sto(active = true): State {
+  let s = emptyState();
+  for (const d of debts) s = run(s, "obligation-save", { ...d, monthly: null, active: true, source: "SLIK", evidence: "" });
+  s = run(s, "sto-save", { period: 3, deposit_day: 5, start: "2027-01-05", target: 3_000_000, initial: 0, fee_basis: "property", fee_basis_amount: 0, bank: "NOBU", developer: "Dev", rows: plan.rows });
+  if (!active) return s;
+  const id = s.programs[0].id;
+  s.declarations = [{ id: "sp", type: "sto", program: id, status: "verified", fields: {}, history: [], created_at: "", template: {} } as any];
+  return run(s, "activate", { program: id });
+}
+const customer = (s: State): Customer => ({ lead_id: "lead-1", name: "Nasabah Contoh", state: s, bi_consent_expires: null } as Customer);
+const due = (s: State, today: string) => listDueActions([customer(s)], today, { lastOut: {}, lastIn: {} }, 99);
+
+test("deposit reminder H-3 and H0", () => {
+  const h3 = due(sto(), "2027-01-02").filter((d) => d.template === "sto_deposit_h3");
+  assert.equal(h3.length, 1);
+  assert.equal(h3[0].vars.bulan, "1");
+  assert.equal(h3[0].capability, "saving_reminder");
+  assert.equal(due(sto(), "2027-01-05").filter((d) => d.template === "sto_deposit_h0").length, 1);
+  assert.equal(due(sto(), "2027-01-04").filter((d) => d.template?.startsWith("sto_deposit")).length, 0);
+});
+
+test("debt due asks for proof in month with final debt", () => {
+  const d = due(sto(), "2026-12-29").find((x) => x.template === "sto_debt_due")!;
+  assert.ok(d, "seminggu sebelum jatuh tempo bulan 1");
+  assert.equal(d.vars.kreditur, "Bank Neo Commerce");
+  assert.equal(d.capability, "milestone_reminder");
+  const body = render(defaultTemplates.sto_debt_due, d.vars).body!;
+  assert.match(body, /bukti lunas/);
+  assert.ok(!/509|496/.test(body), "nominal utang tidak dikirim");
+});
+
+test("pending tasks message lists only undone admin tasks", () => {
+  let s = sto();
+  const d = () => due(s, "2026-12-31").find((x) => x.template === "sto_tasks_pending");
+  assert.match(d()!.vars.tugas, /Membuka rekening NOBU/);
+  assert.ok(!/Tidak menambah utang/.test(d()!.vars.tugas), "janji berkelanjutan tidak ditagih");
+  s = run(s, "sto-task", { program: s.programs[0].id, task: "m1-account", done: true });
+  assert.equal(d(), undefined);
+});
+
+test("late reminder for overdue sto deposit", () => {
+  const late = due(sto(), "2027-01-06").find((x) => x.template === "sto_late");
+  assert.ok(late);
+  assert.equal(late!.vars.bulan, "1");
+});
+
+test("no reminders for draft sto", () => {
+  assert.equal(due(sto(false), "2027-01-02").filter((d) => d.template?.startsWith("sto_")).length, 0);
+});
+
+test("reminder becomes irrelevant once the month is paid", () => {
+  let s = sto();
+  const r = due(s, "2027-01-02").find((x) => x.template === "sto_deposit_h3")!;
+  const row = plan.rows[0];
+  s = run(s, "payment-save", { program: s.programs[0].id, month: 1, date: "2027-01-02", amount: row.total, method: "transfer", bank: "NOBU", sender: "N", reference: "X1", proof: "p.png" });
+  s = run(s, "payment-submit", { id: s.payments[0].id });
+  assert.equal(stillRelevant({ kind: r.capability, data: r.data }, customer(s), "2027-01-02"), false);
+});
+
+test("next steps mention current month sto tasks", () => {
+  const steps = nextSteps(customer(sto()), "2026-12-31");
+  assert.ok(steps.some((x) => /membuka rekening NOBU/i.test(x)), steps.join(" | "));
+  assert.ok(steps.some((x) => /lunasi Bank Neo Commerce/i.test(x)), steps.join(" | "));
+});
+
+test("sto status summary", () => {
+  const v = getStoStatus(customer(sto()), "2026-12-31")!;
+  assert.equal(v.target, 3_000_000);
+  assert.equal(v.current?.n, 1);
+});
+
+test("new sto templates pass the number checker and end with STOP", () => {
+  for (const code of ["sto_deposit_h3", "sto_deposit_h0", "sto_debt_due", "sto_tasks_pending", "sto_late", "monthly_sto"] as const) {
+    const body = defaultTemplates[code];
+    assert.match(body, /Balas STOP untuk berhenti\.$/, code);
+    const vars = { nama: "Contoh", bulan: "1", nominal: "Rp 1.496.736", tanggal: "5 Jan 2027", kreditur: "Kredivo", tugas: "(1) Membuka rekening NOBU.", total: "Rp 1.000.000", persen: "33%", target: "Rp 3.000.000", lunas: "1", utang: "2", berikutnya: "Rp 1.509.500, 5 Feb 2027" };
+    const m = render(body, vars);
+    assert.equal(m.ok, true, code);
+    assert.equal(checkMessage(m.body!, body, vars), null, code);
+  }
+});
+
+test("welcome message names Save to Own for sto", async () => {
+  const { journeyDue } = await import("../lib/v4/agent/journey");
+  const w = journeyDue([customer(sto())], "2026-12-20", []).find((d) => d.template === "program_welcome");
+  assert.equal(w?.vars.program, "Save to Own");
+});

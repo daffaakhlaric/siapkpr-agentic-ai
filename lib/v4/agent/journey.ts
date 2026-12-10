@@ -43,10 +43,10 @@ export function journeyDue(customers: Customer[], today: string, actions: AgentA
     if (view && view.program.status !== "draft") {
       const id = view.program.id;
       const data = { programId: id };
-      const label = kind === "saving" ? "Save to Own" : "pelunasan utang";
+      const label = kind === "saving" || kind === "sto" ? "Save to Own" : "pelunasan utang";
       const allPaid = view.rows.length > 0 && view.rows.every((r) => r.status === "paid");
       if (view.complete)
-        add({ capability: "program_update", key: `done:${id}`, template: kind === "saving" ? "program_done_saving" : "program_done_debt", vars: { total: rupiah(view.collected) }, trigger: "Program selesai", data });
+        add({ capability: "program_update", key: `done:${id}`, template: kind === "debt" ? "program_done_debt" : "program_done_saving", vars: { total: rupiah(view.collected) }, trigger: "Program selesai", data });
       else if (kind === "debt" && allPaid)
         add({ capability: "program_update", key: `paid:${id}`, template: "debt_paid_waiting", trigger: "Semua pembayaran tercatat", data });
       // Hanya sebelum jatuh tempo pertama, supaya program lama tidak disambut saat agen pertama dinyalakan.

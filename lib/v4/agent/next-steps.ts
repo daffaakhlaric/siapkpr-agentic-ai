@@ -3,10 +3,10 @@ import { documentGaps } from "../financial-documents";
 import { pendingDeclarations } from "./journey";
 import { documentList } from "./playbook-engine";
 import { rupiah, tanggal } from "./text";
-import { nextPayment } from "./tools";
+import { getStoStatus, nextPayment, openAdminTasks } from "./tools";
 import type { Customer } from "./types";
 
-export const programChoice = "tim kami akan menghubungi Anda untuk memilih program: Pelunasan utang (melunasi pinjaman bermasalah supaya riwayat kredit membaik) atau Save to Own (menabung DP rumah 6 atau 12 bulan)";
+export const programChoice = "tim kami akan menghubungi Anda untuk menyusun program Save to Own: menabung DP rumah sambil melunasi pinjaman bermasalah, selama 3, 6, atau 12 bulan";
 
 /** Butir kalimat tanpa nomor: dokumen kurang, surat menunggu tanda tangan, pembayaran berikutnya, pilihan program. */
 export function nextSteps(c: Customer, today: string): string[] {
@@ -16,6 +16,10 @@ export function nextSteps(c: Customer, today: string): string[] {
   const gaps = noProgram && c.state ? documentGaps(c.state, "borrower", today, true) : [];
   if (gaps.length) steps.push(`kirim berkas yang masih kurang: ${documentList(gaps)}`);
   for (const d of pendingDeclarations(c)) steps.push(`tanda tangani "${d.template.title}" yang kami kirim, lalu kirim kembali foto atau PDF-nya`);
+  // Save to Own terpadu: tugas bulan berjalan yang belum selesai (pelunasan utang dan tugas admin).
+  const sto = getStoStatus(c, today);
+  const month = sto?.current ? sto.rows.find((r) => r.month === sto.current!.n) : null;
+  if (month) for (const t of [...month.tasks.filter((x) => x.kind === "debt" && !x.done), ...openAdminTasks(month)]) steps.push(`bulan ke-${month.month}: ${t.label.charAt(0).toLowerCase()}${t.label.slice(1)}`);
   const pay = nextPayment(c, today);
   if (pay?.next) steps.push(`pembayaran berikutnya ${rupiah(pay.next.total)} paling lambat ${tanggal(pay.next.due)}`);
   if (noProgram) steps.push(programChoice);

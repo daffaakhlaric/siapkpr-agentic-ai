@@ -45,7 +45,7 @@ test("nextSteps: dokumen kurang, pembayaran berikutnya; tanpa program menyebut p
   const steps = nextSteps(customer(), "2026-12-10");
   assert.ok(steps.some((s) => /Rp10\.000\.000|Rp 10\.000\.000/.test(s) && /18 Des/.test(s)), steps.join(" | "));
   const none = nextSteps(customer({}, { program: false }), "2026-12-10");
-  assert.ok(none.some((s) => /Pelunasan utang/.test(s) && /Save to Own/.test(s)), none.join(" | "));
+  assert.ok(none.some((s) => /Save to Own/.test(s) && /melunasi pinjaman/.test(s)), none.join(" | "));
 });
 
 test("ok setelah pesan perpanjangan persetujuan: dibaca 'ya', diteruskan ke admin, lalu langkah berikutnya", async () => {
@@ -116,9 +116,9 @@ test("[review] next_steps: program aktif tidak diminta berkas; program selesai t
   assert.ok(!active.some((s) => /berkas/.test(s)), active.join(" | "));
   const done = customer({}, { done: true });
   (done.state as any).programs[0].status = "completed";
-  assert.ok(!nextSteps(done, "2026-12-10").some((s) => /memilih program/.test(s)));
+  assert.ok(!nextSteps(done, "2026-12-10").some((s) => /program Save to Own/.test(s)));
   const fresh = nextSteps(customer({}, { program: false }), "2026-12-10");
-  assert.ok(fresh.some((s) => /rekening koran/.test(s)) && fresh.some((s) => /memilih program/.test(s)), fresh.join(" | "));
+  assert.ok(fresh.some((s) => /rekening koran/.test(s)) && fresh.some((s) => /program Save to Own/.test(s)), fresh.join(" | "));
 });
 
 test("[review] 'terima kasih' bukan persetujuan; 'mau' dan 'setuju' adalah persetujuan", async () => {
