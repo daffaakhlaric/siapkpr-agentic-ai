@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planSto, prioritizeDebts, stoBudget, type StoDebtInput, type StoPlanInput } from "../lib/v4/sto-plan";
+import { planSto, prioritizeDebts, slikDebtsToImport, stoBudget, type StoDebtInput, type StoPlanInput } from "../lib/v4/sto-plan";
 
 const debt = (id: string, lender: string, kol: number, outstanding: number): StoDebtInput => ({ owner: "borrower", id, lender, kol, outstanding });
 const kredivo = debt("f1", "Kredivo", 5, 509_500);
@@ -67,6 +67,22 @@ test("row totals", () => {
   }
   assert.equal(sum(p.rows.map((r) => r.saving)), 3_000_000);
   assert.equal(sum(p.rows.map((r) => r.fee)), 6_000_000);
+});
+
+test("keepOrder uses the admin's order instead of auto priority", () => {
+  const p = planSto({ ...base, debts: [kredivo, neo], keepOrder: true });
+  assert.deepEqual(p.order, ["borrower:f1", "borrower:f2"]);
+  assert.deepEqual(p.rows[0].debts.map((d) => d.lender), ["Kredivo"]);
+});
+
+test("SLIK debts to import: active with baki debet, not yet saved", () => {
+  const credits = [
+    { credit_id: "c1", organisasi: "Kredivo", kolektabilitas: "Kol 5", baki_debit: 509500, estimasi_cicilan: null, status: "Aktif" },
+    { credit_id: "c2", organisasi: "Bank Lunas", kolektabilitas: "1", baki_debit: 0, status: "Lunas" },
+    { credit_id: "c3", organisasi: "Sudah Ada", kolektabilitas: "1", baki_debit: 100, status: "Aktif" },
+  ];
+  const out = slikDebtsToImport(credits, [{ id: "c3", owner: "borrower" }], "borrower", "2026-12-10");
+  assert.deepEqual(out, [{ id: "c1", owner: "borrower", lender: "Kredivo", kol: 5, outstanding: 509500, monthly: null, active: true, source: "SLIK SkorPintar", evidence: "" }]);
 });
 
 test("budget from profile", () => {

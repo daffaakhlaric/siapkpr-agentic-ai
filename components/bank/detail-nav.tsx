@@ -19,7 +19,7 @@ function arrows(e: React.KeyboardEvent<HTMLElement>) {
 export function DetailNav({ leadId, tab, state, onTab }: { leadId: string; tab: string; state: State | null; onTab: (t: string) => void }) {
   const current = resolveTab(tab);
   const badges = groupBadges(state, today());
-  const subs = groupTabs(current.group, state);
+  const subs = groupTabs(current.group, state, current.tab);
   const key = (group: string) => `siapkpr-tab:${leadId}:${group}`;
   // Di layar sempit, tab aktif digeser agar terlihat. Hanya baris tab yang bergulir, bukan halaman.
   const nav = useRef<HTMLDivElement>(null);
@@ -76,9 +76,8 @@ export function DetailNav({ leadId, tab, state, onTab }: { leadId: string; tab: 
       )}
       {noProgram && (
         <Notice tone="info">
-          Nasabah ini belum menjalankan program. Pilih program untuk memulai:{" "}
-          <Button size="sm" variant="secondary" onClick={() => go("program", "cicilan")}>Pelunasan utang</Button>{" "}
-          <Button size="sm" variant="secondary" onClick={() => go("program", "menabung")}>Save to Own</Button>
+          Nasabah ini belum menjalankan program. Susun program Save to Own (tabungan DP dan pelunasan utang berjalan bersamaan):{" "}
+          <Button size="sm" variant="secondary" onClick={() => go("program", "sto")}>Susun Save to Own</Button>
         </Notice>
       )}
     </div>

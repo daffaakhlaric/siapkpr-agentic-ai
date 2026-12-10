@@ -50,7 +50,8 @@ test("tiap grup menampilkan pil miliknya; Ringkasan tanpa pil", () => {
 
 test("program aktif didahulukan, program lain redup sebagai alternatif", () => {
   const s = state({ programs: [program("saving", "active")] });
-  assert.deepEqual(groupTabs(resolveTab("cicilan").group, s).map((t) => [t.id, t.note, t.dim]), [["menabung", "program aktif", false], ["cicilan", "alternatif", true], ["pembayaran", null, false]]);
+  // Tab program lama (Pelunasan utang) hanya tampil bila nasabah punya program itu; Save to Own terpadu selalu ada.
+  assert.deepEqual(groupTabs(resolveTab("cicilan").group, s).map((t) => [t.id, t.note, t.dim]), [["menabung", "program aktif", false], ["sto", "alternatif", true], ["pembayaran", null, false]]);
   assert.match(html("menabung", s), /program aktif/);
   const none = html("cicilan");
   assert.ok(!/program aktif|alternatif/.test(none));

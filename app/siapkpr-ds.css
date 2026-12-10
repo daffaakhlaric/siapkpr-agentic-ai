@@ -359,3 +359,16 @@
   .bk-app.portal-siapkpr .bk-inbox-head { flex-wrap: wrap; }
 }
 .bk-app.portal-siapkpr .bk-inbox-tools .bk-segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Save to Own terpadu: blok milestone per bulan (rencana) */
+.bk-app.portal-siapkpr .bk-sto-months { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.bk-app.portal-siapkpr .bk-sto-month { border: 1px solid var(--ds-line); border-radius: var(--ds-radius-md); padding: 14px 16px; display: grid; gap: 8px; align-content: start; background: var(--ds-surface); }
+.bk-app.portal-siapkpr .bk-sto-month header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.bk-app.portal-siapkpr .bk-sto-month header .bk-mono { margin-left: auto; }
+.bk-app.portal-siapkpr .bk-sto-month p { margin: 0; }
+.bk-app.portal-siapkpr .bk-sto-month ol { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-sto-month li span { margin-right: 6px; }
+.bk-app.portal-siapkpr .bk-sto-remove { border: 0; background: none; padding: 0; font: 500 12px var(--ds-font); color: var(--ds-ink-2); text-decoration: underline; cursor: pointer; }
+.bk-app.portal-siapkpr .bk-sto-remove:hover { color: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-sto-add { display: flex; gap: 6px; }
+.bk-app.portal-siapkpr .bk-sto-add .bk-input { min-height: 32px; font-size: 13px; }

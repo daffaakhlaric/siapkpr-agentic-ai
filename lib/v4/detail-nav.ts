@@ -4,7 +4,7 @@ import type { State } from "./engine";
 import { documentStatus } from "./financial-documents";
 import { primaryKind, programView, type ProgramKind } from "./program-summary";
 
-export type SubTab = { id: string; label: string; program?: ProgramKind };
+export type SubTab = { id: string; label: string; program?: ProgramKind; /** Program lama: tampil hanya bila nasabah punya program jenis ini. */ legacy?: boolean };
 export type Group = { id: string; label: string; tabs: SubTab[] };
 
 export const detailGroups: Group[] = [
@@ -34,8 +34,9 @@ export const detailGroups: Group[] = [
     id: "program",
     label: "Program",
     tabs: [
-      { id: "cicilan", label: "Pelunasan utang", program: "debt" },
-      { id: "menabung", label: "Save to Own", program: "saving" },
+      { id: "sto", label: "Save to Own", program: "sto" },
+      { id: "cicilan", label: "Pelunasan utang (lama)", program: "debt", legacy: true },
+      { id: "menabung", label: "Save to Own (lama)", program: "saving", legacy: true },
       { id: "pembayaran", label: "Pembayaran" },
     ],
   },
@@ -63,10 +64,12 @@ export const activePrograms = (state: State | null): ProgramKind[] => [...new Se
 
 export type NavTab = SubTab & { note: string | null; dim: boolean };
 /** Sub-tab satu grup. Program aktif didahulukan; program lain redup sebagai alternatif. */
-export function groupTabs(group: Group, state: State | null): NavTab[] {
+export function groupTabs(group: Group, state: State | null, current?: string): NavTab[] {
+  const kinds = new Set((state?.programs || []).map((p) => p.kind));
   const active = activePrograms(state);
   const rank = (t: SubTab) => (t.program && active.includes(t.program) ? 0 : t.program ? 1 : 2);
-  const tabs = group.id === "program" ? [...group.tabs].sort((a, b) => rank(a) - rank(b)) : group.tabs;
+  const shown = group.tabs.filter((t) => !t.legacy || (t.program && kinds.has(t.program)) || t.id === current);
+  const tabs = group.id === "program" ? [...shown].sort((a, b) => rank(a) - rank(b)) : shown;
   return tabs.map((t) => {
     const on = !!t.program && active.includes(t.program);
     const other = !!t.program && !on && active.length > 0;

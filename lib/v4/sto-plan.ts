@@ -2,6 +2,7 @@
 // Fungsi murni. Semua angka dan tanggal dihitung di sini, bukan oleh AI, supaya SP, tab program, dan pesan agen selalu sama.
 import { monthDate } from "../v2/calculations";
 import { allocate } from "./finance";
+import { facilities } from "./bank-detail";
 
 export const STO_PERIODS = [3, 6, 12] as const;
 export type StoPeriod = (typeof STO_PERIODS)[number];
@@ -21,6 +22,8 @@ export type StoPlanInput = {
   budget: number | null;
   bank: string;
   debts: StoDebtInput[];
+  /** true: pakai urutan utang dari admin, bukan urutan prioritas otomatis. */
+  keepOrder?: boolean;
 };
 export type StoPlan = { rows: StoRow[]; order: string[]; warnings: string[]; suggestedPeriod: StoPeriod | null };
 
@@ -86,7 +89,8 @@ function build(input: StoPlanInput): { rows: StoRow[]; order: string[]; overflow
   const feeTotal = Number((BigInt(input.fee_basis_amount) * 2n + 50n) / 100n);
   const fees = allocate(feeTotal, n);
   const rows: StoRow[] = savings.map((saving, i) => ({ month: i + 1, due: dueDate(input.start, input.deposit_day, i), saving, fee: fees[i], debt: 0, total: 0, debts: [], tasks: [] }));
-  const ordered = prioritizeDebts(input.debts.filter((d) => d.outstanding > 0));
+  const open = input.debts.filter((d) => d.outstanding > 0);
+  const ordered = input.keepOrder ? open : prioritizeDebts(open);
   const free = input.budget === null ? null : rows.map((r) => input.budget! - r.saving - r.fee);
   const short = !!free && free.some((f) => f < 0);
   const overflow = place(rows, ordered, free?.map((f) => Math.max(0, f)) ?? null);
@@ -116,4 +120,11 @@ export function planSto(input: StoPlanInput): StoPlan {
     suggestedPeriod = longer.find((p) => { const b = build({ ...input, period: p }); return !b.short && b.overflow === 0; }) ?? longer.at(-1) ?? null;
   }
   return { rows, order, warnings, suggestedPeriod };
+}
+
+/** Utang SLIK (snapshot credits SkorPintar) yang masih berjalan dan belum tercatat sebagai kewajiban: payload obligation-save. */
+export function slikDebtsToImport(credits: any[], saved: { id: string; owner: string }[], owner: "borrower" | "co_borrower", today: string) {
+  return facilities(credits, today)
+    .filter((f) => f.active && (f.baki ?? 0) > 0 && !saved.some((o) => o.id === f.id && o.owner === owner))
+    .map((f) => ({ id: f.id, owner, lender: f.org, kol: f.kolNow ?? 1, outstanding: Math.round(f.baki!), monthly: f.cicilan === null ? null : Math.round(f.cicilan), active: true, source: "SLIK SkorPintar", evidence: "" }));
 }

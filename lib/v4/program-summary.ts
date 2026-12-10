@@ -64,7 +64,9 @@ export function programView(state: State | null, kind: ProgramKind, today: strin
     const verified = mine.filter((x) => x.status === "verified");
     const savedFee = verified.reduce((a, x) => a + (x.allocation ? x.allocation.saving + x.allocation.fee : 0), 0);
     // Save to Own terpadu: checklist milestone dari rencana. Setoran dan pelunasan selesai otomatis; tugas lain dicentang admin.
-    const tasks: { label: string; done: boolean; note?: string }[] = sto ? (r.tasks || []).map((t: any) => ({
+    const tasks: { label: string; done: boolean; note?: string; id?: string; kind?: string }[] = sto ? (r.tasks || []).map((t: any) => ({
+      id: t.id,
+      kind: t.kind,
       label: t.label,
       done: t.kind === "deposit" ? savedFee >= r.saving + r.fee : t.kind === "debt" ? !!obligation(t.facility)?.closed : !!taskStatus[t.id]?.done,
       ...(taskStatus[t.id]?.note ? { note: taskStatus[t.id].note } : {}),

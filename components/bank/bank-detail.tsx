@@ -30,6 +30,7 @@ import { slikCharacter } from "@/lib/v4/slik-character";
 import { PairBars, Radar } from "./charts";
 import { ResumePrint } from "./bank-resume";
 import { DebtTab, RescoreTab, SavingTab } from "./program-tabs";
+import { StoTab } from "./sto-tab";
 import { ConversationTab } from "./agent-pages";
 import { isInternal } from "@/lib/v2/portal";
 import { movedTabs, resolveTab } from "@/lib/v4/detail-nav";
@@ -52,8 +53,9 @@ export const bankTabs = [
 ] as const;
 /** Tab khusus admin SiapKPR; isinya modul program V4 (kunci bagian Journey di kolom ketiga). */
 export const internalTabs = [
-  ["cicilan", "Pelunasan utang", "debt"],
-  ["menabung", "Save to Own", "saving"],
+  ["sto", "Save to Own", null],
+  ["cicilan", "Pelunasan utang (lama)", "debt"],
+  ["menabung", "Save to Own (lama)", "saving"],
   ["rescore", "Rescore", null],
   ["percakapan", "Percakapan", null],
   ["pembayaran", "Pembayaran", "payments"],
@@ -145,7 +147,9 @@ export function BankLeadDetail({ id, lead, state, source, projectName, canWrite,
             <Tabs items={bankTabs as any} value={(bankTabs.some(([k]) => k === tab) ? tab : "overview") as any} onChange={onTab} />
           )}
           <div className="bk-dnav-body">
-        {section === "debt" ? (
+        {own && view === "sto" ? (
+          <StoTab id={id} state={state} act={act} canWrite={canWrite} />
+        ) : section === "debt" ? (
           <>
             <DebtTab id={id} state={state} onTab={onTab} canWrite={canWrite} editor={internal!(section)} />
             <section id="milestone" aria-label="Milestone" style={{ display: "grid", gap: 16 }}>{internal!("milestones")}</section>

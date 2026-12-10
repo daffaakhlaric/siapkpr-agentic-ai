@@ -9,7 +9,7 @@ export const leadTabs = [
   ["documents", "Dokumen"],
 ] as const;
 // Tab tambahan untuk tampilan Bank BTN (mockup BankDetail).
-export const bankOnlyTabs = ["verifikasi", "lokasi", "skor", "simulasi", "menabung", "cicilan", "pembayaran", "rescore", "percakapan", "milestone"] as const;
+export const bankOnlyTabs = ["verifikasi", "lokasi", "skor", "simulasi", "sto", "menabung", "cicilan", "pembayaran", "rescore", "percakapan", "milestone"] as const;
 const knownTab = (t: string) => leadTabs.some(([id]) => id === t) || (bankOnlyTabs as readonly string[]).includes(t);
 export function sectionLocation(section: string) {
   if (["saving", "debt", "payments", "rent", "mortgage"].includes(section))

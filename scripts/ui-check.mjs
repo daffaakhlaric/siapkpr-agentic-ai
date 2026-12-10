@@ -54,7 +54,7 @@ const adminPages = [
   ["simulasi", "/operations/simulator"],
   ["inbox", "/operations/inbox"],
   ...(lead
-    ? ["overview", "verifikasi", "documents", "lokasi", "bi", "financial", "skor", "rac", "simulasi", "rescore", "cicilan", "menabung", "pembayaran", "percakapan", "activity"].map((t) => ["detail-" + t, `/leads/${lead}?tab=${t}`]).concat([["inbox-thread", `/operations/inbox?lead=${lead}`]])
+    ? ["overview", "verifikasi", "documents", "lokasi", "bi", "financial", "skor", "rac", "simulasi", "rescore", "sto", "cicilan", "menabung", "pembayaran", "percakapan", "activity"].map((t) => ["detail-" + t, `/leads/${lead}?tab=${t}`]).concat([["inbox-thread", `/operations/inbox?lead=${lead}`]])
     : []),
 ];
 const bankPages = [
