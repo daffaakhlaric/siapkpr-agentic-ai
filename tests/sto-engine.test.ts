@@ -116,3 +116,19 @@ test("sto-task toggles custom task; rejects deposit task id", () => {
   assert.throws(() => run(s, "sto-task", { program: p.id, task: "m1-deposit", done: true }), /otomatis/);
   assert.throws(() => run(s, "sto-task", { program: p.id, task: "m9-unknown", done: true }), /Tugas tidak ditemukan/);
 });
+
+test("re-saving the plan supersedes the SP of the replaced draft", async () => {
+  const { journeyDue } = await import("../lib/v4/agent/journey");
+  let s = run(withDebts(), "sto-save", save());
+  const old = sto(s).id;
+  s.declarations = [{ id: "sp-old", type: "sto", program: old, status: "awaiting_signature", fields: {}, history: [], created_at: "", template: { title: "SP" } } as any];
+  s = run(s, "sto-save", save());
+  assert.equal(s.declarations!.find((d) => d.id === "sp-old")!.status, "superseded");
+  const msgs = journeyDue([{ lead_id: "l", name: "N", state: s, bi_consent_expires: null } as any], "2026-12-10", []);
+  assert.ok(!msgs.some((m) => m.template?.startsWith("sign_")), msgs.map((m) => m.template).join(","));
+});
+
+test("sto-save requires bank and developer", () => {
+  assert.throws(() => run(withDebts(), "sto-save", save({ bank: "" })));
+  assert.throws(() => run(withDebts(), "sto-save", save({ developer: " " })));
+});

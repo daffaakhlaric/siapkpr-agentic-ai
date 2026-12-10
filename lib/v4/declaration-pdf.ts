@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Declaration } from "./declarations";
 import type { Program } from "./engine";
+import { stoDebtNumbers } from "./sto-sp";
 /** chat: salinan untuk WhatsApp. Deret angka panjang disamarkan dan data kreditur (SLIK) tidak dicetak. */
 export async function declarationPdf(d: Declaration, program?: Program, { chat = false }: { chat?: boolean } = {}) {
   if (d.type === "sto" && program) return stoPdf(d, program, chat);
@@ -205,7 +206,8 @@ export function stoIdentityLines(d: Declaration, chat: boolean): [string, string
   const debts = (f.debts || "")
     .split("\n")
     .filter(Boolean)
-    .map((l) => (chat ? l.replace(/,\s*baki debet.*$/i, "") : l))
+    // Salinan chat: tanpa nama kreditur dan baki debet, cukup nomor pinjaman sesuai SP.
+    .map((l, i) => (chat ? `${i + 1}. Pinjaman ke-${i + 1}` : l))
     .join("\n");
   const rows: [string, string][] = [
     ["Nama", f.name],
@@ -225,11 +227,15 @@ export function stoIdentityLines(d: Declaration, chat: boolean): [string, string
 }
 
 /** Baris tabel milestone SP: satu baris per bulan, tugas bernomor. */
-export function stoMilestoneLines(program: Program): { no: number; items: string[]; target: string }[] {
+export function stoMilestoneLines(program: Program, { chat = false }: { chat?: boolean } = {}): { no: number; items: string[]; target: string }[] {
+  const numbers = stoDebtNumbers(program);
   return (program.schedule as any[]).map((r) => ({
     no: r.month,
     target: `Bulan ke-${r.month}`,
-    items: ((r.tasks || []) as { label: string }[]).map((t, i) => `${i + 1}. ${t.label}`),
+    items: ((r.tasks || []) as { label: string; kind?: string; facility?: string }[]).map((t, i) => {
+      const label = chat && t.kind === "debt" ? `Melunasi pinjaman ke-${numbers.get(t.facility || "") ?? "?"} dan melampirkan bukti bayar atau bukti lunas` : t.label;
+      return `${i + 1}. ${label}`;
+    }),
   }));
 }
 
@@ -277,7 +283,8 @@ async function stoPdf(d: Declaration, program: Program, chat: boolean) {
 
   const bank = (d.fields.bank || "").toUpperCase();
   text(`${d.template.title.toUpperCase()} ${bank}`.trim(), { f: bold, size: 12, center: true, width: R - L - 40, gap: 4 });
-  if (d.fields.number) text(d.fields.number, { size: 11, center: true, gap: 14 });
+  if (d.fields.number) text(d.fields.number, { size: 11, center: true, gap: chat ? 4 : 14 });
+  if (chat) text("Salinan untuk WhatsApp: nomor identitas disamarkan, nama kreditur dan baki debet tidak dicantumkan.", { size: 8, center: true, gap: 10 });
   text("Saya, yang bertanda tangan di bawah ini :", { gap: 8 });
   for (const [label, value] of stoIdentityLines(d, chat)) {
     const lines = wrap(value, font, 10, R - L - 190);
@@ -309,7 +316,7 @@ async function stoPdf(d: Declaration, program: Program, chat: boolean) {
     y -= h;
   };
   row(["No.", "Tahapan / Milestone", "Target Waktu", "Status", "Catatan"], true);
-  for (const m of stoMilestoneLines(program)) row([String(m.no), m.items.join("\n"), m.target, "", ""]);
+  for (const m of stoMilestoneLines(program, { chat })) row([String(m.no), m.items.join("\n"), m.target, "", ""]);
   y -= 16;
 
   for (const c of clauses.split("\n").map((s) => s.trim()).filter(Boolean)) {

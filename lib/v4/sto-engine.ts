@@ -28,8 +28,8 @@ const saveSchema = z.object({
   initial: idr,
   fee_basis: z.enum(["property", "plafond"]),
   fee_basis_amount: idr,
-  bank: z.string().trim().max(200),
-  developer: z.string().trim().max(200),
+  bank: z.string().trim().min(1, "Isi nama bank program").max(200),
+  developer: z.string().trim().min(1, "Isi nama developer / perumahan").max(200),
   rows: z.array(rowSchema).min(3).max(12),
 });
 
@@ -57,7 +57,14 @@ export function applySto(s: State, action: string, b: any, actor: string, role: 
       return { owner: o.owner, id: o.id, lender: o.lender, kol: o.kol, outstanding: o.outstanding };
     });
     const schedule = rows.map((r) => ({ ...r, debts: r.debts.map((d) => ({ ...d, lender: facilities.find((f) => facilityKey(f) === d.facility)!.lender })) }));
-    s.programs = s.programs.filter((p) => !(p.kind === "sto" && p.status === "draft"));
+    // Draf lama diganti: SP-nya ikut digantikan supaya agen tidak menagih tanda tangan untuk rencana yang sudah tidak berlaku.
+    const replaced = new Set(s.programs.filter((p) => p.kind === "sto" && p.status === "draft").map((p) => p.id));
+    for (const d of s.declarations || [])
+      if (d.type === ("sto" as any) && d.program && replaced.has(d.program) && d.status !== "superseded") {
+        d.status = "superseded";
+        d.history.push({ action: "declaration-supersede", actor, at });
+      }
+    s.programs = s.programs.filter((p) => !replaced.has(p.id));
     s.programs.push({
       id: eventId,
       kind: "sto",

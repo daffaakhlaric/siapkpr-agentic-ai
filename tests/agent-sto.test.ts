@@ -39,7 +39,7 @@ test("deposit reminder H-3 and H0", () => {
 test("debt due asks for proof in month with final debt", () => {
   const d = due(sto(), "2026-12-29").find((x) => x.template === "sto_debt_due")!;
   assert.ok(d, "seminggu sebelum jatuh tempo bulan 1");
-  assert.equal(d.vars.kreditur, "Bank Neo Commerce");
+  assert.equal(d.vars.pinjaman, "pinjaman ke-1");
   assert.equal(d.capability, "milestone_reminder");
   const body = render(defaultTemplates.sto_debt_due, d.vars).body!;
   assert.match(body, /bukti lunas/);
@@ -90,7 +90,7 @@ test("new sto templates pass the number checker and end with STOP", () => {
   for (const code of ["sto_deposit_h3", "sto_deposit_h0", "sto_debt_due", "sto_tasks_pending", "sto_late", "monthly_sto"] as const) {
     const body = defaultTemplates[code];
     assert.match(body, /Balas STOP untuk berhenti\.$/, code);
-    const vars = { nama: "Contoh", bulan: "1", nominal: "Rp 1.496.736", tanggal: "5 Jan 2027", kreditur: "Kredivo", tugas: "(1) Membuka rekening NOBU.", total: "Rp 1.000.000", persen: "33%", target: "Rp 3.000.000", lunas: "1", utang: "2", berikutnya: "Rp 1.509.500, 5 Feb 2027" };
+    const vars = { nama: "Contoh", bulan: "1", nominal: "Rp 1.496.736", tanggal: "5 Jan 2027", pinjaman: "pinjaman ke-1", tugas: "(1) Membuka rekening NOBU.", total: "Rp 1.000.000", persen: "33%", target: "Rp 3.000.000", lunas: "1", utang: "2", berikutnya: "Rp 1.509.500, 5 Feb 2027" };
     const m = render(body, vars);
     assert.equal(m.ok, true, code);
     assert.equal(checkMessage(m.body!, body, vars), null, code);
@@ -101,4 +101,11 @@ test("welcome message names Save to Own for sto", async () => {
   const { journeyDue } = await import("../lib/v4/agent/journey");
   const w = journeyDue([customer(sto())], "2026-12-20", []).find((d) => d.template === "program_welcome");
   assert.equal(w?.vars.program, "Save to Own");
+});
+
+test("debt reminder names the loan by its SP number, not the creditor", () => {
+  const d = due(sto(), "2026-12-29").find((x) => x.template === "sto_debt_due")!;
+  const body = render(defaultTemplates.sto_debt_due, d.vars).body!;
+  assert.ok(!/Kredivo|Neo Commerce/.test(body), body);
+  assert.match(body, /pinjaman ke-1 sesuai surat pernyataan/);
 });

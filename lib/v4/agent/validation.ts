@@ -49,7 +49,7 @@ async function confirmation(store: AgentStore, p: Proof, now: Date) {
   const kind = primaryKind(c.state)!;
   const view = programView(c.state, kind, wibDate(now))!;
   const vars: Vars = { nama: firstName(c.name), nominal: rupiah(p.amount!), tanggal: tanggal(p.date!), total: rupiah(view.collected), persen: `${view.collectedPct}%`, selesai: String(view.tasksDone), jumlah: String(view.tasksTotal) };
-  const template: TemplateCode = kind === "saving" ? "proof_validated" : "proof_validated_debt";
+  const template: TemplateCode = proofTemplate(kind);
   const draft = await draftMessage(store, template, vars);
   await queueMessage(store, { lead_id: p.lead_id, kind: "payment_proof", trigger: "Bukti divalidasi", dedupe_key: `proof-ok:${p.id}`, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: { proof_id: p.id }, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + 86_400_000)) }, now);
 }
@@ -146,3 +146,6 @@ export async function flagProof(store: AgentStore, id: string, actor: Actor, now
   const p = await load(store, id, ["perlu_cek"]);
   await decide(store, p, { status: "janggal" }, actor, "ditandai janggal", now);
 }
+
+/** Konfirmasi bukti bayar: program tabungan (Save to Own lama dan terpadu) melaporkan DP terkumpul; pelunasan lama melaporkan tugas. */
+export const proofTemplate = (kind: string): TemplateCode => (kind === "debt" ? "proof_validated_debt" : "proof_validated");

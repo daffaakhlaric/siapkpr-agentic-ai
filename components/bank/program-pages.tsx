@@ -15,9 +15,10 @@ import { Avatar, Badge, Button, Card, Empty, Grid, Notice, PageHeader, Pills, Pr
 
 const statusTone: Record<ProgramStatus, Tone> = { none: "grey", draft: "amber", running: "blue", action: "red", ready: "green" };
 const cols = "minmax(210px,1.5fr) minmax(110px,.8fr) minmax(150px,1fr) minmax(120px,.8fr) minmax(130px,.8fr) 96px";
-type Tab = "all" | "debt" | "saving" | "action" | "ready";
-const inTab = (p: ProgramRow, t: Tab) => (t === "all" ? true : t === "debt" || t === "saving" ? p.kind === t : p.status === t);
-const programName = (p: ProgramRow) => (!p.kind ? "Belum dipilih" : p.kind === "saving" ? `${programLabels.saving} · ${p.months} bln` : programLabels.debt);
+export type Tab = "all" | "debt" | "saving" | "action" | "ready";
+/** Tab "Save to Own" memuat program terpadu (sto) dan Save to Own lama. */
+export const inTab = (p: ProgramRow, t: Tab) => (t === "all" ? true : t === "saving" ? p.kind === "saving" || p.kind === "sto" : t === "debt" ? p.kind === "debt" : p.status === t);
+export const programName = (p: ProgramRow) => (!p.kind ? "Belum dipilih" : p.kind === "saving" || p.kind === "sto" ? `${programLabels.saving} · ${p.months} bln` : programLabels.debt);
 const wizard = (id: string) => `/leads/new?lead=${id}&step=2&mode=rescore`;
 
 export function ProgramList() {
@@ -67,7 +68,7 @@ export function ProgramList() {
           <Grid cols={4}>
             <Stat label="Nasabah aktif" value={all.length} note={`${all.filter((r) => r.program.kind).length} dalam program`} />
             <Stat label="Pelunasan utang" value={count("debt")} note="milestone bulanan" />
-            <Stat label="Save to Own" value={count("saving")} note="tabungan DP 6 atau 12 bulan" />
+            <Stat label="Save to Own" value={count("saving")} note="tabungan DP + pelunasan utang" />
             <Stat label="Siap diajukan ke bank" value={count("ready")} note={<>milestone selesai <Provisional title="Program tuntas dan pengajuan di tahap Siap direview. Syarat resmi belum ditetapkan." /></>} />
           </Grid>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>

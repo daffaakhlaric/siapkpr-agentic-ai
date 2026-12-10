@@ -8,6 +8,7 @@ import type { State } from "@/lib/v4/engine";
 import { initialEnrichment } from "@/lib/v4/enrichment";
 import { programView, rowStatusLabels, type RowStatus } from "@/lib/v4/program-summary";
 import { findProject } from "@/lib/v4/projects";
+import { stoDebtNumbers } from "@/lib/v4/sto-sp";
 import { STO_PERIODS, facilityKey, planSto, prioritizeDebts, slikDebtsToImport, stoBudget, type StoDebtInput, type StoPeriod, type StoRow, type StoTask } from "@/lib/v4/sto-plan";
 import { agentApi } from "@/lib/v4/agent/client";
 import { api, upload } from "@/lib/v2/client";
@@ -51,7 +52,7 @@ export function StoTab({ id, state, act, canWrite }: { id: string; state: State;
 }
 
 /* ---------- 1. Susun rencana ---------- */
-function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; state: State; act: Act; canWrite: boolean; saved: { id: string; terms: any } | null }) {
+function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; state: State; act: Act; canWrite: boolean; saved: { id: string; terms: any; schedule: unknown[] } | null }) {
   const e = useMemo(() => { try { return initialEnrichment(state); } catch { return null; } }, [state]);
   const projects = useQuery({ queryKey: ["agent", { resource: "projects" }], queryFn: () => agentApi<any>({ resource: "projects" }) });
   const project = findProject(state, projects.data?.projects ?? []) as any;
@@ -67,11 +68,16 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
   const [budget, setBudget] = useState<number | null>(stoBudget(profile, installments));
   const [bank, setBank] = useState<string>(t?.bank ?? "");
   const [developer, setDeveloper] = useState<string>(t?.developer ?? "");
-  const all: StoDebtInput[] = open.map((o) => ({ owner: o.owner, id: o.id, lender: o.lender, kol: o.kol, outstanding: o.outstanding }));
-  const [order, setOrder] = useState<string[] | null>(null); // null = urutan prioritas otomatis
-  const [skip, setSkip] = useState<string[]>([]);
-  const [extra, setExtra] = useState<Record<number, string[]>>({});
-  const [removed, setRemoved] = useState<string[]>([]);
+  const all: StoDebtInput[] = open.map((o) => ({ owner: o.owner, id: o.id, lender: o.lender, kol: o.kol, outstanding: o.outstanding }));  // Draf tersimpan dipulihkan apa adanya (urutan, utang yang dikeluarkan, tugas tambahan/dihapus), supaya sama dengan isi SP.
+  const savedRows = (saved?.schedule ?? []) as StoRow[];
+  const savedKeys = saved ? [...stoDebtNumbers(saved as any).keys()] : [];
+  const [editing, setEditing] = useState(!saved);
+  const [order, setOrder] = useState<string[] | null>(saved ? [...savedKeys, ...all.map(facilityKey).filter((k) => !savedKeys.includes(k))] : null); // null = urutan prioritas otomatis
+  const [skip, setSkip] = useState<string[]>(saved ? all.map(facilityKey).filter((k) => !savedKeys.includes(k)) : []);
+  const [extra, setExtra] = useState<Record<number, string[]>>(saved ? Object.fromEntries(savedRows.map((r) => [r.month, r.tasks.filter((x) => x.kind === "custom").map((x) => x.label)])) : {});
+  const [removed, setRemoved] = useState<string[]>(
+    saved ? savedRows.flatMap((r) => [`m${r.month}-no_new_debt`, ...(r.month === 1 ? [`m${r.month}-account`] : [])].filter((id) => !r.tasks.some((x) => x.id === id))) : [],
+  );
   const [draftTask, setDraftTask] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -116,11 +122,27 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
     try {
       await act("sto-save", { period, deposit_day: day, start: rows[0].due, target, initial: initial ?? 0, fee_basis: "property", fee_basis_amount: feeBasis, bank: bankName, developer: developerName, rows });
       setMsg({ tone: "success", text: "Rencana tersimpan sebagai draf. Lanjutkan dengan membuat SP." });
+      setEditing(false);
     } catch (err) {
       setMsg({ tone: "error", text: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
     }
+  }
+
+  // Draf tersimpan ditampilkan apa adanya (sama dengan isi SP); dihitung ulang hanya setelah "Ubah rencana".
+  if (saved && !editing) {
+    const numbers = stoDebtNumbers(saved as any);
+    const facilities = [...(saved.terms?.facilities ?? [])].sort((a: any, b: any) => (numbers.get(facilityKey(a)) ?? 99) - (numbers.get(facilityKey(b)) ?? 99));
+    return (
+      <Card title="1. Rencana tersimpan (draf)" sub={`${savedRows.length} bulan · setor tanggal ${saved.terms?.deposit_day} · target DP ${fmtRp(saved.terms?.target)} · ${saved.terms?.bank} · ${saved.terms?.developer}`} action={canWrite ? <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Ubah rencana</Button> : undefined}>
+        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        {facilities.length > 0 && (
+          <p className="bk-sub">Urutan pelunasan: {facilities.map((f: any, i: number) => `${i + 1}. ${f.lender} (KOL ${f.kol}, ${fmtRp(f.outstanding)})`).join(" · ")}</p>
+        )}
+        <MonthBlocks rows={savedRows} />
+      </Card>
+    );
   }
 
   return (
@@ -209,9 +231,32 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
         ))}
       </div>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      {canWrite && <div><Button disabled={busy || !target} onClick={() => void save()}>{busy ? "Menyimpan…" : saved ? "Simpan ulang draf" : "Simpan draf rencana"}</Button></div>}
+      {canWrite && <div><Button disabled={busy || !target || !bankName.trim() || !developerName.trim()} onClick={() => void save()}>{busy ? "Menyimpan…" : saved ? "Simpan ulang draf" : "Simpan draf rencana"}</Button></div>}
       {saved && <p className="bk-sub">Menyimpan ulang membuat draf baru; SP untuk draf lama perlu dibuat ulang.</p>}
     </Card>
+  );
+}
+
+/** Blok milestone per bulan, hanya baca (draf tersimpan). */
+function MonthBlocks({ rows }: { rows: StoRow[] }) {
+  return (
+    <div className="bk-sto-months">
+      {rows.map((r) => (
+        <section key={r.month} className="bk-sto-month" aria-label={`Bulan ke-${r.month}`}>
+          <header>
+            <b>Bulan ke-{r.month}</b>
+            <span className="bk-sub">jatuh tempo {fmtDate(r.due)}</span>
+            <b className="bk-mono">{fmtRp(r.total)}</b>
+          </header>
+          <p className="bk-sub">
+            Setoran tabungan <span className="bk-mono">{fmtRp(r.saving)}</span>
+            {r.fee ? <> · biaya program <span className="bk-mono">{fmtRp(r.fee)}</span></> : null}
+            {r.debts.map((d) => <span key={d.facility}> · {d.final ? "lunasi" : "cicil"} {d.lender} <span className="bk-mono">{fmtRp(d.amount)}</span></span>)}
+          </p>
+          <ol>{r.tasks.map((x) => <li key={x.id}>{x.label}</li>)}</ol>
+        </section>
+      ))}
+    </div>
   );
 }
 

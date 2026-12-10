@@ -37,13 +37,21 @@ export const stoTemplate = (): Template => ({
 
 const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
 
+/** Nomor urut pinjaman di SP (sesuai bulan lunasnya): facility "owner:id" -> 1, 2, ... Dipakai juga di salinan chat dan pesan agen. */
+export function stoDebtNumbers(program: Program): Map<string, number> {
+  const first = new Map<string, number>();
+  for (const r of program.schedule as any as StoRow[]) for (const d of r.debts || []) if (!first.has(d.facility)) first.set(d.facility, r.month);
+  const keys = ((program.terms?.facilities || []) as { owner: string; id: string }[]).map((f) => `${f.owner}:${f.id}`);
+  keys.sort((a, b) => (first.get(a) ?? 99) - (first.get(b) ?? 99));
+  return new Map(keys.map((k, i) => [k, i + 1]));
+}
+
 /** Isian SP dari rencana program; `base` adalah isian identitas yang sudah ada (smart document). */
 export function stoSpFields(program: Program, base: Record<string, string>, extra: { salary?: number | null } = {}): Record<string, string> {
   const t = program.terms || {};
   const bank = String(t.bank || "").trim();
-  const firstMonth = new Map<string, number>();
-  for (const r of program.schedule as any as StoRow[]) for (const d of r.debts || []) if (!firstMonth.has(d.facility)) firstMonth.set(d.facility, r.month);
-  const facilities = [...(t.facilities || [])].sort((a: any, b: any) => (firstMonth.get(`${a.owner}:${a.id}`) ?? 99) - (firstMonth.get(`${b.owner}:${b.id}`) ?? 99));
+  const numbers = stoDebtNumbers(program);
+  const facilities = [...(t.facilities || [])].sort((a: any, b: any) => (numbers.get(`${a.owner}:${a.id}`) ?? 99) - (numbers.get(`${b.owner}:${b.id}`) ?? 99));
   const income = Number(base.income) || extra.salary || 0;
   return {
     ...base,

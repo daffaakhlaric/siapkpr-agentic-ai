@@ -1,6 +1,7 @@
 // Perangkat baca untuk agen. Semua nominal, tanggal, dan status diturunkan dari state V4 lewat program-summary,
 // sehingga pesan WhatsApp dan layar admin selalu sama. Nama kreditur, Kol, dan skor tidak pernah keluar dari sini.
 import { primaryKind, programView, type ProgramKind } from "../program-summary";
+import { stoDebtNumbers } from "../sto-sp";
 import type { Capability, Consent, Customer } from "./types";
 import { rupiah, tanggal, type TemplateCode, type Vars } from "./text";
 
@@ -35,7 +36,7 @@ export function getMilestoneStatus(c: Customer, today: string) {
 export function getStoStatus(c: Customer, today: string) {
   const v = activeView(c, "sto", today);
   if (!v) return null;
-  return { programId: v.program.id, rows: v.rows, months: v.months, current: v.months.find((m) => !m.done) ?? null, collected: v.collected, target: v.target, percent: v.collectedPct, settled: v.settled, facilities: v.facilities, schedule: v.program.schedule as any[], next: v.next };
+  return { programId: v.program.id, program: v.program, rows: v.rows, months: v.months, current: v.months.find((m) => !m.done) ?? null, collected: v.collected, target: v.target, percent: v.collectedPct, settled: v.settled, facilities: v.facilities, schedule: v.program.schedule as any[], next: v.next };
 }
 /** Tugas milestone yang dicentang admin dan masih terbuka (janji "tidak menambah utang" tidak ditagih). */
 export const openAdminTasks = (row: { tasks: { kind?: string; done: boolean; label: string }[] }) =>
@@ -127,7 +128,7 @@ export function listDueActions(customers: Customer[], today: string, log: { last
         const line = sto.schedule.find((x) => x.month === r.month);
         const lenders = ((line?.debts ?? []) as { facility: string; lender: string; final: boolean }[]).filter((d) => d.final && !c.state?.obligations.some((o) => `${o.owner}:${o.id}` === d.facility && o.closed));
         if (diff === 7 && lenders.length)
-          add("milestone_reminder", `sto:${sto.programId}:${r.month}:debt:${diff}`, "sto_debt_due", { bulan: String(r.month), kreditur: lenders.map((d) => d.lender).join(" dan "), tanggal: tanggal(r.due) }, `Pelunasan utang bulan ${r.month}`, { ...data, kind: "debt" });
+          add("milestone_reminder", `sto:${sto.programId}:${r.month}:debt:${diff}`, "sto_debt_due", { bulan: String(r.month), pinjaman: "pinjaman " + lenders.map((d) => `ke-${stoDebtNumbers(sto.program).get(d.facility) ?? "?"}`).join(" dan "), tanggal: tanggal(r.due) }, `Pelunasan utang bulan ${r.month}`, { ...data, kind: "debt" });
         const open = openAdminTasks(r);
         if (diff === 5 && open.length)
           add("milestone_reminder", `sto:${sto.programId}:${r.month}:tasks:${diff}`, "sto_tasks_pending", { bulan: String(r.month), tugas: open.map((t, i) => `(${i + 1}) ${t.label}.`).join(" "), tanggal: tanggal(r.due) }, `Tugas bulan ${r.month}`, { ...data, kind: "tasks" });

@@ -68,3 +68,13 @@ test("deep link ?tab=sto opens the Save to Own tab", async () => {
   const { bankTab } = await import("../lib/v2/portal");
   assert.equal(bankTab("organization_admin", leadLocation(new URLSearchParams("tab=sto"))), "sto");
 });
+
+test("saved draft is shown as saved (custom task kept) until the admin chooses to edit", () => {
+  const rows = planSto({ period: 3, deposit_day: 5, start: "2026-12-05", target: 3_000_000, initial: 0, fee_basis_amount: 0, budget: 2_000_000, bank: "NOBU", debts }).rows;
+  rows[1].tasks.push({ id: "m2-custom-1", kind: "custom", label: "Kirim slip gaji terbaru" });
+  const s = run(withDebts(), "sto-save", { period: 3, deposit_day: 5, start: "2026-12-05", target: 3_000_000, initial: 0, fee_basis: "property", fee_basis_amount: 0, bank: "NOBU", developer: "Dev", rows });
+  const html = render(s);
+  assert.match(html, /Kirim slip gaji terbaru/);
+  assert.match(html, /Ubah rencana/);
+  assert.ok(!/Simpan ulang draf/.test(html), "tombol simpan muncul setelah Ubah rencana");
+});

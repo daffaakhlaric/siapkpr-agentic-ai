@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { emptyState, transition, type State } from "../lib/v4/engine";
 import { planSto } from "../lib/v4/sto-plan";
 import { requiredDeclarations } from "../lib/v4/declarations";
-import { declarationPdf, stoMilestoneLines } from "../lib/v4/declaration-pdf";
+import { declarationPdf, stoIdentityLines, stoMilestoneLines } from "../lib/v4/declaration-pdf";
 import { smartDocument } from "../lib/v4/smart-document";
 import { spNumber, stoSpFields } from "../lib/v4/sto-sp";
 
@@ -82,4 +82,15 @@ test("sto PDF renders; chat copy hides baki debet", async () => {
   const { stoIdentityLines } = await import("../lib/v4/declaration-pdf");
   assert.ok(stoIdentityLines(d, true).every(([, v]) => !/baki debet Rp/.test(v)));
   assert.ok(stoIdentityLines(d, false).some(([, v]) => /baki debet Rp 509\.500/.test(v)));
+});
+
+test("chat copy hides creditor names in debt list and milestone table", () => {
+  const s = draft();
+  const d: any = { id: "sp", type: "sto", fields: { debts: "1. Pinjaman Bank Neo Commerce, baki debet Rp 496.736\n2. Pinjaman Kredivo, baki debet Rp 509.500" } };
+  const debtsLine = stoIdentityLines(d, true).find(([k]) => k === "Utang yang harus diselesaikan")![1];
+  assert.equal(debtsLine, "1. Pinjaman ke-1\n2. Pinjaman ke-2");
+  const chat = stoMilestoneLines(sto(s), { chat: true }).flatMap((m) => m.items).join(" ");
+  assert.ok(!/Kredivo|Neo Commerce/.test(chat), chat);
+  assert.match(chat, /Melunasi pinjaman ke-1 dan melampirkan bukti/);
+  assert.match(stoMilestoneLines(sto(s)).flatMap((m) => m.items).join(" "), /Melunasi Bank Neo Commerce/);
 });
