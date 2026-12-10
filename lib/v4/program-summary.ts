@@ -30,9 +30,10 @@ export function pickProgram(state: State | null, kind: ProgramKind): Program | n
 }
 
 export function primaryKind(state: State | null): ProgramKind | null {
-  const picked = (["debt", "saving"] as const).map((k) => pickProgram(state, k)).filter(Boolean) as Program[];
+  const picked = (["sto", "debt", "saving"] as const).map((k) => pickProgram(state, k)).filter(Boolean) as Program[];
   const rank = (p: Program) => (p.status === "active" ? 2 : p.status === "completed" ? 1 : 0);
-  picked.sort((a, b) => rank(b) - rank(a) || String(b.created_at).localeCompare(String(a.created_at)));
+  const isSto = (p: Program) => (p.kind === "sto" ? 1 : 0);
+  picked.sort((a, b) => rank(b) - rank(a) || isSto(b) - isSto(a) || String(b.created_at).localeCompare(String(a.created_at)));
   return picked[0]?.kind ?? null;
 }
 
@@ -40,7 +41,10 @@ export function programView(state: State | null, kind: ProgramKind, today: strin
   const p = pickProgram(state, kind);
   if (!state || !p) return null;
   const payments = (state.payments || []).filter((x) => x.program === p.id);
-  const facilities: any[] = kind === "debt" ? p.terms?.facilities || [] : [];
+  const sto = kind === "sto";
+  const facilities: any[] = kind === "debt" || sto ? p.terms?.facilities || [] : [];
+  const taskStatus: Record<string, { done: boolean; note?: string }> = p.terms?.task_status || {};
+  const rowFacilities = (r: any): string[] => [r.facility, ...(r.debts || []).map((d: any) => d.facility)].filter(Boolean);
   const obligation = (key: string) => (state.obligations || []).find((o) => o.owner + ":" + o.id === key);
   const lastLine = new Map<string, number>();
   for (const r of p.schedule as any[]) if (r.facility) lastLine.set(r.facility, r.month);
@@ -57,7 +61,14 @@ export function programView(state: State | null, kind: ProgramKind, today: strin
     }
     const facility = r.facility ? facilities.find((f) => f.owner + ":" + f.id === r.facility) : null;
     const lender: string | null = facility?.lender ?? null;
-    const tasks = [
+    const verified = mine.filter((x) => x.status === "verified");
+    const savedFee = verified.reduce((a, x) => a + (x.allocation ? x.allocation.saving + x.allocation.fee : 0), 0);
+    // Save to Own terpadu: checklist milestone dari rencana. Setoran dan pelunasan selesai otomatis; tugas lain dicentang admin.
+    const tasks: { label: string; done: boolean; note?: string }[] = sto ? (r.tasks || []).map((t: any) => ({
+      label: t.label,
+      done: t.kind === "deposit" ? savedFee >= r.saving + r.fee : t.kind === "debt" ? !!obligation(t.facility)?.closed : !!taskStatus[t.id]?.done,
+      ...(taskStatus[t.id]?.note ? { note: taskStatus[t.id].note } : {}),
+    })) : [
       { label: lender ? `Bukti bayar ke ${lender} diunggah` : "Bukti setoran diunggah", done: done || mine.some((x) => x.status !== "rejected" && x.status !== "reversed" && !!x.proof) },
       { label: lender ? `Pembayaran ke ${lender} terverifikasi` : "Setoran terverifikasi", done },
       ...(r.facility && lastLine.get(r.facility) === r.month ? [{ label: `Konfirmasi lunas ${lender ?? "kreditur"}`, done: !!obligation(r.facility)?.closed }] : []),
@@ -69,15 +80,15 @@ export function programView(state: State | null, kind: ProgramKind, today: strin
     return { n, due: lines[0].due, total: lines.reduce((a, r) => a + r.total, 0), tasks: lines.flatMap((r) => r.tasks), done: lines.every((r) => r.tasks.every((t) => t.done)) };
   });
   const tasks = rows.flatMap((r) => r.tasks);
-  const initial: number = kind === "saving" ? p.terms?.calculation?.initial ?? 0 : 0;
-  const target: number | null = kind === "saving" ? p.terms?.target ?? null : null;
-  const collected = kind === "saving" ? initial + payments.filter((x) => x.status === "verified").reduce((a, x) => a + (x.allocation?.saving ?? 0), 0) : 0;
+  const initial: number = kind === "saving" ? p.terms?.calculation?.initial ?? 0 : sto ? p.terms?.initial ?? 0 : 0;
+  const target: number | null = kind === "saving" || sto ? p.terms?.target ?? null : null;
+  const collected = kind === "saving" || sto ? initial + payments.filter((x) => x.status === "verified").reduce((a, x) => a + (x.allocation?.saving ?? 0), 0) : 0;
   const keys = facilities.map((f) => f.owner + ":" + f.id);
   // Langkah aktif per fasilitas: 1 minta quote, 2 verifikasi quote, 3 bayar, 4 konfirmasi lunas, 5 SLIK ulang.
   const facilityList = facilities.map((f) => {
     const key = f.owner + ":" + f.id,
       o = obligation(key),
-      paid = rows.length > 0 && (p.schedule as any[]).filter((r) => r.facility === key).every((r) => rows.find((x) => x.month === r.month)?.status === "paid");
+      paid = rows.length > 0 && (p.schedule as any[]).filter((r) => rowFacilities(r).includes(key)).every((r) => rows.find((x) => x.month === r.month)?.status === "paid");
     return {
       key,
       lender: (f.lender ?? o?.lender ?? "Kreditur") as string,
@@ -87,7 +98,7 @@ export function programView(state: State | null, kind: ProgramKind, today: strin
       closedAt: ((o as any)?.closure_at ?? null) as string | null,
       closed: !!o?.closed,
       paid,
-      step: o?.closed ? 5 : paid ? 4 : f.quote_verified ? 3 : f.quote ? 2 : 1,
+      step: o?.closed ? 5 : paid ? 4 : sto || f.quote_verified ? 3 : f.quote ? 2 : 1,
     };
   });
   return {
@@ -106,7 +117,7 @@ export function programView(state: State | null, kind: ProgramKind, today: strin
     target,
     collected,
     collectedPct: target ? Math.round((collected / target) * 100) : 0,
-    fee: (kind === "saving" ? p.terms?.calculation?.fee ?? null : null) as number | null,
+    fee: (kind === "saving" ? p.terms?.calculation?.fee ?? null : sto ? (p.schedule as any[]).reduce((a, r) => a + (r.fee || 0), 0) : null) as number | null,
     facilities: keys.length,
     settled: keys.filter((k) => obligation(k)?.closed).length,
     outstanding: keys.reduce((a, k) => a + (obligation(k)?.closed ? 0 : obligation(k)?.outstanding ?? 0), 0),
@@ -163,7 +174,7 @@ export function programRow(
     reasonKind: late || rejected ? ("payment" as const) : reason ? ("data" as const) : null,
     months: view?.months.length ?? 0,
     title: !view ? null : kind === "saving" ? `Setoran ${view.paidRows} dari ${view.rows.length}` : `Bulan ${view.currentMonth} dari ${view.months.length}`,
-    note: !view ? null : kind === "saving" ? `DP terkumpul ${view.collectedPct}%` : `${view.tasksDone} dari ${view.tasksTotal} tugas`,
+    note: !view ? null : kind === "saving" ? `DP terkumpul ${view.collectedPct}%` : kind === "sto" ? `DP terkumpul ${view.collectedPct}% · ${view.settled}/${view.facilities} utang lunas` : `${view.tasksDone} dari ${view.tasksTotal} tugas`,
     pct: !view ? 0 : kind === "saving" ? view.collectedPct : view.tasksTotal ? Math.round((view.tasksDone / view.tasksTotal) * 100) : 0,
     score,
     delta: score === null || prev === null ? null : Math.round((score - prev) * 10) / 10,
