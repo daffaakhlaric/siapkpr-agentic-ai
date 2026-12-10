@@ -130,3 +130,39 @@ Semua memakai transport tiruan dan data contoh. Dengan pustaka asli baru teruji 
 
 ## Inbox (10 Des 2026)
 Menu **Inbox** (`/operations/inbox`): semua percakapan WhatsApp nasabah, balas langsung, penanda Agen AI/Admin, label, filter (belum dibaca, admin, perlu admin). Membalas atau Ambil alih menjeda agen; agen aktif lagi otomatis 1 jam setelah pesan admin terakhir (jeda keluhan/keringanan/nomor bersama tidak). Butuh migrasi `202612120001_wa_conversation.sql` untuk label, status dibaca, dan aktif-lagi-otomatis; tanpa migrasi inbox tetap jalan tanpa fitur itu.
+
+## Save to Own terpadu (10 Des 2026)
+
+Program Save to Own sekarang satu program: tabungan DP dan pelunasan utang SLIK berjalan bersamaan selama 3, 6, atau 12 bulan. Khusus admin SiapKPR (portal BTN tidak melihatnya). Rancangan: `docs/superpowers/specs/2026-12-10-save-to-own-terpadu-design.md`.
+
+**Alur di tab Program → Save to Own (detail nasabah):**
+
+1. **Susun rencana.**
+   - "Ambil N utang dari SLIK" memasukkan utang yang masih berjalan dari snapshot SkorPintar.
+   - Utang diurutkan: KOL terburuk dulu, lalu sisa utang terkecil. Admin bisa mengubah urutan atau mengeluarkan utang.
+   - Setoran per bulan = target DP dibagi periode.
+   - Utang ditempatkan utuh di bulan pertama yang anggarannya cukup, dan baru dicicil bila lebih besar dari anggaran satu bulan.
+   - Kalau tidak muat, muncul peringatan dan saran periode yang lebih panjang.
+2. **SP.** Buat SP, lalu PDF (format contoh SP SiapKPR, nomor `NNN/SPKK/SiapKPR/<bulan Romawi>/<tahun>`), lalu tinjau, lalu kirim ke nasabah. Agen mengirim salinan dengan NIK disamarkan dan tanpa baki debet. Setelah itu unggah SP bertanda tangan dan verifikasi.
+3. **Aktifkan.** Hanya bisa setelah SP terverifikasi. Rekening koran dan slip gaji boleh menyusul.
+4. **Berjalan.**
+   - Tugas setoran selesai otomatis dari pembayaran terverifikasi.
+   - Tugas pelunasan selesai dari konfirmasi lunas kreditur.
+   - Tugas lain dicentang admin.
+
+**Pesan agen (otomatis):**
+- `sto_deposit_h3` / `sto_deposit_h0`: pengingat setoran.
+- `sto_debt_due`: H-7, pinjaman yang dijadwalkan lunas bulan itu, sekaligus minta bukti lunas. Tanpa nominal.
+- `sto_tasks_pending`: H-5, tugas admin yang belum selesai.
+- `sto_late`: terlambat, dengan eskalasi lewat `late_risk`.
+- `monthly_sto`: rangkuman bulanan.
+- Jawaban "ok" dan "apa selanjutnya" menyebut tugas bulan berjalan.
+
+**Kode:**
+- `lib/v4/sto-plan.ts`: penyusun rencana.
+- `lib/v4/sto-engine.ts`: aksi `sto-save` dan `sto-task`.
+- `lib/v4/sto-sp.ts` dan `declaration-pdf.ts`: SP.
+- `components/bank/sto-tab.tsx`: tab Save to Own.
+- `lib/v4/agent/tools.ts`: pengingat.
+
+Migrasi nomor SP ada di `supabase/migrations/202612130001_sto_sp_number.sql`.
