@@ -1,0 +1,6 @@
+project_id = "siapkpr"
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+[functions.run-automation]
+verify_jwt = false

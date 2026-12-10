@@ -1,0 +1,40 @@
+# Dependencies & build output
+node_modules/
+.next/
+.npm-cache/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# Secrets — never commit (only the template is kept)
+.env*
+!.env.example
+*.pem
+*.key
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local scratch, backups and generated output
+tmp/
+output/
+artifacts/
+test-results/
+playwright-report/
+*.bak
+
+# Private references and customer files (may contain personal data)
+references/private/
+*.zip
+/*.jpg
+/*.jpeg
+/*.png
+/*.pdf
+
+# UI screenshots (may show real customer data); the markdown docs are kept
+docs/ui-check/**/*.png
+docs/ui-check/**/*.jpg
+
+# Deploy scripts (server address, local only)
+deploy/

@@ -1,0 +1,128 @@
+// Tipe agen AI follow up WhatsApp (admin SiapKPR). Skema database: supabase/migrations/202612090001_wa_agent.sql.
+import type { State } from "../engine";
+
+export type Capability =
+  | "saving_reminder"
+  | "monthly_summary"
+  | "milestone_reminder"
+  | "payment_proof"
+  | "rescore_news"
+  | "consent_renewal"
+  | "silent_followup"
+  | "answer_question"
+  | "relief_request"
+  | "late_risk"
+  | "admin_digest"
+  | "daily_priority"
+  | "early_warning"
+  | "readiness_pack"
+  | "score_explain"
+  | "program_update"
+  | "signature_request";
+export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test";
+export type Autonomy = "otomatis" | "usulan" | "mati";
+/** "disetujui" = siap dikirim worker; "mengirim" = sedang dikirim; "ditahan" = menunggu admin. */
+export type ActionStatus = "diusulkan" | "disetujui" | "mengirim" | "terkirim" | "ditahan" | "gagal" | "ditolak" | "dibatalkan" | "selesai";
+export type TransportName = "mock" | "baileys" | "cloud-api";
+
+export type Policy = { kind: Capability; active: boolean; autonomy: Autonomy };
+export type Settings = {
+  enabled: boolean;
+  transport: TransportName;
+  perMinute: number;
+  perDay: number;
+  coldPerDay: number;
+  jitterMin: number;
+  jitterMax: number;
+  quietStart: string;
+  quietEnd: string;
+  summaryDay: number;
+  /** ambang keyakinan baca untuk validasi otomatis, 0-100 */
+  proofThreshold: number;
+  /** poin minimum peringatan dini */
+  riskMedium: number;
+  riskHigh: number;
+  /** menit kerja manual per tindakan otomatis, untuk perkiraan jam admin dihemat */
+  manualMinutes: number;
+  /** simulasi: dicatat tanpa dikirim; bayangan: berjalan di samping admin tanpa aksi apa pun */
+  mode: "normal" | "simulasi" | "bayangan";
+  /** jam dari kebiasaan membalas, hindari libur dan tanggal gajian */
+  smartSend: boolean;
+  /** tanggal gajian yang dihindari saat menagih; 0 = tidak dipakai */
+  payday: number;
+  /** hari libur nasional (YYYY-MM-DD), diisi admin */
+  holidays: string[];
+};
+export type Actor = { id: string; role: string };
+export type ProofChecks = { amount: boolean; account: boolean; date: boolean; unused: boolean; unedited: boolean };
+export type ProofStatus = "otomatis" | "manual" | "perlu_cek" | "ulang" | "janggal" | "dibatalkan";
+export type Proof = {
+  id: string;
+  lead_id: string;
+  status: ProofStatus;
+  image_hash: string;
+  combo_hash: string | null;
+  amount: number | null;
+  date: string | null;
+  account: string | null;
+  sender: string | null;
+  reference: string | null;
+  confidence: number | null;
+  path: string | null;
+  checks: ProofChecks;
+  late_days: number;
+  month: number | null;
+  program_id: string | null;
+  payment_id: string | null;
+  reason: string | null;
+  received_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
+};
+export type Consent = {
+  lead_id: string;
+  phone: string;
+  phone_hash: string;
+  opted_in_at: string | null;
+  opted_out_at: string | null;
+  source: string;
+  paused: boolean;
+  paused_reason: string | null;
+};
+/** Status percakapan inbox per nasabah (tabel wa_conversation). */
+export type ConversationState = { lead_id: string; labels: string[]; read_at: string | null; resume_at: string | null };
+export type AgentAction = {
+  id: string;
+  lead_id: string | null;
+  kind: ActionKind;
+  trigger: string;
+  dedupe_key: string;
+  status: ActionStatus;
+  autonomy: Autonomy;
+  reason: string | null;
+  body: string | null;
+  data: Record<string, unknown>;
+  recipient: "customer" | "admin";
+  /** balasan atas pesan masuk: tidak terkena aturan satu pesan per 24 jam */
+  reply: boolean;
+  attempts: number;
+  next_attempt_at: string | null;
+  /** tanggal WIB terakhir pesan masih relevan */
+  not_after: string | null;
+  created_at: string;
+  sent_at: string | null;
+};
+export type NewAction = Omit<AgentAction, "id" | "created_at" | "sent_at" | "attempts" | "next_attempt_at">;
+export type Message = {
+  id: string;
+  lead_id: string;
+  direction: "in" | "out";
+  author: "customer" | "agent" | "admin";
+  body: string;
+  status: "diterima" | "terkirim" | "dibaca" | "gagal";
+  wa_id: string | null;
+  action_id: string | null;
+  at: string;
+};
+export type AuditEntry = { actor: string; lead_id: string | null; action_id: string | null; kind: string; body: string | null; reason: string | null; result: string };
+export type Customer = { lead_id: string; name: string; state: State | null; /** berakhirnya persetujuan BI Checking terbaru */ bi_consent_expires: string | null; /** rekening program proyek nasabah */ accounts?: string[]; /** pengajuan masuk, untuk pemicu playbook */ created_at?: string };

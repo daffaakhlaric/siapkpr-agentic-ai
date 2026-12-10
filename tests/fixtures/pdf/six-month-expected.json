@@ -1,0 +1,682 @@
+[
+  {
+    "page": 1,
+    "date": "2026-05-01",
+    "description": "GAJI BULANAN PT CONTOH DIGITAL",
+    "amount": 10500000,
+    "direction": "credit",
+    "balance": 19000000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-02",
+    "description": "TRANSFER TABUNGAN KE REKENING SENDIRI",
+    "amount": 2100000,
+    "direction": "debit",
+    "balance": 16900000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-03",
+    "description": "CICILAN KREDIT MOTOR BANK SIMULASI",
+    "amount": 1450000,
+    "direction": "debit",
+    "balance": 15450000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-05",
+    "description": "BELANJA KEBUTUHAN RUMAH",
+    "amount": 1800000,
+    "direction": "debit",
+    "balance": 13650000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-07",
+    "description": "TAGIHAN LISTRIK DAN AIR",
+    "amount": 540000,
+    "direction": "debit",
+    "balance": 13110000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-09",
+    "description": "TAGIHAN INTERNET",
+    "amount": 350000,
+    "direction": "debit",
+    "balance": 12760000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-11",
+    "description": "PEMBAYARAN KARTU KREDIT",
+    "amount": 650000,
+    "direction": "debit",
+    "balance": 12110000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-13",
+    "description": "BELANJA HARIAN DEBIT",
+    "amount": 900000,
+    "direction": "debit",
+    "balance": 11210000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-16",
+    "description": "TRANSPORTASI DAN BBM",
+    "amount": 600000,
+    "direction": "debit",
+    "balance": 10610000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-19",
+    "description": "TRANSFER KELUARGA",
+    "amount": 500000,
+    "direction": "debit",
+    "balance": 10110000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-22",
+    "description": "BELANJA MAKANAN",
+    "amount": 700000,
+    "direction": "debit",
+    "balance": 9410000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-25",
+    "description": "PENDAPATAN FREELANCE",
+    "amount": 250000,
+    "direction": "credit",
+    "balance": 9660000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-27",
+    "description": "TRANSFER DARI REKENING SENDIRI",
+    "amount": 300000,
+    "direction": "credit",
+    "balance": 9960000
+  },
+  {
+    "page": 1,
+    "date": "2026-05-28",
+    "description": "TRANSFER KE TABUNGAN SENDIRI",
+    "amount": 300000,
+    "direction": "debit",
+    "balance": 9660000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-01",
+    "description": "GAJI BULANAN PT CONTOH DIGITAL",
+    "amount": 10600000,
+    "direction": "credit",
+    "balance": 20260000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-02",
+    "description": "TRANSFER TABUNGAN KE REKENING SENDIRI",
+    "amount": 2150000,
+    "direction": "debit",
+    "balance": 18110000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-03",
+    "description": "CICILAN KREDIT MOTOR BANK SIMULASI",
+    "amount": 1450000,
+    "direction": "debit",
+    "balance": 16660000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-05",
+    "description": "BELANJA KEBUTUHAN RUMAH",
+    "amount": 1800000,
+    "direction": "debit",
+    "balance": 14860000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-07",
+    "description": "TAGIHAN LISTRIK DAN AIR",
+    "amount": 540000,
+    "direction": "debit",
+    "balance": 14320000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-09",
+    "description": "TAGIHAN INTERNET",
+    "amount": 350000,
+    "direction": "debit",
+    "balance": 13970000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-11",
+    "description": "PEMBAYARAN KARTU KREDIT",
+    "amount": 650000,
+    "direction": "debit",
+    "balance": 13320000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-13",
+    "description": "BELANJA HARIAN DEBIT",
+    "amount": 900000,
+    "direction": "debit",
+    "balance": 12420000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-16",
+    "description": "TRANSPORTASI DAN BBM",
+    "amount": 600000,
+    "direction": "debit",
+    "balance": 11820000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-19",
+    "description": "TRANSFER KELUARGA",
+    "amount": 500000,
+    "direction": "debit",
+    "balance": 11320000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-22",
+    "description": "BELANJA MAKANAN",
+    "amount": 700000,
+    "direction": "debit",
+    "balance": 10620000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-25",
+    "description": "PENDAPATAN FREELANCE",
+    "amount": 400000,
+    "direction": "credit",
+    "balance": 11020000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-27",
+    "description": "TRANSFER DARI REKENING SENDIRI",
+    "amount": 300000,
+    "direction": "credit",
+    "balance": 11320000
+  },
+  {
+    "page": 2,
+    "date": "2026-06-28",
+    "description": "TRANSFER KE TABUNGAN SENDIRI",
+    "amount": 300000,
+    "direction": "debit",
+    "balance": 11020000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-01",
+    "description": "GAJI BULANAN PT CONTOH DIGITAL",
+    "amount": 10700000,
+    "direction": "credit",
+    "balance": 21720000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-02",
+    "description": "TRANSFER TABUNGAN KE REKENING SENDIRI",
+    "amount": 2200000,
+    "direction": "debit",
+    "balance": 19520000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-03",
+    "description": "CICILAN KREDIT MOTOR BANK SIMULASI",
+    "amount": 1450000,
+    "direction": "debit",
+    "balance": 18070000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-05",
+    "description": "BELANJA KEBUTUHAN RUMAH",
+    "amount": 1800000,
+    "direction": "debit",
+    "balance": 16270000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-07",
+    "description": "TAGIHAN LISTRIK DAN AIR",
+    "amount": 540000,
+    "direction": "debit",
+    "balance": 15730000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-09",
+    "description": "TAGIHAN INTERNET",
+    "amount": 350000,
+    "direction": "debit",
+    "balance": 15380000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-11",
+    "description": "PEMBAYARAN KARTU KREDIT",
+    "amount": 650000,
+    "direction": "debit",
+    "balance": 14730000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-13",
+    "description": "BELANJA HARIAN DEBIT",
+    "amount": 900000,
+    "direction": "debit",
+    "balance": 13830000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-16",
+    "description": "TRANSPORTASI DAN BBM",
+    "amount": 600000,
+    "direction": "debit",
+    "balance": 13230000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-19",
+    "description": "TRANSFER KELUARGA",
+    "amount": 500000,
+    "direction": "debit",
+    "balance": 12730000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-22",
+    "description": "BELANJA MAKANAN",
+    "amount": 700000,
+    "direction": "debit",
+    "balance": 12030000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-25",
+    "description": "PENDAPATAN FREELANCE",
+    "amount": 250000,
+    "direction": "credit",
+    "balance": 12280000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-27",
+    "description": "TRANSFER DARI REKENING SENDIRI",
+    "amount": 300000,
+    "direction": "credit",
+    "balance": 12580000
+  },
+  {
+    "page": 3,
+    "date": "2026-07-28",
+    "description": "TRANSFER KE TABUNGAN SENDIRI",
+    "amount": 300000,
+    "direction": "debit",
+    "balance": 12280000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-01",
+    "description": "GAJI BULANAN PT CONTOH DIGITAL",
+    "amount": 10800000,
+    "direction": "credit",
+    "balance": 23080000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-02",
+    "description": "TRANSFER TABUNGAN KE REKENING SENDIRI",
+    "amount": 2250000,
+    "direction": "debit",
+    "balance": 20830000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-03",
+    "description": "CICILAN KREDIT MOTOR BANK SIMULASI",
+    "amount": 1450000,
+    "direction": "debit",
+    "balance": 19380000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-05",
+    "description": "BELANJA KEBUTUHAN RUMAH",
+    "amount": 1800000,
+    "direction": "debit",
+    "balance": 17580000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-07",
+    "description": "TAGIHAN LISTRIK DAN AIR",
+    "amount": 540000,
+    "direction": "debit",
+    "balance": 17040000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-09",
+    "description": "TAGIHAN INTERNET",
+    "amount": 350000,
+    "direction": "debit",
+    "balance": 16690000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-11",
+    "description": "PEMBAYARAN KARTU KREDIT",
+    "amount": 650000,
+    "direction": "debit",
+    "balance": 16040000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-13",
+    "description": "BELANJA HARIAN DEBIT",
+    "amount": 900000,
+    "direction": "debit",
+    "balance": 15140000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-16",
+    "description": "TRANSPORTASI DAN BBM",
+    "amount": 600000,
+    "direction": "debit",
+    "balance": 14540000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-19",
+    "description": "TRANSFER KELUARGA",
+    "amount": 500000,
+    "direction": "debit",
+    "balance": 14040000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-22",
+    "description": "BELANJA MAKANAN",
+    "amount": 700000,
+    "direction": "debit",
+    "balance": 13340000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-25",
+    "description": "PENDAPATAN FREELANCE",
+    "amount": 400000,
+    "direction": "credit",
+    "balance": 13740000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-27",
+    "description": "TRANSFER DARI REKENING SENDIRI",
+    "amount": 300000,
+    "direction": "credit",
+    "balance": 14040000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-28",
+    "description": "TRANSFER KE TABUNGAN SENDIRI",
+    "amount": 300000,
+    "direction": "debit",
+    "balance": 13740000
+  },
+  {
+    "page": 4,
+    "date": "2026-08-29",
+    "description": "BONUS KINERJA TAHUNAN",
+    "amount": 2000000,
+    "direction": "credit",
+    "balance": 15740000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-01",
+    "description": "GAJI BULANAN PT CONTOH DIGITAL",
+    "amount": 10900000,
+    "direction": "credit",
+    "balance": 26640000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-02",
+    "description": "TRANSFER TABUNGAN KE REKENING SENDIRI",
+    "amount": 2300000,
+    "direction": "debit",
+    "balance": 24340000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-03",
+    "description": "CICILAN KREDIT MOTOR BANK SIMULASI",
+    "amount": 1450000,
+    "direction": "debit",
+    "balance": 22890000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-05",
+    "description": "BELANJA KEBUTUHAN RUMAH",
+    "amount": 1800000,
+    "direction": "debit",
+    "balance": 21090000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-07",
+    "description": "TAGIHAN LISTRIK DAN AIR",
+    "amount": 540000,
+    "direction": "debit",
+    "balance": 20550000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-09",
+    "description": "TAGIHAN INTERNET",
+    "amount": 350000,
+    "direction": "debit",
+    "balance": 20200000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-11",
+    "description": "PEMBAYARAN KARTU KREDIT",
+    "amount": 650000,
+    "direction": "debit",
+    "balance": 19550000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-13",
+    "description": "BELANJA HARIAN DEBIT",
+    "amount": 900000,
+    "direction": "debit",
+    "balance": 18650000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-16",
+    "description": "TRANSPORTASI DAN BBM",
+    "amount": 600000,
+    "direction": "debit",
+    "balance": 18050000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-19",
+    "description": "TRANSFER KELUARGA",
+    "amount": 500000,
+    "direction": "debit",
+    "balance": 17550000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-22",
+    "description": "BELANJA MAKANAN",
+    "amount": 700000,
+    "direction": "debit",
+    "balance": 16850000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-25",
+    "description": "PENDAPATAN FREELANCE",
+    "amount": 250000,
+    "direction": "credit",
+    "balance": 17100000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-27",
+    "description": "TRANSFER DARI REKENING SENDIRI",
+    "amount": 300000,
+    "direction": "credit",
+    "balance": 17400000
+  },
+  {
+    "page": 5,
+    "date": "2026-09-28",
+    "description": "TRANSFER KE TABUNGAN SENDIRI",
+    "amount": 300000,
+    "direction": "debit",
+    "balance": 17100000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-01",
+    "description": "GAJI BULANAN PT CONTOH DIGITAL",
+    "amount": 11000000,
+    "direction": "credit",
+    "balance": 28100000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-02",
+    "description": "TRANSFER TABUNGAN KE REKENING SENDIRI",
+    "amount": 2350000,
+    "direction": "debit",
+    "balance": 25750000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-03",
+    "description": "CICILAN KREDIT MOTOR BANK SIMULASI",
+    "amount": 1450000,
+    "direction": "debit",
+    "balance": 24300000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-05",
+    "description": "BELANJA KEBUTUHAN RUMAH",
+    "amount": 1800000,
+    "direction": "debit",
+    "balance": 22500000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-07",
+    "description": "TAGIHAN LISTRIK DAN AIR",
+    "amount": 540000,
+    "direction": "debit",
+    "balance": 21960000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-09",
+    "description": "TAGIHAN INTERNET",
+    "amount": 350000,
+    "direction": "debit",
+    "balance": 21610000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-11",
+    "description": "PEMBAYARAN KARTU KREDIT",
+    "amount": 650000,
+    "direction": "debit",
+    "balance": 20960000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-13",
+    "description": "BELANJA HARIAN DEBIT",
+    "amount": 900000,
+    "direction": "debit",
+    "balance": 20060000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-16",
+    "description": "TRANSPORTASI DAN BBM",
+    "amount": 600000,
+    "direction": "debit",
+    "balance": 19460000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-19",
+    "description": "TRANSFER KELUARGA",
+    "amount": 500000,
+    "direction": "debit",
+    "balance": 18960000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-22",
+    "description": "BELANJA MAKANAN",
+    "amount": 700000,
+    "direction": "debit",
+    "balance": 18260000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-25",
+    "description": "PENDAPATAN FREELANCE",
+    "amount": 400000,
+    "direction": "credit",
+    "balance": 18660000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-27",
+    "description": "TRANSFER DARI REKENING SENDIRI",
+    "amount": 300000,
+    "direction": "credit",
+    "balance": 18960000
+  },
+  {
+    "page": 6,
+    "date": "2026-10-28",
+    "description": "TRANSFER KE TABUNGAN SENDIRI",
+    "amount": 300000,
+    "direction": "debit",
+    "balance": 18660000
+  }
+]

@@ -1,0 +1,3 @@
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
+// Optional manual/HTTP trigger. Cron invokes the SQL routine directly.
+Deno.serve(async(req:Request)=>{const secret=Deno.env.get('AUTOMATION_SECRET');if(!secret||req.headers.get('Authorization')!==`Bearer ${secret}`)return new Response('Unauthorized',{status:401});if(req.method!=='POST')return new Response('Method not allowed',{status:405});const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);const {error}=await db.rpc('run_scheduled_jobs');return Response.json(error?{error:'Scheduled operation failed; inspect scheduled_jobs.'}:{status:'completed',note:'Inspect per-organization job status.'},{status:error?500:200})});

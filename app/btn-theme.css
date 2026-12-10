@@ -1,0 +1,12 @@
+/* Tema Bank BTN untuk role bank_admin. Warna dari mockup: biru #0851EF, merah #E5202E. */
+[data-theme="btn"]{--action-primary:#0851ef;--action-hover:#0640bf;--action-soft:#eaf0fe;--brand-dark:#0a2a73;--focus-ring:#0851ef66;--background:#f4f6fb;--border-subtle:#dfe5f1;--surface-subtle:#f7f9fd;--text-primary:#14203d;--text-secondary:#5a6783;--status-danger:#e5202e}
+[data-theme="btn"].v2-shell,[data-theme="btn"] .v2-main{background:var(--background)}
+[data-theme="btn"] .v2-sidebar{background:var(--brand-dark)}
+[data-theme="btn"] .v2-sidebar nav a.selected{background:#ffffff1f;box-shadow:inset 3px 0 0 #e5202e}
+[data-theme="btn"] .v2-nav-label{color:#9db4ec}
+[data-theme="btn"] .v2-org{background:#ffffff14}
+[data-theme="btn"] .v2-logo::after{content:"BTN";display:inline-block;margin-left:10px;padding:3px 8px;border-radius:6px;background:#e5202e;color:#fff;font-size:11px;font-weight:700;letter-spacing:.6px}
+[data-theme="btn"] .ds-risk-row td:first-child,[data-theme="btn"] .ds-lead-card.is-risk{border-left-color:#e5202e}
+[data-theme="btn"] .ws-completion{background:var(--action-soft)}
+[data-theme="btn"] .v4-milestone.completed{border-color:#b5c8f7;background:#f0f4fe}
+

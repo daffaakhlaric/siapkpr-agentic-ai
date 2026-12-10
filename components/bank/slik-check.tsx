@@ -1,0 +1,155 @@
+"use client";
+// "Cek SLIK saja" (admin SiapKPR): satu halaman. Unggah KTP, cocokkan nama dan NIK hasil baca, lalu jalankan BI Checking.
+// Nasabahnya tersimpan seperti pengajuan biasa, jadi bisa dilanjutkan ke wizard dan program kapan saja.
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, upload } from "@/lib/v2/client";
+import { normalizeDob } from "@/lib/v4/birth-date";
+import { maskNik } from "@/lib/v4/document-reading";
+import { customerTypes, packageForType, type CustomerType } from "@/lib/v2/customer-type";
+import { duplicateLead, nikUsedError } from "./nik";
+import { Button, Check, Dropzone, Field, Fields, Notice, PageHeader, ProcessSteps, Section, Segmented, Select, Sheet } from "./ui";
+
+type Read = { id: string; run: string; name: string; nik: string; birth: string };
+
+export function SlikOnly() {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [type, setType] = useState<CustomerType>(customerTypes[0][0] as CustomerType),
+    [agreed, setAgreed] = useState(false),
+    [project, setProject] = useState(""),
+    [stage, setStage] = useState(-1),
+    [read, setRead] = useState<Read | null>(null),
+    [confirmed, setConfirmed] = useState(false),
+    [checking, setChecking] = useState(false),
+    [consentBi, setConsentBi] = useState(false),
+    [error, setError] = useState<string | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const working = stage >= 0;
+  useEffect(() => {
+    if (!working) return;
+    const start = Date.now();
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => { clearInterval(t); setElapsed(0); };
+  }, [working]);
+  const [chargeKey] = useState(() => crypto.randomUUID());
+  const options = useQuery({ queryKey: ["v2", "intake-options"], queryFn: () => api<{ company_id: string; project_ids: string[] }>({ resource: "intake-options" }) });
+  const projects = useQuery({ queryKey: ["v2", "projects", "names"], queryFn: () => api<{ rows: any[] }>({ resource: "projects", limit: "100" }) });
+  const selected = project || (options.data?.project_ids?.length === 1 ? options.data.project_ids[0] : "");
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+  const openResult = (id: string) => {
+    void qc.invalidateQueries({ queryKey: ["v2"] });
+    router.push(`/leads/${id}?tab=bi`);
+  };
+  /** NIK sudah pernah diproses: buka nasabah lamanya, jangan membuat pemeriksaan kedua. */
+  async function toExisting(draftId: string, e: unknown) {
+    const existing = nikUsedError(e) ? await duplicateLead(draftId) : null;
+    if (!existing || existing === draftId) throw e;
+    openResult(existing);
+  }
+
+  async function readKtp(file: File) {
+    setError(null);
+    try {
+      if (!selected || !options.data) throw Error("Pilih proyek.");
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) throw Error("Gunakan JPG, PNG, atau WEBP maksimal 5 MB.");
+      setStage(0);
+      const draft = await api<{ id: string }>({ action: "create-draft", name: "Draf KTP", project_id: selected, company_id: options.data.company_id, request_key: crypto.randomUUID(), check_package: packageForType(type) }, "POST");
+      try {
+        await api({ action: "consent-attestation", lead_id: draft.id, confirmed: true, subject_type: "borrower" }, "POST");
+        setStage(1);
+        const doc = await upload(file, draft.id, "ktp-borrower");
+        setStage(2);
+        await api({ action: "upload-ktp", lead_id: draft.id, path: doc.path, subject_type: "borrower", request_key: crypto.randomUUID() }, "POST");
+        let found: any;
+        for (let i = 0; i < 12 && !found; i++) {
+          const h = await api<any>({ action: "ocr-runs", lead_id: draft.id, subject_type: "borrower" }, "POST");
+          found = h.ocr_runs?.find((r: any) => ["borrower", "ktp"].includes(r.scope) && r.extracted_fields && Object.keys(r.extracted_fields).length);
+          if (!found) await new Promise((r) => setTimeout(r, 2000));
+        }
+        if (!found) throw Error("KTP belum selesai dibaca. Draf tersimpan di daftar nasabah, lanjutkan dari sana.");
+        const f = found.extracted_fields;
+        setRead({ id: draft.id, run: found.id, name: String(f.full_name || ""), nik: String(f.nik || ""), birth: normalizeDob(String(f.date_of_birth ?? "")) || "" });
+      } catch (e) {
+        await toExisting(draft.id, e);
+      }
+    } catch (e) {
+      fail(e);
+    }
+    setStage(-1);
+  }
+
+  /** Catat persetujuan di nasabah yang benar-benar dicek (bisa nasabah lama, bukan draf ini). Berlaku 24 jam. */
+  const attest = (leadId: string) =>
+    api({ action: "consent-attestation", lead_id: leadId, confirmed: true, subject_type: "borrower" }, "POST");
+
+  async function check() {
+    if (!read || !consentBi) return;
+    setChecking(true);
+    setError(null);
+    try {
+      if (!confirmed) {
+        try {
+          await api({ action: "ocr-confirm", lead_id: read.id, subject_type: "borrower", request_key: crypto.randomUUID(), ocr_run_id: read.run, corrections: {} }, "POST");
+        } catch (e) {
+          // KTP ini sudah pernah diproses (di SiapKPR atau langsung di SkorPintar): SkorPintar menolak konfirmasi ulang.
+          // Jalankan BI Checking ulang di nasabah lama itu, bukan di draf baru (admin sudah menekan Jalankan BI Checking).
+          const existing = nikUsedError(e) ? await duplicateLead(read.id) : null;
+          if (!existing || existing === read.id) throw e;
+          await attest(existing);
+          await api({ action: "bi-check", lead_id: existing, subject_type: "borrower", request_key: crypto.randomUUID(), charge_request_key: chargeKey, authorized_paid_check: true, authorize_recheck: true }, "POST");
+          await api({ action: "fetch-results", lead_id: existing, subject_type: "borrower" }, "POST").catch(() => null);
+          openResult(existing);
+          return;
+        }
+        setConfirmed(true);
+        await api({ action: "refresh", lead_id: read.id }, "POST").catch(() => null);
+      }
+      await attest(read.id);
+      await api({ action: "bi-check", lead_id: read.id, subject_type: "borrower", request_key: crypto.randomUUID(), charge_request_key: chargeKey, authorized_paid_check: true, authorize_recheck: false }, "POST");
+      await api({ action: "fetch-results", lead_id: read.id, subject_type: "borrower" }, "POST").catch(() => null);
+      openResult(read.id);
+    } catch (e) {
+      fail(e);
+      setChecking(false);
+    }
+  }
+
+  const projectName = (id: string) => projects.data?.rows.find((p) => p.external_id === id)?.name || `Proyek SkorPintar ${id.slice(0, 8)}`;
+  return (
+    <Sheet className="bk-wizard">
+      <PageHeader title="Cek SLIK saja" desc="Cukup foto KTP. Data lain bisa dilengkapi kemudian." actions={<Button variant="secondary" href="/leads">Batal</Button>} />
+      {error && <Notice tone="error">{error}</Notice>}
+      {options.error && <Notice tone="error">{(options.error as Error).message}</Notice>}
+      {!read ? (
+        <Section title="Foto KTP">
+          <Field label="Tipe nasabah"><Segmented label="Tipe nasabah" value={type} onChange={(v) => setType(v as CustomerType)} options={customerTypes} /></Field>
+          {options.data && options.data.project_ids.length > 1 && (
+            <Field label="Proyek / perumahan"><Select value={selected} onChange={setProject} placeholder="Pilih proyek" options={options.data.project_ids.map((id) => [id, projectName(id)])} /></Field>
+          )}
+          <Check checked={agreed} onChange={setAgreed}>Persetujuan tertulis calon debitur sudah diperoleh untuk pemrosesan KTP dan pemeriksaan riwayat kredit.</Check>
+          {stage >= 0 ? (
+            <ProcessSteps title="Memproses KTP, jangan tutup halaman ini" current={stage} elapsed={elapsed} steps={["Membuat draf", "Mengunggah foto KTP", "Membaca KTP (biasanya 10 sampai 20 detik)"]} note="Belum ada pemeriksaan berbayar pada tahap ini." />
+          ) : (
+            <Dropzone title="Seret foto KTP ke sini" hint="JPEG, PNG, atau WEBP, maksimal 5 MB" accept="image/jpeg,image/png,image/webp" disabled={!agreed || !selected} onFile={(f) => void readKtp(f)} />
+          )}
+        </Section>
+      ) : (
+        <Section title="Cocokkan dengan KTP" sub="Pastikan benar sebelum BI Checking dijalankan.">
+          <Fields>
+            <Field label="Nama"><b>{read.name || "Tidak terbaca"}</b></Field>
+            <Field label="NIK"><b className="bk-mono">{read.nik ? maskNik(read.nik) : "Tidak terbaca"}</b></Field>
+            <Field label="Tanggal lahir"><b>{read.birth || "Tidak terbaca"}</b></Field>
+          </Fields>
+          <Check checked={consentBi} onChange={setConsentBi}>Persetujuan tertulis calon debitur sudah diperoleh untuk pemeriksaan riwayat kredit (BI Checking), termasuk pemeriksaan ulang bila NIK ini sudah pernah dicek.</Check>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <Button disabled={checking || !consentBi} onClick={() => void check()}>{checking ? "Menjalankan BI Checking…" : "Jalankan BI Checking"}</Button>
+            <Button variant="secondary" disabled={checking} href={`/leads/new?lead=${read.id}&step=2`}>Data salah, perbaiki</Button>
+          </div>
+          <span className="bk-sub">Pemeriksaan ini memakai kuota BI Checking SkorPintar.</span>
+        </Section>
+      )}
+    </Sheet>
+  );
+}

@@ -1,0 +1,17 @@
+{
+  "original_sha256": "b684f61fcf9491e8afd8a9b81c15ebb91f3aea39af61fe9f8564e55f134fffda",
+  "repairs": [
+    {
+      "offset": 70704,
+      "line": 1915,
+      "code": 10
+    },
+    {
+      "offset": 70773,
+      "line": 1916,
+      "code": 10
+    }
+  ],
+  "endpoint_count": 72,
+  "source_unchanged": true
+}

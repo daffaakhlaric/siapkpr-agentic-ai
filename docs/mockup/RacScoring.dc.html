@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>SkorPintar: RAC Scoring</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#F3F7F5;color:#14231C}
+button{font-family:inherit;cursor:pointer}
+a{text-decoration:none}
+.row:hover{background:#F8FBF9}
+button:focus-visible,a:focus-visible{outline:2px solid #12805A;outline-offset:2px}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height:2520px; background: #F3F7F5; font-family: 'Inter', system-ui, sans-serif; color: #14231C">
+
+<aside aria-label="Menu utama" style="flex: 0 0 232px; box-sizing: border-box; background: #0F3D2E; padding: 20px 14px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 10px 22px; font-size: 18px; font-weight: 700; color: #FFFFFF"><span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 8px; background: #12805A; display: flex; align-items: center; justify-content: center; font-size: 15px">S</span>SkorPintar</div>
+<nav aria-label="Navigasi aplikasi" style="display: flex; flex-direction: column; gap: 4px">
+<span style="display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #C7D6CE"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Dashboard</span>
+<a href="Main.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: #FFFFFF; background: #1C5A44"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2.2.6 3.5 2.4 3.5 5.5"/></svg>Nasabah &amp; Leads</a>
+<span style="display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #C7D6CE"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5l8-2v18"/><path d="M12 9h8v12"/><path d="M8 9h1M8 13h1M8 17h1M16 13h1M16 17h1"/></svg>Proyek &amp; Developer</span>
+<span style="display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #C7D6CE"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h6"/></svg>Program</span>
+<span style="display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #C7D6CE"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Laporan</span>
+<span style="display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #C7D6CE"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>Pengaturan</span>
+</nav>
+</aside>
+
+<div style="flex: 999 1 640px; min-width: 0">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 32px; background: #FFFFFF; border-bottom: 1px solid #E1E8E4">
+<nav aria-label="Breadcrumb" style="display: flex; align-items: center; gap: 10px; font-size: 14px">
+<a href="Main.dc.html" style="color: #55655E">Nasabah &amp; Leads</a>
+<span style="color: #8A9690">/</span>
+<a href="Detail.dc.html" style="color: #55655E">Yuliana Dini Anggraeni</a>
+<span style="color: #8A9690">/</span>
+<span style="font-weight: 600">RAC Scoring</span>
+</nav>
+<span style="width: 40px; height: 40px; border-radius: 50%; background: #E3F5EC; color: #0B6B45; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center">AD</span>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; padding: 24px 32px 48px; box-sizing: border-box">
+
+<section style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; background: #FFFFFF; border: 1px solid #E1E8E4; border-radius: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<span style="width: 44px; height: 44px; border-radius: 50%; background: #E3F5EC; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B6B45" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+</span>
+<div style="font-size: 18px; font-weight: 700">Yuliana Dini Anggraeni</div>
+<span style="padding: 3px 10px; border-radius: 6px; background: #FEF3C7; color: #7A4A00; font-size: 13px; font-weight: 600">DPK · Kol 2</span>
+<span style="padding: 3px 10px; border-radius: 6px; background: #FDE8E6; color: #B42318; font-size: 13px; font-weight: 600">Terburuk: Kol 5</span>
+</div>
+<a href="Detail.dc.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #D3DDD8; background: #FFFFFF; color: #14231C; font-size: 14px; font-weight: 500">Kembali ke detail</a>
+</section>
+
+<nav aria-label="Bagian detail" style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 16px; border-bottom: 1px solid #E1E8E4">
+<a href="Detail.dc.html" style="padding: 10px 14px; font-size: 14px; font-weight: 500; color: #55655E">Ringkasan</a>
+<a href="BiChecking.dc.html" style="padding: 10px 14px; font-size: 14px; font-weight: 500; color: #55655E">BI Checking</a>
+<a href="ProfilKeuangan.dc.html" style="padding: 10px 14px; font-size: 14px; font-weight: 500; color: #55655E">Profil Keuangan</a>
+<span style="padding: 10px 14px; margin-bottom: -1px; border-bottom: 2px solid #12805A; font-size: 14px; font-weight: 600; color: #0B6B45">RAC Scoring</span>
+<a href="Program.dc.html" style="padding: 10px 14px; font-size: 14px; font-weight: 500; color: #55655E">Program</a>
+<a href="Milestone.dc.html" style="padding: 10px 14px; font-size: 14px; font-weight: 500; color: #55655E">Milestone</a>
+<a href="Riwayat.dc.html" style="padding: 10px 14px; font-size: 14px; font-weight: 500; color: #55655E">Riwayat Aktivitas</a>
+<a href="Dokumen.dc.html" style="padding: 10px 14px; font-size: 14px; font-weight: 500; color: #55655E">Dokumen</a>
+</nav>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 24px">
+<div>
+<h1 style="margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em">RAC Scoring</h1>
+<p style="margin: 4px 0 0; font-size: 14px; color: #55655E">Profil dan kesiapan finansial berdasarkan 14 indikator. Sumber: SkorPintar, rekening koran, internal.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px">
+<span style="padding: 3px 10px; border-radius: 6px; background: #E9EFEC; color: #42524B; font-size: 12px; font-weight: 600">Belum dihitung</span>
+<span style="padding: 3px 10px; border-radius: 6px; background: #E9EFEC; color: #42524B; font-size: 12px; font-weight: 600">Belum ada snapshot</span>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<a href="ProfilKeuangan.dc.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid #D3DDD8; background: #FFFFFF; color: #14231C; font-size: 14px; font-weight: 600">Lengkapi data</a>
+<button disabled style="height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #E4EBE7; color: #6B7A73; font-size: 14px; font-weight: 600; cursor: not-allowed">Hitung ulang</button>
+</div>
+</div>
+
+<style>.fx .k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#55655E;font-weight:600}.fx .mut{color:#55655E}.fx .mono{font-variant-numeric:tabular-nums}.fx .btn{display:inline-flex;align-items:center;justify-content:center;border:1.5px solid #12805A;border-radius:999px;background:#fff;color:#12805A;font-weight:600;cursor:pointer}.fx .btn:hover{background:#E6F2EC}</style><style>.fw .a{animation:rA .55s ease backwards;animation-delay:calc(var(--i)*.18s)}.fw:has(#rrp:checked) .a{animation-name:rB}.fw .g{stroke-dasharray:100;stroke-dashoffset:16.7;animation:rgA 1.6s .9s ease-out backwards}.fw:has(#rrp:checked) .g{animation-name:rgB}.fw .orb{animation:rpA 2.4s ease-in-out infinite}@keyframes rA{from{opacity:0;transform:translateY(12px)}}@keyframes rB{from{opacity:0;transform:translateY(12px)}}@keyframes rgA{from{stroke-dashoffset:100}}@keyframes rgB{from{stroke-dashoffset:100}}@keyframes rpA{50%{box-shadow:0 0 0 14px rgba(18,128,90,.10)}}@media (prefers-reduced-motion:reduce){.fw .a,.fw .g,.fw .orb{animation:none!important}}.fw input[type=checkbox]{position:absolute;opacity:0;pointer-events:none}.fw input:focus-visible+label{outline:2px solid #12805A;outline-offset:2px}</style><section class="fw fx" style="position:relative;padding:26px 28px;border-radius:24px;border:1px solid #E1E8E4;background:linear-gradient(180deg,#F6FAF8,#E6F2EC)"><div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px"><div><div style="font-size:20px;font-weight:600">Kerangka penilaian AI</div><div class="mut" style="font-size:13px;margin-top:2px;max-width:640px">Dari data mentah menjadi skor kesiapan KPR. Tampilan ini bisa dipakai sebagai layar proses saat scoring berjalan, lalu menjadi ringkasan hasil.</div></div><span style="position:relative"><input type="checkbox" id="rrp"><label for="rrp" class="btn" style="height:36px;padding:0 18px;font-size:13px">Putar ulang animasi</label></span></div><div style="display:flex;flex-wrap:wrap;gap:14px;align-items:stretch"><div style="flex:1.7 1 520px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;align-content:start"><div class="a" style="--i:0;padding:14px 16px;border-radius:16px;background:#D7EBE1;border:1px solid rgba(18,128,90,.10)"><div style="display:flex;align-items:center;gap:10px"><span style="width:30px;height:30px;border-radius:9px;background:#12805A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none">D</span><b style="font-size:14px;font-weight:600">Data demografi</b></div><ul style="margin:8px 0 8px;padding-left:18px;font-size:12.5px;line-height:1.5"><li style="margin:2px 0">Status menikah dan pasangan</li><li style="margin:2px 0">Jumlah tanggungan</li><li style="margin:2px 0">Usia (tenor maksimum s.d. 55)</li><li style="margin:2px 0">Penghasilan ganda</li></ul><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#D7EBE1;color:#0E6847;font-size:12px;font-weight:600;white-space:nowrap">Terbaca dari KTP dan KK</span></div><div class="a" style="--i:1;padding:14px 16px;border-radius:16px;background:#DDF3E8;border:1px solid rgba(18,128,90,.10)"><div style="display:flex;align-items:center;gap:10px"><span style="width:30px;height:30px;border-radius:9px;background:#0F7A55;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none">K</span><b style="font-size:14px;font-weight:600">Data keuangan</b></div><ul style="margin:8px 0 8px;padding-left:18px;font-size:12.5px;line-height:1.5"><li style="margin:2px 0">Konsistensi pendapatan: <b>98,7</b></li><li style="margin:2px 0">DTI 40,5%: skor <b>65,7</b></li><li style="margin:2px 0">Dari rekening koran dan slip gaji</li></ul><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#DDF3E8;color:#0B6A49;font-size:12px;font-weight:600;white-space:nowrap">Bobot 30</span></div><div class="a" style="--i:2;padding:14px 16px;border-radius:16px;background:#ECE7FF;border:1px solid rgba(18,128,90,.10)"><div style="display:flex;align-items:center;gap:10px"><span style="width:30px;height:30px;border-radius:9px;background:#6B4FD8;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none">S</span><b style="font-size:14px;font-weight:600">Data kredit (SLIK)</b></div><ul style="margin:8px 0 8px;padding-left:18px;font-size:12.5px;line-height:1.5"><li style="margin:2px 0">Pengajuan kredit terbaru</li><li style="margin:2px 0">Fasilitas Kol 5 dan tingkat tunggakan</li><li style="margin:2px 0">Keterlambatan pembayaran</li></ul><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#DDF3E8;color:#0B6A49;font-size:12px;font-weight:600;white-space:nowrap">Skor kredit 100,0</span></div><div class="a" style="--i:3;padding:14px 16px;border-radius:16px;background:#FBEFD2;border:1px solid rgba(18,128,90,.10)"><div style="display:flex;align-items:center;gap:10px"><span style="width:30px;height:30px;border-radius:9px;background:#B7791F;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none">P</span><b style="font-size:14px;font-weight:600">Stabilitas pekerjaan</b></div><ul style="margin:8px 0 8px;padding-left:18px;font-size:12.5px;line-height:1.5"><li style="margin:2px 0">Lama bekerja 10 tahun</li><li style="margin:2px 0">Rumah dan kantor 13,6 km, cocok</li><li style="margin:2px 0">Usia nomor HP: 10 poin</li></ul><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#DDF3E8;color:#0B6A49;font-size:12px;font-weight:600;white-space:nowrap">Profile Score 97,8</span></div><div class="a" style="--i:4;padding:14px 16px;border-radius:16px;background:#FCE0E1;border:1px solid rgba(18,128,90,.10)"><div style="display:flex;align-items:center;gap:10px"><span style="width:30px;height:30px;border-radius:9px;background:#D4121A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none">B</span><b style="font-size:14px;font-weight:600">Perilaku keuangan</b></div><ul style="margin:8px 0 8px;padding-left:18px;font-size:12.5px;line-height:1.5"><li style="margin:2px 0">Pola menabung: <b>73,8</b></li><li style="margin:2px 0">Perilaku bayar (SLIK): <b>75,0</b></li><li style="margin:2px 0">Platform pinjaman: 8 dari 10 poin</li></ul><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#FBEFD2;color:#7A4E00;font-size:12px;font-weight:600;white-space:nowrap">Bobot 25</span></div></div><div class="a" style="--i:4;flex:0 0 150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center"><div style="font-size:26px;color:#12805A;line-height:1">&rarr;</div><div class="orb" style="width:110px;height:110px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#6FD0A5,#12805A 70%);color:#fff;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700;box-shadow:0 0 0 8px rgba(18,128,90,.12)">AI</div><div style="font-size:13px;font-weight:600;line-height:1.3">SiapKPR<br>AI Risk Assessment</div><div style="font-size:26px;color:#12805A;line-height:1">&rarr;</div></div><div class="a" style="--i:5;flex:1 1 300px;min-width:280px;border-radius:20px;overflow:hidden;border:1px solid #E1E8E4;background:#fff;box-shadow:0 10px 30px rgba(18,128,90,.10)"><div style="background:#12805A;color:#fff;padding:10px 18px;font-weight:600;font-size:14px">Hasil</div><div style="padding:16px 18px 18px"><div style="font-size:16px;font-weight:600">Profil risiko dan skor kesiapan KPR</div><div class="mut" style="font-size:12.5px;margin:2px 0 6px">Credit Score dari SLIK dan rekening koran</div><svg role="img" aria-label="Skor kesiapan KPR 83,3 dari 100" viewBox="0 0 200 118" style="display:block;width:100%;max-width:220px;margin:0 auto"><defs><linearGradient id="rgg" x1="0" x2="1"><stop offset="0" stop-color="#E5202E"/><stop offset=".5" stop-color="#E3B323"/><stop offset="1" stop-color="#0F7A55"/></linearGradient></defs><path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#E1E8E4" stroke-width="16" stroke-linecap="round"/><path class="g" pathLength="100" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="url(#rgg)" stroke-width="16" stroke-linecap="round"/><text x="100" y="92" text-anchor="middle" font-size="36" font-weight="600" fill="#14231C">83,3</text><text x="100" y="113" text-anchor="middle" font-size="11" fill="#55655E">dari 100</text></svg><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:#F3F7F5;margin-top:6px;font-size:13px"><span class="mut">Tingkat risiko</span><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#FBEFD2;color:#7A4E00;font-size:12px;font-weight:600;white-space:nowrap">Sedang</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:#F3F7F5;margin-top:6px;font-size:13px"><span class="mut">Peluang disetujui</span><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#FBEFD2;color:#7A4E00;font-size:12px;font-weight:600;white-space:nowrap">Sedang</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:#F3F7F5;margin-top:6px;font-size:13px"><span class="mut">Plafon disarankan</span><b class="mono">Rp 482 juta</b></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:#F3F7F5;margin-top:6px;font-size:13px"><span class="mut">Profile Score</span><b class="mono">97,8</b> <span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#DDF3E8;color:#0B6A49;font-size:12px;font-weight:600;white-space:nowrap">Baik</span></div><div style="margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid #E1E8E4"><div class="k">Insight utama</div><ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55"><li>Kol 5 pada 2025 sudah lunas sejak Sep 2025</li><li>DTI 40,5%, sedikit di atas batas 40%</li><li>Pendapatan konsisten 12 bulan</li></ul></div></div></div></div><div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px"><div class="a" style="--i:6;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:#fff;border:1px solid #E1E8E4;flex:1 1 200px"><span style="width:22px;height:22px;border-radius:50%;background:#DDF3E8;color:#0B6A49;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none">&#10003;</span><div><div style="font-size:13px;font-weight:600">Data dikumpulkan</div><div class="mut" style="font-size:11.5px">5 sumber data</div></div></div><div class="a" style="--i:7;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:#fff;border:1px solid #E1E8E4;flex:1 1 200px"><span style="width:22px;height:22px;border-radius:50%;background:#DDF3E8;color:#0B6A49;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none">&#10003;</span><div><div style="font-size:13px;font-weight:600">Dokumen dibaca dan dicek</div><div class="mut" style="font-size:11.5px">8 dokumen, 98% terbaca</div></div></div><div class="a" style="--i:8;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:#fff;border:1px solid #E1E8E4;flex:1 1 200px"><span style="width:22px;height:22px;border-radius:50%;background:#DDF3E8;color:#0B6A49;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none">&#10003;</span><div><div style="font-size:13px;font-weight:600">Skor dihitung</div><div class="mut" style="font-size:11.5px">Credit dan Profile Score</div></div></div><div class="a" style="--i:9;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:#fff;border:1px solid #E1E8E4;flex:1 1 200px"><span style="width:22px;height:22px;border-radius:50%;background:#DDF3E8;color:#0B6A49;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none">&#10003;</span><div><div style="font-size:13px;font-weight:600">Insight disusun</div><div class="mut" style="font-size:11.5px">3 temuan utama</div></div></div></div><p class="mut" style="font-size:12px;margin:12px 0 0">Angka dan nama adalah contoh. Bobot dan skor mengikuti tab Skor di bawah.</p></section><div style="height:4px"></div><div style="display: flex; flex-wrap: wrap; gap: 20px; margin-top: 20px; align-items: stretch">
+
+<section style="flex: 1 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #E1E8E4; border-radius: 14px; padding: 24px; box-sizing: border-box">
+<h2 style="margin: 0; font-size: 18px; font-weight: 700">Skor RAC</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 24px; margin-top: 16px">
+<div style="flex: none; position: relative; width: 220px; height: 128px">
+<svg aria-hidden="true" width="220" height="128" viewBox="0 0 220 128"><path d="M20 110 A90 90 0 0 1 200 110" fill="none" stroke="#E4EBE7" stroke-width="16" stroke-linecap="round"/></svg>
+<div style="position: absolute; left: 0; right: 0; top: 56px; text-align: center"><div style="font-size: 32px; font-weight: 700; color: #8A9690">—</div><div style="font-size: 12px; color: #55655E">Belum dapat dihitung</div></div>
+</div>
+<div style="flex: 1 1 240px; min-width: 0">
+<div style="font-size: 16px; font-weight: 700">Penilaian belum lengkap</div>
+<p style="margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: #55655E">Pendukung analisis finansial, bukan keputusan atau persetujuan kredit bank.</p>
+<div style="display: flex; justify-content: space-between; padding: 10px 0; margin-top: 8px; border-top: 1px solid #EDF2EF; font-size: 14px"><span style="color: #55655E">Indikator terhitung</span><span style="font-weight: 600">0 / 14</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid #EDF2EF; font-size: 14px"><span style="color: #55655E">Perlu data atau review</span><span style="font-weight: 600">14</span></div>
+</div>
+</div>
+</section>
+
+<section style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #E1E8E4; border-radius: 14px; padding: 24px; box-sizing: border-box">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><h2 style="margin: 0; font-size: 18px; font-weight: 700">Syarat menghitung RAC</h2><span style="font-size: 14px; font-weight: 700">0%</span></div>
+<div style="margin-top: 10px; height: 6px; border-radius: 3px; background: #E4EBE7"></div>
+<div style="margin-top: 6px; font-size: 12px; color: #55655E">Kelengkapan onboarding, bukan nilai RAC</div>
+<ul style="list-style: none; margin: 8px 0 0; padding: 0">
+<li style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EDF2EF; font-size: 14px"><span style="flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #D3DDD8; box-sizing: border-box"></span><span style="flex: 1">Profil dan pekerjaan<span style="display: block; font-size: 12px; color: #55655E">Belum lengkap</span></span><a href="ProfilKeuangan.dc.html" style="font-size: 13px; font-weight: 600; color: #0B6B45">Lengkapi</a></li>
+<li style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EDF2EF; font-size: 14px"><span style="flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #D3DDD8; box-sizing: border-box"></span><span style="flex: 1">Dokumen pendukung<span style="display: block; font-size: 12px; color: #55655E">Belum tersedia</span></span><a href="ProfilKeuangan.dc.html" style="font-size: 13px; font-weight: 600; color: #0B6B45">Unggah</a></li>
+<li style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EDF2EF; font-size: 14px"><span style="flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #D3DDD8; box-sizing: border-box"></span><span style="flex: 1">Rekening koran<span style="display: block; font-size: 12px; color: #55655E">0 / 6 bulan terverifikasi</span></span><a href="ProfilKeuangan.dc.html" style="font-size: 13px; font-weight: 600; color: #0B6B45">Unggah</a></li>
+<li style="display: flex; align-items: center; gap: 12px; padding: 12px 0; font-size: 14px"><span style="flex: none; width: 22px; height: 22px; border-radius: 50%; background: #12805A; color: #FFFFFF; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">✓</span><span style="flex: 1">BI Checking SkorPintar<span style="display: block; font-size: 12px; color: #55655E">Tersedia</span></span><a href="BiChecking.dc.html" style="font-size: 13px; font-weight: 600; color: #0B6B45">Lihat</a></li>
+</ul>
+</section>
+</div>
+
+<section style="margin-top: 20px; background: #FFFFFF; border: 1px solid #E1E8E4; border-radius: 14px; padding: 24px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 700">Distribusi bobot</h2>
+<div style="display: flex; height: 14px; margin-top: 16px; border-radius: 7px; overflow: hidden; gap: 2px">
+<div style="flex: 55; background: #12805A"></div>
+<div style="flex: 20; background: #5BB38F"></div>
+<div style="flex: 25; background: #B9D9CA"></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px 32px; margin-top: 14px; font-size: 14px">
+<div style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #12805A"></span>Rekening koran (4 indikator)<span style="font-weight: 700">55%</span></div>
+<div style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #5BB38F"></span>SLIK SkorPintar<span style="font-weight: 700">20%</span></div>
+<div style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #B9D9CA"></span>Sembilan indikator lainnya<span style="font-weight: 700">25%</span></div>
+</div>
+<div style="margin-top: 8px; font-size: 12px; color: #55655E">Bobot adalah konfigurasi, bukan kontribusi skor.</div>
+</section>
+
+<section style="margin-top: 20px; background: #FFFFFF; border: 1px solid #E1E8E4; border-radius: 14px; padding: 24px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<span style="padding: 8px 16px; border-radius: 20px; background: #12805A; color: #FFFFFF; font-size: 14px; font-weight: 600">Ringkasan skor</span>
+<span style="padding: 8px 16px; border-radius: 20px; border: 1px solid #D3DDD8; font-size: 14px; font-weight: 500">Detail indikator (14)</span>
+<span style="padding: 8px 16px; border-radius: 20px; border: 1px solid #D3DDD8; font-size: 14px; font-weight: 500">Analisis rekening koran</span>
+<span style="padding: 8px 16px; border-radius: 20px; border: 1px solid #D3DDD8; font-size: 14px; font-weight: 500">Riwayat perhitungan</span>
+</div>
+
+<h2 style="margin: 24px 0 0; font-size: 16px; font-weight: 700">Empat indikator rekening koran · bobot 55%</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px">
+<sc-for list="{{bank}}" as="b" hint-placeholder-count="4">
+<div style="padding: 16px; border: 1px solid #E1E8E4; border-radius: 12px; background: #FBFDFC">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">{{b.name}}</span><span style="padding: 2px 8px; border-radius: 6px; background: #E9EFEC; color: #42524B; font-size: 12px; font-weight: 600">{{b.weight}}</span></div>
+<div style="margin-top: 10px; font-size: 16px; font-weight: 700; color: #8A9690">Belum tersedia</div>
+<div style="margin-top: 10px; height: 6px; border-radius: 3px; background: #E4EBE7"></div>
+<div style="margin-top: 6px; font-size: 12px; color: #55655E">Perlu data atau review</div>
+</div>
+</sc-for>
+</div>
+<div style="margin-top: 12px; padding: 12px 16px; border-radius: 10px; background: #F4FBF7; border: 1px solid #CFE8DB; font-size: 13px; line-height: 1.5; color: #0B4F38">Keempat indikator butuh enam bulan rekening koran terverifikasi, klasifikasi transaksi, dan review Finance.</div>
+
+<h2 style="margin: 28px 0 0; font-size: 16px; font-weight: 700">Rincian 14 indikator</h2>
+<div style="margin-top: 12px; border: 1px solid #E1E8E4; border-radius: 12px; overflow: hidden">
+<div role="table" aria-label="Indikator RAC">
+<div role="row" style="display: grid; grid-template-columns: 40px minmax(160px,2fr) minmax(80px,0.8fr) minmax(120px,1fr) 80px; column-gap: 12px; padding: 10px 20px; background: #F8FBF9; border-bottom: 1px solid #E1E8E4; font-size: 12px; font-weight: 600; color: #55655E"><div role="columnheader">No.</div><div role="columnheader">Indikator</div><div role="columnheader">Bobot</div><div role="columnheader">Status</div><div role="columnheader" style="text-align: right">Aksi</div></div>
+<sc-for list="{{indicators}}" as="i" hint-placeholder-count="7">
+<div role="row" class="row" style="display: grid; grid-template-columns: 40px minmax(160px,2fr) minmax(80px,0.8fr) minmax(120px,1fr) 80px; column-gap: 12px; align-items: center; padding: 13px 20px; border-bottom: 1px solid #EDF2EF; font-size: 14px">
+<div role="cell" style="color: #55655E">{{i.n}}</div>
+<div role="cell" style="font-weight: 600">{{i.name}}</div>
+<div role="cell">{{i.weight}}</div>
+<div role="cell"><span style="padding: 3px 10px; border-radius: 6px; background: #FEF3C7; color: #7A4A00; font-size: 12px; font-weight: 600">Perlu data</span></div>
+<div role="cell" style="text-align: right"><button style="border: 0; background: transparent; font-size: 13px; font-weight: 600; color: #0B6B45">Detail</button></div>
+</div>
+</sc-for>
+</div>
+<div style="padding: 12px 20px"><button style="border: 0; background: transparent; font-size: 13px; font-weight: 600; color: #0B6B45">Lihat semua 14 indikator</button></div>
+</div>
+</section>
+
+<section style="margin-top: 20px; background: #FFFFFF; border: 1px solid #E1E8E4; border-radius: 14px; padding: 24px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 700">SLIK · sumber independen SkorPintar · bobot 20%</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 16px">
+<div><div style="font-size: 12px; color: #55655E">Skor asli penyedia</div><div style="margin-top: 4px; font-size: 20px; font-weight: 700">0</div></div>
+<div><div style="font-size: 12px; color: #55655E">Kol saat ini</div><div style="margin-top: 4px; font-size: 20px; font-weight: 700">Kol 2</div></div>
+<div><div style="font-size: 12px; color: #55655E">Kol terburuk</div><div style="margin-top: 4px; font-size: 20px; font-weight: 700">Kol 5</div></div>
+<div><div style="font-size: 12px; color: #55655E">Pemeriksaan terakhir</div><div style="margin-top: 4px; font-size: 20px; font-weight: 700">Belum dihitung</div></div>
+</div>
+<p style="margin: 14px 0 0; font-size: 13px; color: #55655E">Skala skor penyedia dipertahankan. Kontribusi RAC mengikuti aturan model yang disetujui.</p>
+<a href="BiChecking.dc.html" style="display: inline-flex; align-items: center; height: 40px; margin-top: 8px; padding: 0 16px; border-radius: 10px; border: 1px solid #D3DDD8; background: #FFFFFF; color: #14231C; font-size: 14px; font-weight: 600">Lihat BI Checking dan fasilitas kredit</a>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2520}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      bank: [
+        { name: 'Konsistensi pendapatan', weight: '10%' },
+        { name: 'Pola menabung', weight: '12,5%' },
+        { name: 'Perilaku pembayaran', weight: '15%' },
+        { name: 'Skor rasio DTI', weight: '20%' }
+      ],
+      indicators: [
+        { n: 1, name: 'Usia', weight: '2%' },
+        { n: 2, name: 'Stabilitas pekerjaan', weight: '3%' },
+        { n: 3, name: 'Geolokasi', weight: '2%' },
+        { n: 4, name: 'Pendidikan', weight: '3%' },
+        { n: 5, name: 'Tanggungan', weight: '2%' },
+        { n: 6, name: 'Status perkawinan', weight: '1%' },
+        { n: 7, name: 'Sumber pendapatan', weight: '2%' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

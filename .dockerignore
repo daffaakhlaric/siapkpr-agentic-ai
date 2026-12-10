@@ -1,0 +1,16 @@
+node_modules
+.next
+.env*
+!.env.example
+tmp
+output
+artifacts
+references
+tests
+*.zip
+*.jpg
+*.tsbuildinfo
+.git
+.npm-cache
+.npmrc
+*.log

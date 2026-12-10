@@ -1,0 +1,305 @@
+// API admin SiapKPR untuk agen WhatsApp. Web hanya mengantrekan; pengiriman dilakukan worker (scripts/wa-worker.ts).
+import { NextResponse } from "next/server";
+import { z, ZodError } from "zod";
+import { HttpError, audit, context, lead, write, type Context } from "@/lib/v2/server";
+import { isInternal } from "@/lib/v2/portal";
+import { approve, optIn, optOut, reject, release, sendManual, sendTest, takeover } from "@/lib/v4/agent/engine";
+import { syncContacts } from "@/lib/v4/agent/contacts";
+import { WA_FILE_CATEGORIES, matchMessageFiles } from "@/lib/v4/agent/files";
+import { buildInbox, normalizeLabels } from "@/lib/v4/agent/inbox";
+import { declarationCopy } from "@/lib/v4/agent/journey";
+import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
+import { flagProof, retryProof, reverseProof, validateProof } from "@/lib/v4/agent/validation";
+import { openRows } from "@/lib/v4/agent/proof";
+import { findProject, projectSchema } from "@/lib/v4/projects";
+import { capabilities, resolvePolicies, wibDate } from "@/lib/v4/agent/policy";
+import { AgentNotMigratedError, SupabaseStore } from "@/lib/v4/agent/supabase-store";
+import { defaultTemplates, render } from "@/lib/v4/agent/text";
+import { listDueActions, optedIn } from "@/lib/v4/agent/tools";
+import { workerCall } from "@/lib/v4/agent/worker-client";
+import { aiEnv, aiView, listModels, saveAi, testAi } from "@/lib/v4/agent/ai-config";
+import type { AgentAction } from "@/lib/v4/agent/types";
+
+export const dynamic = "force-dynamic";
+const synced = new Map<string, number>();
+const ok = (data: unknown) => NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
+function fail(error: unknown) {
+  if (error instanceof AgentNotMigratedError) return NextResponse.json({ error: error.message }, { status: 503 });
+  if (error instanceof HttpError) return NextResponse.json({ error: error.message }, { status: error.status });
+  if (error instanceof ZodError) return NextResponse.json({ error: "Isian tidak valid." }, { status: 422 });
+  return NextResponse.json({ error: error instanceof Error ? error.message : "Permintaan gagal." }, { status: 422 });
+}
+async function internal(req: Request) {
+  const c = await context(req);
+  if (!isInternal(c.role)) throw new HttpError(403, "Agen AI hanya untuk admin SiapKPR.");
+  return c;
+}
+
+// Data contoh untuk pratinjau templat.
+const sample = { nama: "Contoh", ke: "3", nominal: "Rp 8.333.333", tanggal: "18 Des 2026", total: "Rp 16.666.666", persen: "33%", target: "Rp 50.000.000", sisa: "Rp 33.333.334", berikutnya: "Rp 8.333.333 pada 18 Des 2026", selesai: "5", jumlah: "9", tersisa: "4", bulan: "2", arah: "membaik", usulan: "3", eskalasi: "2", ditahan: "1", gagal: "0", prioritas: "Contoh Satu, Contoh Dua" };
+
+const view = (a: AgentAction, names: Map<string, string>) => ({ id: a.id, lead_id: a.lead_id, name: a.lead_id ? names.get(a.lead_id) || "Nasabah" : "Admin", kind: a.kind, trigger: a.trigger, status: a.status, reason: a.reason, body: a.body, recipient: a.recipient, created_at: a.created_at, sent_at: a.sent_at, attachment: !!a.data.attach });
+
+export async function GET(req: Request) {
+  try {
+    const c = await internal(req),
+      q = new URL(req.url).searchParams,
+      resource = q.get("resource") || "overview";
+    const store = new SupabaseStore(c.db, c.org);
+    try {
+      if (resource === "nav") {
+        // Inbox: jumlah percakapan dengan pesan nasabah yang belum dibaca.
+        const [messages, consents, conversations] = await Promise.all([store.messages(), store.consents(), store.conversations()]);
+        const unread = buildInbox({ customers: [], consents, messages, conversations }).filter((r) => r.unread).length;
+        return ok({ waiting: (await store.actions()).filter((a) => a.status === "diusulkan").length, proofs: (await store.proofs()).filter((p) => p.status === "perlu_cek").length, inbox: unread });
+      }
+      // Inbox WhatsApp: semua percakapan, label yang pernah dipakai, dan apakah tabel inbox sudah dimigrasi.
+      if (resource === "inbox") {
+        const [customers, consents, messages, conversations] = await Promise.all([store.customers(), store.consents(), store.messages(), store.conversations()]);
+        const probe = await c.db.from("wa_conversation").select("lead_id").eq("organization_id", c.org).limit(1);
+        const rows = buildInbox({ customers: customers.map((x) => ({ lead_id: x.lead_id, name: x.name })), consents, messages, conversations });
+        return ok({ migrated: !probe.error, rows, labels: [...new Set(conversations.flatMap((x) => x.labels))].sort() });
+      }
+      // Salinan surat persis seperti yang akan dikirim, untuk ditinjau sebelum disetujui.
+      if (resource === "attachment") {
+        const action = (await store.actions()).find((a) => a.id === q.get("id") && a.data.attach);
+        const customer = action && (await store.customers()).find((x) => x.lead_id === action.lead_id);
+        const file = action && customer ? await declarationCopy(customer, String(action.data.declarationId)) : null;
+        if (!file) throw new HttpError(404, "Lampiran tidak tersedia.");
+        return new Response(Buffer.from(file.bytes), { headers: { "Content-Type": "application/pdf", "Cache-Control": "no-store" } });
+      }
+      if (resource === "projects") {
+        const [projects, customers] = await Promise.all([store.projects(), store.customers()]);
+        const used = customers.map((x) => findProject(x.state, projects)?.id);
+        return ok({ migrated: true, projects: projects.map((p) => ({ ...p, customers: used.filter((id) => id === p.id).length })) });
+      }
+      // Nomor dari data nasabah langsung menjadi kontak, tanpa dicatat manual.
+      // Sinkron membuka semua data nasabah: paling sering sekali semenit.
+      if (c.role !== "auditor" && Date.now() - (synced.get(c.org) ?? 0) > 60_000) {
+        await syncContacts(store, new Date());
+        synced.set(c.org, Date.now());
+      }
+      if (resource === "proofs") {
+        const [settings, proofs, customers] = await Promise.all([store.settings(), store.proofs(), store.customers()]);
+        const today = wibDate(new Date());
+        const row = (p: (typeof proofs)[number]) => {
+          const customer = customers.find((x) => x.lead_id === p.lead_id);
+          const open = customer ? openRows(customer, today) : null;
+          const due = open?.rows.find((x) => x.month === p.month);
+          return { id: p.id, lead_id: p.lead_id, name: customer?.name || "Nasabah", status: p.status, amount: p.amount, date: p.date, reason: p.reason, late_days: p.late_days, received_at: p.received_at, expected: due ? due.total - due.paid : null, label: p.month ? `Pembayaran ke-${p.month}` : "Belum ada tagihan" };
+        };
+        const todays = proofs.filter((p) => wibDate(new Date(p.received_at)) === today);
+        const times = proofs.filter((p) => p.status === "otomatis" && p.decided_at).map((p) => (Date.parse(p.decided_at!) - Date.parse(p.received_at)) / 1000).filter((n) => n >= 0 && n < 3600);
+        const queue = await Promise.all(
+          proofs.filter((p) => p.status === "perlu_cek").reverse().slice(0, 30).map(async (p) => {
+            const signed = p.path ? await c.db.storage.from("lead-documents").createSignedUrl(p.path, 300) : null;
+            return { ...row(p), url: signed?.data?.signedUrl ?? null };
+          }),
+        );
+        return ok({
+          migrated: true,
+          accountsReady: customers.filter((x) => x.accounts?.length).length,
+          customers: customers.length,
+          threshold: settings.proofThreshold,
+          agentReady: !!process.env.WA_AGENT_USER_ID,
+          stats: { today: todays.length, auto: todays.filter((p) => p.status === "otomatis").length, seconds: times.length ? Math.round(times.reduce((a, n) => a + n, 0) / times.length) : null },
+          recent: proofs.filter((p) => ["otomatis", "manual", "dibatalkan"].includes(p.status)).reverse().slice(0, 20).map(row),
+          queue,
+        });
+      }
+      if (resource === "overview") {
+        const [settings, policyRows, actions, messages, customers] = await Promise.all([store.settings(), store.policies(), store.actions(), store.messages(), store.customers()]);
+        const names = new Map(customers.map((x) => [x.lead_id, x.name]));
+        const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+        const recent = actions.filter((a) => a.created_at >= since);
+        const out = messages.filter((m) => m.direction === "out" && m.at >= since);
+        const reached = new Set(out.map((m) => m.lead_id));
+        const replied = new Set(messages.filter((m) => m.direction === "in" && m.at >= since && reached.has(m.lead_id)).map((m) => m.lead_id));
+        const policies = resolvePolicies(policyRows);
+        const waiting = actions.filter((a) => a.status === "diusulkan" || a.status === "gagal" || (a.status === "ditahan" && a.recipient === "customer"));
+        const escalations = actions.filter((a) => a.recipient === "admin" && a.status === "ditahan" && (a.kind === "escalation" || a.kind === "late_risk"));
+        const today = wibDate(new Date());
+        const lastOut: Record<string, string> = {},
+          lastIn: Record<string, string> = {};
+        for (const m of messages) {
+          const map = m.direction === "out" ? lastOut : lastIn;
+          if (!map[m.lead_id] || map[m.lead_id] < m.at) map[m.lead_id] = m.at;
+        }
+        const proofs = await store.proofs();
+        const pending: Record<string, number> = {};
+        for (const p of proofs) if (p.status === "perlu_cek") pending[p.lead_id] = (pending[p.lead_id] ?? 0) + 1;
+        return ok({
+          migrated: true,
+          settings,
+          priorities: policies.daily_priority.active ? priorities(customers, today, { pending }) : null,
+          warnings: policies.early_warning.active ? earlyWarnings(customers, today, { lastOut, lastIn }, { medium: settings.riskMedium, high: settings.riskHigh }).filter((w) => w.level !== "Rendah") : null,
+          stats: {
+            sent: out.length,
+            replyRate: reached.size ? Math.round((replied.size / reached.size) * 100) : null,
+            proofs: proofs.filter((p) => p.received_at >= since && ["otomatis", "manual"].includes(p.status)).length,
+            proofsWaiting: proofs.filter((p) => p.status === "perlu_cek").length,
+            escalations: recent.filter((a) => a.kind === "escalation").length,
+            escalationsOpen: actions.filter((a) => a.kind === "escalation" && a.status === "ditahan").length,
+          },
+          queue: waiting.reverse().slice(0, 50).map((a) => view(a, names)),
+          escalations: escalations.reverse().slice(0, 50).map((a) => view(a, names)),
+          history: [...actions].reverse().slice(0, 50).map((a) => view(a, names)),
+          capabilities: capabilities.map((x) => ({ ...x, active: policies[x.kind].active, autonomy: policies[x.kind].autonomy })),
+        });
+      }
+      if (resource === "ai") return ok(await aiView(store));
+      if (resource === "ai-models") return ok({ models: await listModels(await aiEnv(store)) });
+      if (resource === "ai-test") return ok(await testAi(await aiEnv(store)));
+      if (resource === "whatsapp") {
+        const [settings, consents, actions, customers] = await Promise.all([store.settings(), store.consents(), store.actions(), store.customers()]);
+        const today = wibDate(new Date());
+        const opted = consents.filter(optedIn).length,
+          stopped = consents.filter((x) => x.opted_out_at).length;
+        return ok({
+          migrated: true,
+          settings,
+          adminNumber: store.adminPhone ? "•••• " + store.adminPhone.slice(-4) : null,
+          coverage: { total: customers.length, optedIn: opted, stopped, none: customers.length - opted - stopped, shared: consents.filter((x) => optedIn(x) && consents.filter((y) => optedIn(y) && y.phone_hash === x.phone_hash).length > 1).length },
+          sentToday: actions.filter((a) => a.sent_at && wibDate(new Date(a.sent_at)) === today).length,
+          queued: actions.filter((a) => a.status === "disetujui").length,
+          worker: await workerCall("status"),
+          templates: Object.entries({ ...defaultTemplates, ...(await store.templates()) }).map(([code, text]) => ({ code, preview: render(text as string, sample).body ?? text })),
+        });
+      }
+      // Berkas yang dikirim nasabah lewat WhatsApp (tersimpan di storage + v2_documents).
+      const waFiles = async (id: string) => {
+        const { data, error } = await c.db.from("v2_documents").select("id,path,name,mime,size,category,created_at").eq("organization_id", c.org).eq("lead_id", id).in("category", [...WA_FILE_CATEGORIES]).order("created_at", { ascending: false });
+        if (error) throw new HttpError(500, "Berkas WhatsApp gagal dibaca.");
+        return data ?? [];
+      };
+      if (resource === "files") {
+        const id = z.uuid().parse(q.get("lead_id"));
+        await lead(c, id);
+        return ok({ files: await waFiles(id) });
+      }
+      if (resource === "conversation") {
+        const id = z.uuid().parse(q.get("lead_id"));
+        await lead(c, id);
+        const [settings, consent, messages, actions, customers, files, conversations] = await Promise.all([store.settings(), store.consent(id), store.messages(id), store.actions(), store.customers(), waFiles(id), store.conversations()]);
+        const customer = customers.find((x) => x.lead_id === id);
+        let next: { date: string; trigger: string } | null = null;
+        for (let i = 0; customer && !next && i < 60; i++) {
+          const date = wibDate(new Date(Date.now() + i * 86_400_000));
+          const due = listDueActions([customer], date, { lastOut: {}, lastIn: {} }, settings.summaryDay).find((d) => d.template);
+          if (due && !actions.some((a) => a.dedupe_key === due.key)) next = { date, trigger: due.trigger };
+        }
+        return ok({
+          migrated: true,
+          enabled: settings.enabled,
+          // Nomor yang sama di nasabah lain: agen tidak menjawab nomor bersama (data bisa milik orang lain).
+          inbox: conversations.find((x) => x.lead_id === id) ?? { labels: [], read_at: null, resume_at: null },
+          name: customer?.name ?? null,
+          sharedWith: consent ? (await store.consentsByPhone(consent.phone_hash)).filter((x: { lead_id: string; opted_in_at: string | null; opted_out_at: string | null }) => x.lead_id !== id && x.opted_in_at && !x.opted_out_at).length : 0,
+          consent: consent ? { phone: "•••• " + consent.phone.slice(-4), opted_in_at: consent.opted_in_at, opted_out_at: consent.opted_out_at, source: consent.source, paused: consent.paused, paused_reason: consent.paused_reason } : null,
+          messages: (() => {
+            const linked = matchMessageFiles(messages, files);
+            return messages.map(({ id: mid, direction, author, body, status, at }) => ({ id: mid, direction, author, body, status, at, file: linked[mid] ?? null }));
+          })(),
+          pending: actions.filter((a) => a.lead_id === id && ["diusulkan", "disetujui", "ditahan", "gagal"].includes(a.status)).map((a) => view(a, new Map([[id, customer?.name || ""]]))),
+          next,
+        });
+      }
+      throw new HttpError(404, "Sumber tidak dikenal.");
+    } catch (e) {
+      if (e instanceof AgentNotMigratedError) return ok({ migrated: false, message: e.message });
+      throw e;
+    }
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("settings"), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
+  z.object({ action: z.literal("ai-save"), base_url: z.string().max(300), model: z.string().max(120), api_key: z.string().max(400).optional(), clear_key: z.boolean().optional() }),
+  z.object({ action: z.literal("project-save"), project: projectSchema }),
+  z.object({ action: z.literal("proof-validate"), id: z.uuid(), amount: z.number().int().positive(), date: z.iso.date() }),
+  z.object({ action: z.literal("proof-reverse"), id: z.uuid() }),
+  z.object({ action: z.literal("proof-retry"), id: z.uuid() }),
+  z.object({ action: z.literal("proof-flag"), id: z.uuid() }),
+  z.object({ action: z.literal("policy"), kind: z.string(), active: z.boolean(), autonomy: z.enum(["otomatis", "usulan", "mati"]) }),
+  z.object({ action: z.literal("approve"), id: z.uuid(), body: z.string().max(1000).optional(), correction: z.enum(["libur", "sudah_dihubungi", "isi", "cek", "lain"]).optional() }),
+  z.object({ action: z.literal("reject"), id: z.uuid(), correction: z.enum(["libur", "sudah_dihubungi", "isi", "cek", "lain"]).optional() }),
+  z.object({ action: z.literal("takeover"), lead_id: z.uuid() }),
+  z.object({ action: z.literal("release"), lead_id: z.uuid() }),
+  z.object({ action: z.literal("inbox-read"), lead_id: z.uuid() }),
+  z.object({ action: z.literal("labels"), lead_id: z.uuid(), labels: z.array(z.string().max(60)).max(20) }),
+  z.object({ action: z.literal("optin"), lead_id: z.uuid(), phone: z.string().max(30), source: z.string().min(3).max(200) }),
+  z.object({ action: z.literal("optout"), lead_id: z.uuid() }),
+  z.object({ action: z.literal("send"), lead_id: z.uuid(), text: z.string().min(1).max(1000) }),
+  z.object({ action: z.literal("test") }),
+  z.object({ action: z.literal("link"), method: z.enum(["qr", "pairing"]), phone: z.string().max(30).optional() }),
+  z.object({ action: z.literal("unlink") }),
+]);
+
+async function act(c: Context, v: z.infer<typeof body>) {
+  const store = new SupabaseStore(c.db, c.org),
+    now = new Date();
+  if ("lead_id" in v) await lead(c, v.lead_id);
+  switch (v.action) {
+    case "settings": {
+      const { action, ...patch } = v;
+      return store.saveSettings(patch);
+    }
+    case "ai-save": {
+      const { action, ...input } = v;
+      return saveAi(store, input);
+    }
+    case "policy":
+      if (!capabilities.some((x) => x.kind === v.kind && !x.fixed)) throw new HttpError(422, "Kemampuan ini tidak bisa diubah.");
+      return store.savePolicy(v.kind, v.active, v.autonomy);
+    case "approve": return approve(store, v.id, c.user, v.body, v.correction);
+    case "reject": return reject(store, v.id, c.user, v.correction);
+    case "takeover": return takeover(store, v.lead_id, c.user);
+    case "release": return release(store, v.lead_id, c.user);
+    case "inbox-read": return store.saveConversation(v.lead_id, { read_at: now.toISOString() });
+    case "labels": {
+      const labels = normalizeLabels(v.labels);
+      await store.saveConversation(v.lead_id, { labels });
+      await store.audit({ actor: c.user, lead_id: v.lead_id, action_id: null, kind: "label", body: null, reason: labels.join(", ") || null, result: "label diperbarui" });
+      return { labels };
+    }
+    case "optin": return optIn(store, v.lead_id, v.phone, v.source, c.user, now);
+    case "optout": return optOut(store, v.lead_id, c.user, now);
+    case "send": return sendManual(store, v.lead_id, v.text, c.user, now);
+    case "project-save": return store.saveProject(v.project);
+    case "proof-validate": return validateProof(store, v.id, { amount: v.amount, date: v.date }, { id: c.user, role: c.role }, now);
+    case "proof-reverse": return reverseProof(store, v.id, { id: c.user, role: c.role }, now);
+    case "proof-retry": return retryProof(store, v.id, { id: c.user, role: c.role }, now);
+    case "proof-flag": return flagProof(store, v.id, { id: c.user, role: c.role }, now);
+    case "test":
+      if (!store.adminPhone) throw new HttpError(422, "Isi WA_ADMIN_NUMBER di env server dan worker dulu.");
+      return sendTest(store, c.user, now);
+    case "link": {
+      await store.settings(); // memastikan migrasi sudah ada
+      const r = await workerCall("link", { method: v.method, phone: v.phone });
+      if (!r.reachable) throw new HttpError(503, r.error || "Worker WhatsApp tidak berjalan.");
+      return;
+    }
+    case "unlink": {
+      const r = await workerCall("unlink", {});
+      if (!r.reachable) throw new HttpError(503, r.error || "Worker WhatsApp tidak berjalan.");
+      return;
+    }
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const c = await internal(req);
+    write(c);
+    const raw = await req.text();
+    if (raw.length > 100_000) throw new HttpError(413, "Permintaan terlalu besar.");
+    const v = body.parse(JSON.parse(raw));
+    await act(c, v);
+    await audit(c, "agent:" + v.action, "lead_id" in v ? v.lead_id : undefined);
+    return ok({ ok: true });
+  } catch (e) {
+    return fail(e);
+  }
+}

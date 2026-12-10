@@ -1,0 +1,34 @@
+"use client";
+import {useState} from "react";
+import Link from "next/link";
+import {useQuery} from "@tanstack/react-query";
+import {api} from "@/lib/v2/client";
+import {KolBadge} from "./kol-badge";
+import {Title,Status} from "./common";
+import {Plus,RefreshCw} from 'lucide-react';
+const kolValue=(r:any)=>Number(String(r.kolektibilitas??'').replace(/^kol\s*/i,''));
+const name=(r:any)=>r.borrower_name||r.customer_name||'Nama belum tersedia';
+const pic=(r:any)=>r.sales_name||r.assigned_sales_name||'';
+const checked=(r:any)=>{const value=r.last_bi_checked_at||r.last_checked_at;return value?new Date(value).toLocaleString('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Belum diperiksa'};
+export function ProviderLeads({onAdd}:{onAdd:()=>void}){
+ const [page,setPage]=useState(1),[bi,setBi]=useState(false),[search,setSearch]=useState(''),[view,setView]=useState('all'),[sales,setSales]=useState(''),[kol,setKol]=useState(''),[sort,setSort]=useState('source');
+ const q=useQuery({queryKey:['v2','provider-leads',page,bi],queryFn:()=>api({resource:'provider-leads',page:String(page),bi:String(bi)})});
+ const all:any[]=Array.isArray(q.data?.data)?q.data.data:[];
+ const matches=(r:any,key:string)=>key==='incomplete'?r.internal?.completeness!==100:key==='risk'?kolValue(r)>=3:key==='unassigned'?!pic(r):true;
+ const rows=all.filter(r=>matches(r,view)&&(!search||[name(r),pic(r),r.project_name,r.lead_id].some(v=>String(v||'').toLowerCase().includes(search.toLowerCase())))&&(!sales||pic(r)===sales)&&(!kol||kolValue(r)===Number(kol)));
+ if(sort==='score')rows.sort((a,b)=>(b.internal?.rac??-1)-(a.internal?.rac??-1));
+ if(sort==='name')rows.sort((a,b)=>name(a).localeCompare(name(b),'id'));
+ const href=(r:any)=>r.internal?.id?'/leads/'+r.internal.id:'/leads/provider/'+encodeURIComponent(r.lead_id);
+ const action=(r:any)=>r.internal?.id&&r.internal.completeness!==100?{href:href(r)+'?tab=financial',label:'Lengkapi data'}:{href:href(r),label:'Lihat detail'};
+ function progress(r:any){const value=r.internal?.completeness;return <div><progress className="ds-lead-progress" aria-label={'Kelengkapan '+name(r)} value={value??0} max={100}/><small>{value==null?'Belum dilengkapi':value+'% data terisi'}</small></div>}
+ return <><Title title="Nasabah & Leads" description="Identitas, hasil BI Checking, dan kesiapan nasabah dalam satu tempat."><button className="btn btn-outline" onClick={()=>void q.refetch()} disabled={q.isFetching}><RefreshCw size={16}/>Sinkronisasi</button><button className="btn btn-primary" onClick={onAdd}><Plus size={17}/>Tambah lead</button></Title>
+ <nav className="ds-leads-tabs" aria-label="Kelompok nasabah">{[['all','Semua'],['incomplete','Perlu dilengkapi'],['risk','KOL 3–5'],['unassigned','Belum ada PIC']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label}<small>{all.filter(r=>matches(r,key)).length}</small></button>)}</nav>
+ <div className="ds-lead-toolbar"><label className="ds-lead-search">Cari nasabah<input placeholder="Cari nama, ID, proyek, atau sales…" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Sales<select value={sales} onChange={e=>setSales(e.target.value)}><option value="">Semua sales</option>{[...new Set(all.map(pic).filter(Boolean))].map(value=><option key={value}>{value}</option>)}</select></label><label>Urutkan<select value={sort} onChange={e=>setSort(e.target.value)}><option value="source">Urutan sumber</option><option value="score">Skor RAC tertinggi</option><option value="name">Nama A–Z</option></select></label></div>
+ <details className="ds-lead-filters"><summary>Filter lainnya</summary><div className="ds-lead-toolbar"><label>KOL saat ini<select value={kol} onChange={e=>setKol(e.target.value)}><option value="">Semua KOL</option>{[1,2,3,4,5].map(k=><option key={k} value={k}>KOL {k}</option>)}</select></label><label>Cakupan data<select value={bi?'bi':'all'} onChange={e=>{setBi(e.target.value==='bi');setPage(1)}}><option value="all">Semua lead</option><option value="bi">Riwayat BI Checking</option></select></label><button className="btn btn-outline" onClick={()=>{setSearch('');setSales('');setKol('');setView('all');setSort('source')}}>Reset filter</button></div></details>
+ <p className="v2-muted">{rows.length} nasabah ditampilkan · Filter, jumlah tab, dan urutan berlaku pada halaman ini.</p>
+ {q.error&&<div className="v2-error" role="alert">{q.error.message}<button className="btn btn-outline" onClick={()=>void q.refetch()}>Coba lagi</button></div>}
+ <section className="v2-panel ds-leads-table-panel" aria-label="Daftar nasabah"><div className="ds-desktop-leads" style={{overflowX:'auto'}}><table className="v2-leads-table" style={{width:'100%'}}><thead><tr>{['Nasabah','KOL saat ini','Skor RAC','Kelengkapan data','PIC','Pemeriksaan','Tindakan'].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.lead_id} className={kolValue(r)>=3?'ds-risk-row':''}><td><Link className="v2-lead-name" href={href(r)}>{name(r)}</Link><small><Status value={r.lifecycle_status||r.status||r.bi_check_status||'unknown'}/></small></td><td><KolBadge value={r.kolektibilitas}/><small>Terburuk: <KolBadge value={r.kol_terburuk}/></small></td><td><strong>{r.internal?.rac??'—'}</strong><small>{r.internal?.rac==null?'Belum tersedia':'Skor tersimpan'}</small></td><td>{progress(r)}</td><td>{pic(r)||'Belum ditugaskan'}</td><td>{checked(r)}</td><td><Link className="btn btn-outline" href={action(r).href}>{action(r).label}</Link></td></tr>)}</tbody></table></div>
+ <div className="ds-lead-cards">{rows.map(r=><article className={'ds-lead-card '+(kolValue(r)>=3?'is-risk':'')} key={r.lead_id}><header><div><h3><Link href={href(r)}>{name(r)}</Link></h3><small>{checked(r)}</small></div><div className="ds-card-score">{r.internal?.rac??'—'}<small>RAC</small></div></header><div className="ds-lead-card-body"><KolBadge value={r.kolektibilitas}/>{progress(r)}</div><small>PIC: {pic(r)||'Belum ditugaskan'}</small><footer><Link className="btn btn-primary" href={action(r).href}>{action(r).label}</Link>{action(r).label!=='Lihat detail'&&<Link className="btn btn-outline" href={href(r)}>Detail</Link>}</footer></article>)}</div>
+ {!rows.length&&!q.error&&<p className="v2-pad" role="status">{q.isLoading?'Memuat nasabah…':'Tidak ada nasabah yang cocok. Coba ubah filter.'}</p>}
+ <footer><span className="v2-muted">Halaman {page}{q.data?.pagination?.total!=null?' · '+q.data.pagination.total+' nasabah pada sumber':''}</span><div className="v2-button-row"><button className="btn btn-outline" disabled={page===1||q.isFetching} onClick={()=>setPage(p=>p-1)}>Sebelumnya</button><button className="btn btn-outline" disabled={q.isFetching||!q.data?.pagination||page*10>=q.data.pagination.total} onClick={()=>setPage(p=>p+1)}>Berikutnya</button></div></footer></section></>
+}

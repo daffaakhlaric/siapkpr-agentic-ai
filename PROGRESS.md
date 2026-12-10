@@ -1,0 +1,165 @@
+# SIAPKPR V2 progress
+
+Updated 2026-11-10. Implementation extends the existing Next.js and Supabase application.
+
+## Audit completed
+- Repository: Next.js 16.4.3, Supabase Auth/Storage/RLS foundations, legacy demo and domain/database tests.
+- Postman: strict JSON failed at offset 70704, line 1915. Two literal LF characters inside strings safely escaped; original unchanged; 72 requests preserved. Audit: docs/postman-audit.json. Repaired copy: references/private/SkorPintar_API.repaired.json (gitignored).
+- RAC.xlsx read from Downloads, Sheet1 rows 3–17. Weights total 100%. No Excel formulas. Rows 10–15 contain formula placeholders; rows 16–17 blank. Demographic/proxy criteria require manual compliance review before activation. Age 46 and geolocation 10–11 / 20–25 km are gaps, not silently filled.
+
+## Implemented locally
+- Authenticated V2 routes, server-only SkorPintar connector, seven-step intake and ten-tab lead detail.
+- Tenant-scoped schema, configurable RAC, financial programs, evidence verification, tasks and approval workflows.
+- Real-data dashboard, separate V1 demo, encrypted snapshots and durable operation locks.
+- Environment token support bound to one SiapKPR organization. Base URL configured to https://api.beta.skorpintar.com; token remains blank for the user's login result.
+- Local tests cover calculations, connector fixtures, encryption, SQL tenant isolation, atomic schedules, approvals and reminder deduplication. These do not prove live provider integration.
+
+## Remaining scope and verification
+- Supabase migrations deployed and Auth/data access verified live. Provider end-to-end testing remains pending.
+- Full score-band editing, program adjustment workflows and operator reconciliation of uncertain provider operations remain incomplete.
+- Agent proposals currently use deterministic rules; external LLM behavior and production readiness are not claimed.
+- Browser visual verification is pending authorized access to the local preview.
+
+## External blockers
+- Supabase URL/publishable/secret keys verified live: Auth health 200 and admin API access successful. Account admin@siapkpr.com created; password sign-in verified. Initial password is stored only in the ignored .env.local file. All eight migrations committed to Supabase; organization_admin membership created. Authenticated reads of organizations/leads/tasks/scoring_versions, V2 rate-limit RPC, private document bucket, and provider organization binding verified live.
+- All eight migrations pass local database tests. `npm run db:migrate` applies them transactionally with checksums and creates the initial organization/admin membership without demo seed. Live deployment completed using SUPABASE_DB_URL and the Supabase CA with TLS verification enabled. No demo seed was applied.
+- Postman confirms OCR confirmation has no body; correction payload is unspecified. Corrections must be recorded locally and cannot be claimed sent to provider.
+- Credit row schema and complete pipeline.next_action enum absent. Preserve actual responses; normalize only with documented/configured mappings.
+- No production OCR/BI calls or billable checks have been performed.
+
+
+## V4 � 11 November 2026
+
+Program V4, transaksi atomik, ledger, DBR, RAC versi baru, milestone dua track, demo A�F, dan SP PDF ditambahkan. Migrasi 202611110001_v4_journey.sql telah diterapkan. Rincian implementasi, pengujian dan blocker produksi: docs/V4_IMPLEMENTATION.md; langkah demo: DEMO_GUIDE.md. Formula SLIK tetap draf, belum ada pengiriman pesan otomatis atau integrasi transfer bank.
+
+## Address verification dummy dan skor geolokasi km
+- Layanan dummy, jarak rumah-kantor dan proyek-kantor, skor km berbobot 2%. Lihat docs/ADDRESS-VERIFICATION.md.
+
+## Role Bank BTN dan UI bank
+- Role bank_admin, tema BTN, sidebar bank, Riwayat scoring, Peringatan dini, Mutasi harian, Hasil baca dokumen. Lihat docs/BANK-BTN.md.
+
+## Paket pemeriksaan, token, VVIP, pembacaan dokumen (3 Des 2026)
+Rincian: docs/BANK-BTN.md, docs/RAC-INDICATORS.md. Migrasi baru `202612040001_check_packages.sql` **belum diterapkan ke Supabase**; jalankan `npm run db:migrate`.
+
+### Selesai
+- Bobot 3 Des diterapkan di kode: 14 kriteria, psikometri dibuang, Pola menabung 12,5 (`racWeights`, `statementIndicators`). Aturan tersimpan lama disesuaikan otomatis (`upgradeRules`) di engine dan saat state dibaca API.
+- Paket dan token: kolom `leads.check_package`, `token_accounts`, `token_ledger` (immutable), fungsi atomik `token_create_lead`, `token_upgrade_package`, `token_topup` (hanya service role). API `create-draft` (potong sekali), `package-upgrade` (selisih), `package-fields` (validasi server), resource `tokens` dan `package`. Finalisasi ditolak bila isian paket belum lengkap.
+- UI: pilihan paket di langkah 1, ringkasan paket di langkah akhir, isian paket, kartu "Paket dan token lead ini" dengan naik paket dan konfirmasi saldo, halaman Token & pemakaian, kolom Paket dan saldo di antrean, menu sidebar bank.
+- VVIP: semua nasabah BTN otomatis VVIP. Kriteria, penanda, dan kandidat dihapus. Insight AI tanpa hitungan VVIP.
+- Pembacaan dokumen otomatis setelah unggah (KTP dari OCR SkorPintar yang sudah ada, KK/SKK/slip dari teks PDF), konfirmasi petugas wajib sebelum verifikasi, cocok silang nama, tanggal lahir, tanggungan KK.
+- Registri indikator satu fungsi per indikator dengan tes tabel (`lib/v4/indicators.ts`).
+- `scripts/topup-tokens.mjs` (tambah saldo). `create-bank-admin.mjs` kini juga membaca `SUPABASE_SECRET_KEY` (sebelumnya gagal bila `SUPABASE_SERVICE_ROLE_KEY` kosong).
+- Tes: `npx tsx --test tests/*.test.ts` dan `node tests/database.mjs` lulus; typecheck bersih.
+
+### Keputusan kecil yang saya ambil
+- Token dipotong saat pengajuan dibuat (`create-draft`), sesuai instruksi. Mockup langkah 8 menulis "Jalankan dan potong 1 token"; teks itu tidak dipakai, langkah akhir hanya menampilkan paket dan total.
+- Pemotongan token hanya untuk organisasi yang punya baris di `token_accounts` (Bank BTN). Alur SiapKPR internal tidak berubah.
+- Akun token Bank BTN dibuat dengan saldo 0. Tambah saldo hanya lewat skrip pemilik; UI bank tidak punya tombol tambah token.
+- Bila draft di SkorPintar gagal setelah token dipotong, token tidak dikembalikan otomatis. Lead tetap tersimpan sebagai draft.
+- Form aplikasi saat ini 4 langkah (Upload KTP, Review identitas, BI Checking, Simpan nasabah), bukan 8 langkah seperti mockup. Pilihan paket ada di langkah pertama; isian KYB/OTS dan ringkasan paket ada di langkah "Simpan nasabah" dan di detail lead. Membangun ulang form menjadi 8 langkah belum dikerjakan.
+- Format isian paket: NIB 13 digit, NPWP badan 15 atau 16 digit, titik lokasi lintang/bujur, kontak di lokasi nama + nomor HP Indonesia. Isian dienkripsi seperti snapshot lain.
+- KTP tidak dikirim ulang ke OCR berbayar saat diunggah di tab Dokumen; dipakai hasil OCR KTP yang sudah ada untuk pihak tersebut.
+- Bila provider tidak memberi angka keyakinan, `ocr_confidence` = porsi isian wajib yang terbaca; UI menyebutnya "Isian wajib terbaca", bukan keyakinan OCR.
+- Tanggungan dari KK = anggota selain kepala keluarga; kategori profil istri + n anak = n + 1. Beda hasil ditandai "perlu telaah", bukan penolakan.
+- Tombol verifikasi dokumen kini juga tampil untuk `bank_admin` (server sudah mengizinkan sebelumnya).
+- Tes lama yang masih memakai bobot dan aturan usia sebelum 3 Des diperbarui (usia 46 ke atas = 25, 14 kriteria, Pola menabung 12,5).
+
+### Masih sementara (TODO)
+- Harga naik paket = selisih (`upgradePricingProvisional`, badge "sementara"). Menunggu penawaran resmi.
+- Nilai celah geolokasi 10-11 km = 75 dan 20-25 km = 50 (`geolocationProvisional`, badge "Nilai sementara").
+- Aturan INDICATOR setelah bagian 3.B belum diterima (`pendingIndicatorSections`).
+
+## UI Bank BTN disamakan dengan mockup (3 Des 2026)
+Acuan `docs/mockup/*.dc.html`. Screenshot sebelum/sesudah di `docs/ui-check/` (`sebelum-*.png`, `sesudah-*.png`), dibuat dengan `scripts/ui-check.mjs` (login akun BTN, password dari environment). Langkah 2 form (hasil OCR KTP) sengaja tidak di-screenshot karena berisi identitas lengkap.
+
+### Keputusan baru: waktu pemotongan token
+Draf gratis. Token dipotong SEKALI saat "Jalankan dan potong N token" di langkah 8, tepat sebelum BI Checking SkorPintar (`bi-check`), atomik dan idempoten (`token_charge_lead`). Gagal pasti (galat provider pasti atau validasi 4xx selain 409) -> token dikembalikan otomatis (`token_refund_lead`, alasan `refund` di buku besar) dan lead bisa dijalankan ulang. Hasil belum pasti -> tidak dikembalikan, perlu rekonsiliasi. Paket bisa diganti gratis selama draf (`package-set`); naik paket (selisih) hanya setelah dijalankan. Migrasi `202612050001_charge_on_run.sql` sudah diterapkan ke Supabase. Draf SkorPintar dan OCR KTP tetap dibuat di langkah 1 karena OCR butuh lead SkorPintar; yang berbayar dan dipotong token adalah pemeriksaan di langkah 8. Tiga lead uji lama (dipotong saat dibuat, model lama) tetap tercatat dipotong.
+
+### Status per halaman
+| Halaman | Acuan | Status | Selisih disengaja / catatan |
+|---|---|---|---|
+| Kerangka (sidebar, header) | BankAntrean, BankDetail | Sama | Grup PENGAJUAN/ANALISA/NASABAH VVIP/ADMIN, lencana, kartu SALDO TOKEN, profil "Analis kredit", Ciutkan menu. Tambahan di ADMIN: "Aturan & pengaturan" dan "Laporan" (bank_admin perlu mengatur RAC). Font Poppins dari Google Fonts, cadangan Inter. |
+| Antrean pengajuan | BankAntrean | Sama | Kolom persis mockup. SLA: kosong ("belum ditetapkan") karena batas waktu belum ada. Kelas risiko memakai batas SEMENTARA (>= 80 rendah, >= 60 sedang) dari skala mockup Riwayat, badge "sementara". "Analisa lanjut" selalu 0 (belum ada penanda data). Titik telepon dan perusahaan selalu abu (layanan belum tersambung); lokasi kuning bila verifikasi alamat dummy sudah jalan. |
+| Pengajuan baru (8 langkah) | BankForm1Ktp, 4, 7, 8 | Sama | Stepper kiri + kartu Kelengkapan data. Langkah 3–7 menyimpan ke profil V4 yang sama (`enrichment-save`). Langkah 2, 3, 5, 6 tanpa acuan mockup; mengikuti daftar langkah BankForm1Ktp. Tenor (isian bank) belum ada di skema, tidak ditampilkan. Pratinjau kategori RAC di langkah 4 tidak dibuat (ada di tab RAC). |
+| Detail lead: ringkasan | BankDetail | Sama untuk bagian 1–7 prompt | Header, grid fakta, tab, paket dan token, alur pemeriksaan, kartu skor, kelompok, kontribusi vs bobot, kemampuan bayar, lokasi, properti, verifikasi. Tidak dibuat: Asisten analis, Rekomendasi SiapKPR, grafik dana masuk/keluar 12 bulan (butuh AI/data yang belum ada). "Tenor maksimum" = "Belum ada aturan". Batas DTI dari `partner_banks.eligibility_rules.max_dbr` (bawaan 35%, belum dikonfirmasi BTN). Skor per kelompok memakai 3 kelompok bobot RAC (rekening koran, SLIK, profil), bukan 5 kelompok mockup yang belum didefinisikan. |
+| Detail: Verifikasi, Lokasi, SLIK, Profil keuangan, Skor, RAC, Simulasi, Riwayat | BankVerifikasi … BankRiwayat | Ada selisih | Tab dan urutan sama; isi tab memakai komponen yang sudah ada (bukan tata letak penuh tiap mockup). Tab "Dokumen" ditambahkan (unggah dan hasil baca dokumen). |
+| Token & pemakaian | BankToken | Sama | Ditambah baris pengembalian (refund). |
+| Daftar VVIP | BankVip (versi baru) | Sama | Semua nasabah, cari dan urut, tanpa kriteria. Pantau ulang berbayar belum ada. |
+| Riwayat scoring | BankRiwayat | Sama | Profile Score kosong (belum ada di sistem). Nilai non-resmi ditandai "indikatif". |
+| Peringatan dini | BankAlert | Ada selisih | Kartu peringatan dari aturan kelengkapan/skor; pemantauan SLIK berkala dan "tandai selesai" belum ada. |
+| Insight AI | BankInsight | Ada selisih | Hitungan dari data; "Tanya Insight AI" belum aktif (keadaan kosong). |
+| Audit log | BankAudit | Ada selisih | Halaman organisasi (bukan per lead), tab Tindakan/Token/Pemeriksaan/Data/Perubahan tabel, panel "Versi yang dipakai". |
+| Lengkapi dokumen | BankLengkapi | Sama | Daftar kiri, detail dokumen kurang di kanan, tombol ke unggah/lanjutkan draf. |
+
+### Perbaikan lain
+- `business_category` di skema profil kini menerima kategori INDICATOR baru (sebelumnya simpan profil dengan kategori baru gagal validasi).
+- Lead tanpa state V4 tetap diperiksa terhadap kebijakan dokumen bawaan.
+
+### Belum bisa dicek
+- Menjalankan langkah 8 sampai BI Checking nyata (berbayar) dan jalur refund nyata dari provider: diuji di database lokal (PGlite), belum di SkorPintar.
+- Draf baru dari nol lewat UI (butuh KTP sintetis dan OCR SkorPintar). Langkah 2–8 dicek memakai lead uji yang ada, tanpa menyimpan.
+- Tampilan mobile.
+
+## Design system Bank BTN terpisah (3 Des 2026, lanjutan)
+Acuan tambahan: PDF "Mockup SkorPintar Nasabah & Leads" (antrean, token, lengkapi, riwayat, insight, VVIP, peringatan) dan "... 2" (form langkah 1–8). Rincian: `docs/BANK-DESIGN-SYSTEM.md`.
+- UI bank kini memakai design system sendiri: token `app/bank-ds.css` (prefiks `bk-`) dan komponen global `components/bank/ui.tsx`. Kerangka bank (`BankFrame`) menggantikan sidebar/topbar lama untuk `bank_admin`.
+- Tidak ada lagi komponen lama SiapKPR di halaman bank: form, detail lead (semua 10 tab), paket/token, dokumen, dan halaman lain ditulis ulang dengan komponen design system. `v4Request` dan `eventName` dipindah ke `lib/v4/` supaya halaman bank tidak mengimpor berkas komponen lama. CSS bank lama di `btn-theme.css` dan `components/v4/bank-views.tsx` dihapus.
+- Form mengikuti PDF: langkah 2 (pratinjau foto KTP, isian OCR dengan petunjuk bobot, ajukan koreksi identitas sebagai catatan), langkah 3 (HP utama/lain, jarak menit, jejak digital, alamat sama dengan KTP), langkah 4 (pratinjau kategori RAC), langkah 5 (data, KTP, dan kontak pasangan), langkah 6 (pemilik rekening, unggah per bulan, dokumen pendukung, angka bulanan), langkah 7 (tenor, cicilan usulan, tabel fasilitas dengan proyeksi lunas, ambang internal). Skema profil ditambah `phone_alt`, `domicile_same_as_ktp`, `property.tenor_years`, `installment`, `payoff`, `reference_threshold`.
+- Peringatan dini: tingkat Tinggi/Sedang/Info (Kol > 1 dari SLIK = Tinggi) dan "Tandai selesai" disimpan sebagai catatan lead (`note-add`, tercatat di audit).
+- Detail lead: tab SLIK (tabel fasilitas dari snapshot), Profil keuangan (ringkasan + tautan ubah ke langkah form), Skor (14 indikator + hitung ulang), RAC (kerangka aturan), Simulasi (anuitas, tidak disimpan), Riwayat (aktivitas + catatan), Dokumen (unggah, hasil baca, konfirmasi, verifikasi).
+- Belum ada data (ditampilkan kosong, bukan karangan): SLA, Profile Score, tier/baki VVIP, saran RM, pantau ulang, Tanya Insight AI, validasi HP/perusahaan, tenor maksimum.
+
+## Pemeriksaan menyeluruh dan integrasi layanan verifikasi (3 Des 2026)
+Rincian layanan: `docs/VENDOR-VERIFICATION.md`.
+
+### Permintaan langsung pemilik
+- OCR KTP: panel proses berjalan (pemutar, langkah, detik berjalan) saat draf dibuat, foto diunggah, OCR SkorPintar membaca, hasil diambil. Juga untuk KTP pasangan.
+- Langkah 6: bagian "Angka dari dokumen yang ditinjau" (isian bulanan) dihapus; angka diisi dari hasil dokumen nanti.
+- Langkah 8 dan Detail > Verifikasi data: status layanan kini nyata (selesai, berjalan, menunggu, belum tersambung, gagal, belum pasti), bukan teks tetap.
+
+### A. Tes otomatis (semua bersih)
+- Unit: 191 tes (`npx tsx --test tests/*.test.ts`). Baru: `tests/vendor.test.ts` (tanda tangan sesuai contoh dokumen, token single flight dan pembaruan 60 detik, IAM_FAILED sekali, PAY tidak diulang, Retry-After, jaringan putus = belum pasti, kunci tidak bocor, normalisasi +628, mode dummy, status layanan, nama vendor tidak tampil), batas jarak 9 dan 41 km, NIK tidak tampil utuh di data antrean/riwayat.
+- Database (PGlite): baru saldo cukup untuk satu dengan dua pengajuan bersamaan (hanya satu terpotong), `vendor_checks` satu hasil aktif per masukan, hasil dipakai ulang, RLS per organisasi, tulis hanya service role. Tes token sebelumnya tetap: draf gratis, potong sekali saat dijalankan, idempoten, refund, naik paket selisih, turun ditolak.
+- Typecheck bersih.
+
+### A2. Uji browser (mode dummy)
+Screenshot `docs/ui-check/uji-menyeluruh/` pada lebar 1440, 1024, 390, tanpa galat konsol. Nama nasabah sungguhan disamarkan otomatis oleh `scripts/ui-check.mjs` ("Nasabah Contoh N"); langkah 2 (hasil OCR) tidak di-screenshot.
+TIDAK dikerjakan: membuat 4 lead sintetis lewat form sampai BI Checking. Alasannya, alur itu membuat draf nyata di SkorPintar, mengirim foto ke OCR, dan menjalankan BI Checking berbayar; NIK sintetis juga bisa saja milik orang sungguhan. Perlu keputusan pemilik dan foto KTP sintetis.
+
+### A3. Temuan
+| Halaman | Masalah | Tingkat | Status |
+|---|---|---|---|
+| Detail lead (1024 px) | Kartu bertingkat meluber di kolom sempit | Sedang | Diperbaiki (tata letak satu kolom di bawah 1280 px) |
+| Screenshot uji | Nama nasabah sungguhan (uji pemilik dengan KTP asli) tampil di screenshot | Kritis (privasi) | Diperbaiki: screenshot lama dihapus, skrip menyamarkan nama dan 16 digit |
+| Form langkah 1 | OCR tampak macet (hanya teks) | Sedang | Diperbaiki (panel proses) |
+| Form langkah 6 | Isian bulanan diminta sebelum hasil dokumen ada | Sedang | Dihapus |
+| Langkah 8 / Detail | Status layanan verifikasi berupa teks tetap | Sedang | Diganti status nyata |
+| Antrean (390 px) | Tabel baris lebar perlu geser horizontal | Rendah | Diterima (tabel bisa digeser) |
+| Semua UI | Teks "Advance AI" | Kritis bila ada | Tidak ditemukan |
+| Nilai sementara | Kelas risiko, DTI 35%, celah geolokasi, harga naik paket, ambang multiplatform | — | Badge "sementara" ada |
+
+### B. Layanan verifikasi
+- Fondasi `lib/v4/vendor/advance.ts`: env `ADVANCE_MODE` (bawaan dummy), `ADVANCE_ACCESS_KEY`, `ADVANCE_SECRET_KEY`, `ADVANCE_API_BASE`; token per dokumen vendor (dicek dari dokumen publik, cocok dengan contoh tanda tangan); status dari bodi; `transactionId` dan `pricingStrategy` disimpan.
+- Multiplatform detection v11: terpasang (dummy; siap live). Syarat NIK terkonfirmasi, pemeriksaan sudah dijalankan, persetujuan berlaku. Tidak masuk skor RAC. Pemetaan fitur GD_X dan ambang (7 hari > 3, 30 hari > 5) SEMENTARA.
+- Validasi nomor HP: hanya cek format lokal; endpoint tidak ada di dokumen publik. Menunggu dokumen endpoint dari pemilik.
+- Profil perusahaan (KYB): belum tersambung; dukungan Indonesia tidak dinyatakan eksplisit di dokumen Business Registry.
+- Verifikasi alamat: tetap dummy; dokumen publik tidak memuat produk alamat/geokode Indonesia. Pemilik menyebut produk alamat sudah ada: kirim halaman dokumen endpoint-nya (path, field, contoh respons) untuk diimplementasikan di `AddressProvider`.
+- Migrasi `202612060001_vendor_checks.sql` sudah diterapkan.
+- Biaya vendor per layanan: tersimpan di `vendor_checks.pricing`; tidak ditampilkan ke peran bank.
+
+### Langkah manual pemilik
+1. Isi `ADVANCE_ACCESS_KEY`, `ADVANCE_SECRET_KEY` dan set `ADVANCE_MODE=live` di environment server, lalu restart `npm run dev`.
+2. Uji asap berbayar: `ADVANCE_ACCESS_KEY=... ADVANCE_SECRET_KEY=... node scripts/vendor-smoke.mjs --ya`.
+3. Ulangi uji di browser: Detail lead > Verifikasi data > Jalankan pemeriksaan (lead dengan NIK terkonfirmasi dan sudah dijalankan).
+4. Kirim dokumen endpoint verifikasi alamat dan validasi nomor HP bila tersedia.
+
+## Unggah banyak bulan, verifikasi alamat otomatis, status koneksi (3 Des 2026)
+- Rekening koran dan slip gaji: pilih "Satu file per bulan" atau "Satu file banyak bulan" (rentang dari–sampai, maks 12 bulan). Disimpan sebagai satu dokumen dengan `periods`; kekurangan dokumen menghitung semua bulan di dalamnya.
+- Verifikasi alamat berjalan otomatis setiap profil disimpan (rumah, kantor, proyek), bukan hanya saat diajukan. Tab Lokasi mengikuti mockup BankLokasi: jarak, pita RAC, skor dan kontribusi geolokasi (2%), skema posisi, validasi alamat. Kecocokan pola lokasi perangkat (persentase, hari terdeteksi, jam dominan) menunggu layanan alamat nyata (dokumen endpoint belum diterima).
+- Status koneksi layanan verifikasi tampil di langkah 8 dan Detail (tersambung/mode contoh); kartu Multiplatform detection juga di Ringkasan sehingga hasil langsung terlihat setelah dijalankan.
+- Server saat dicek masih melaporkan mode contoh: pastikan `ADVANCE_MODE=live`, kedua kunci terisi, lalu restart `npm run dev`.
+
+## Verifikasi alamat dengan peta OpenStreetMap dan tata letak wizard baru (3 Des 2026)
+- Verifikasi alamat tersambung (dummy; siap live) sesuai dokumen vendor: nomor HP + latitude/longitude, hasil pita jarak A–G untuk rumah dan kantor. Titik diambil dari peta OpenStreetMap: domisili sama dengan KTP otomatis dicari dari alamat KTP; kantor dicari/dipilih di peta. Tab Lokasi menampilkan pita per titik, jarak, skor geolokasi. Rincian: `docs/VENDOR-VERIFICATION.md`.
+- Keputusan: geokode lewat proksi server (bukan langsung dari browser) agar kebijakan Nominatim dipatuhi (1 permintaan/detik, cache, User-Agent umum); alamat yang dicari dikirim ke OpenStreetMap sesuai permintaan pemilik. Peta tanpa pustaka tambahan (ubin OSM).
+- Wizard (prompt `docs/PROMPT-WIZARD-LAYOUT.md`): stepper horizontal di atas (tautan per langkah, `aria-current="step"`, centang hijau, nama hanya di langkah aktif), kelengkapan data di kanan, konten lebar penuh (isian 2–3 kolom), 4 kartu paket satu baris, persetujuan dan unggah KTP berdampingan, satu bilah aksi lengket di bawah (Kembali/Batal, Simpan draf | ringkasan token yang ikut berubah | tombol maju), kotak total token terpisah dihapus, langkah 8 dua kolom dengan kartu "Paket dan token" lengket, teks KYB langkah 4 diganti. Logika paket, token, validasi tidak berubah. Screenshot `docs/ui-check/wizard/` (sebelum/sesudah).

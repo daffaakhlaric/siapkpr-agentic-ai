@@ -1,0 +1,40 @@
+# Dijalankan dari /opt/siapkpr di server. Berkas .env (rahasia) dibuat di server, tidak ikut kode.
+name: siapkpr
+services:
+  app:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+    env_file: .env
+    environment:
+      # Web bicara ke worker lewat jaringan internal compose (bukan 127.0.0.1 milik kontainer app).
+      WA_WORKER_URL: http://wa-worker:3101
+    restart: unless-stopped
+    expose: ["3000"]
+  wa-worker:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.worker
+    env_file: .env
+    environment:
+      WA_WORKER_HOST: 0.0.0.0
+      WA_WORKER_PORT: "3101"
+    restart: unless-stopped
+    # Tanpa ports: hanya app yang bisa menjangkau worker (dilindungi WA_WORKER_TOKEN).
+    expose: ["3101"]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

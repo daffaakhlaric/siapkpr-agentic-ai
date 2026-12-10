@@ -1,0 +1,359 @@
+/* =====================================================================
+   SiapKPR Design System untuk portal admin SiapKPR (organization_admin).
+   Sumber: artifact "SiapKPR Design System" (tokens.json), peta: docs/DESIGN-SYSTEM-MAPPING.md.
+   ATURAN: setiap selektor diawali ".bk-app.portal-siapkpr". Bank BTN (portal "btn") tidak
+   boleh terpengaruh: warna BTN dan logo SiapKPR × BTN tetap dari bank-ds.css.
+   Berkas ini hanya gaya; tidak ada perilaku yang bergantung padanya.
+   ===================================================================== */
+
+/* ---------- 1. Token ---------- */
+.bk-app.portal-siapkpr {
+  --ds-canvas: #f5f7f7;
+  --ds-surface: #ffffff;
+  --ds-sunken: #eef2f2;
+  --ds-line: #e3e9e9;
+  --ds-line-strong: #cbd6d6;
+  --ds-ink: #0e2427;
+  --ds-ink-2: #43585c;
+  --ds-ink-3: #5c7276;
+  --ds-brand: #087c80;
+  --ds-brand-strong: #06676b;
+  --ds-brand-ink: #063e43;
+  --ds-brand-soft: #e7f4f3;
+  --ds-accent: #ff6c0d;
+  --ds-accent-soft: #ffe9da;
+  --ds-accent-text: #b34700;
+  --ds-success: #16a34a; --ds-success-soft: #e3f5ec; --ds-success-text: #0b6b4d;
+  --ds-warning: #e0a010; --ds-warning-soft: #fdf0d5; --ds-warning-text: #9a5a00;
+  --ds-danger: #dc3a2f; --ds-danger-soft: #fde8e7; --ds-danger-text: #b42318;
+  --ds-info: #2b8cc4; --ds-info-soft: #e4f1fa; --ds-info-text: #0e6ba8;
+  --ds-data-1: #087c80; --ds-data-2: #e0762a; --ds-data-3: #9bcfd0;
+  --ds-radius-sm: 6px; --ds-radius-md: 10px; --ds-radius-lg: 16px; --ds-pill: 999px;
+  --ds-shadow-sm: 0 1px 2px rgba(14, 36, 39, .06);
+  --ds-shadow-pop: 0 8px 24px rgba(14, 36, 39, .12);
+  --ds-font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Variabel lama bank-ds.css dipetakan ke token, supaya komponen yang ada ikut berubah. */
+  --bk-blue: var(--ds-brand);
+  --bk-blue-700: var(--ds-brand-strong);
+  --bk-blue-900: var(--ds-brand-ink);
+  --bk-blue-50: var(--ds-brand-soft);
+  --bk-blue-100: var(--ds-brand-soft);
+  --bk-blue-200: #b9dedb;
+  --bk-red: var(--ds-danger); --bk-red-700: var(--ds-danger-text); --bk-red-50: var(--ds-danger-soft);
+  --bk-green: var(--ds-success); --bk-green-700: var(--ds-success-text); --bk-green-50: var(--ds-success-soft);
+  --bk-amber: var(--ds-warning); --bk-amber-700: var(--ds-warning-text); --bk-amber-50: var(--ds-warning-soft);
+  --bk-grey: var(--ds-line-strong);
+  --bk-ink: var(--ds-ink);
+  --bk-text: var(--ds-ink-2);
+  --bk-muted: var(--ds-ink-3);
+  --bk-line: var(--ds-line);
+  --bk-line-strong: var(--ds-line-strong);
+  --bk-surface: var(--ds-surface);
+  --bk-surface-2: #f7f9f9;
+  --bk-bg: var(--ds-canvas);
+  --bk-radius-sm: var(--ds-radius-sm);
+  --bk-radius: var(--ds-radius-md);
+  --bk-radius-lg: var(--ds-radius-lg);
+  --bk-radius-xl: var(--ds-radius-lg);
+  --bk-shadow: none;
+  --bk-font: var(--ds-font);
+  --bk-mono: var(--ds-font);
+
+  font-family: var(--ds-font);
+  color: var(--ds-ink);
+  background: var(--ds-canvas);
+  font-variant-numeric: tabular-nums;
+}
+.bk-app.portal-siapkpr h1, .bk-app.portal-siapkpr h2, .bk-app.portal-siapkpr h3 { font-family: var(--ds-font); color: var(--ds-ink); }
+.bk-app.portal-siapkpr input::placeholder { font-family: var(--ds-font); color: #7f9396; }
+.bk-app.portal-siapkpr :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ds-brand); outline-offset: 2px; }
+
+/* ---------- 2. Kerangka: sidebar terang ---------- */
+.bk-app.portal-siapkpr .bk-sidebar { background: var(--ds-canvas); color: var(--ds-ink-2); border-right: 1px solid var(--ds-line); padding: 16px 12px 12px; }
+.bk-app.portal-siapkpr .bk-brand { justify-items: start; padding: 6px 8px 14px; }
+.bk-app.portal-siapkpr .bk-sidebar.collapsed .bk-brand { justify-items: center; }
+.bk-app.portal-siapkpr .bk-brand-box { background: none; padding: 0; justify-content: flex-start; border-radius: 0; }
+.bk-app.portal-siapkpr .bk-brand-sub { font: 500 12.5px/18px var(--ds-font); letter-spacing: 0; color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-nav-label { font: 500 12.5px/18px var(--ds-font); letter-spacing: 0; color: var(--ds-ink-3); padding: 16px 12px 6px; text-transform: lowercase; }
+/* Teks sumber tetap (dipakai test); tampil huruf biasa: "Program", "Lainnya". */
+.bk-app.portal-siapkpr div.bk-nav-label::first-letter, .bk-app.portal-siapkpr .bk-nav-label > .bk-nav-text::first-letter { text-transform: uppercase; }
+.bk-app.portal-siapkpr .bk-nav-label > .bk-nav-text { display: inline-block; }
+.bk-app.portal-siapkpr button.bk-nav-label { color: var(--ds-ink-3); border-radius: var(--ds-radius-md); min-height: 36px; }
+.bk-app.portal-siapkpr button.bk-nav-label:hover { color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-nav a { min-height: 38px; padding: 0 12px; border-radius: var(--ds-radius-md); color: var(--ds-ink-2); font: 500 13px/20px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-nav a svg { color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-nav a:hover { background: var(--ds-sunken); color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-nav a.active { background: var(--ds-brand-soft); color: var(--ds-brand-strong); font-weight: 600; }
+.bk-app.portal-siapkpr .bk-nav a.active svg { color: var(--ds-brand-strong); }
+.bk-app.portal-siapkpr .bk-count { background: var(--ds-accent); color: #fff; height: 20px; min-width: 22px; padding: 0 7px; font: 700 11px/1 var(--ds-font); }
+.bk-app.portal-siapkpr .bk-side-card { background: var(--ds-surface); border: 1px solid var(--ds-line); color: var(--ds-ink); border-radius: var(--ds-radius-md); }
+.bk-app.portal-siapkpr button.bk-side-card { color: var(--ds-ink-2); min-height: 40px; }
+.bk-app.portal-siapkpr button.bk-side-card:hover { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-side-user small { color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-side-user button { color: var(--ds-ink-3); min-width: 36px; min-height: 36px; border-radius: var(--ds-radius-md); }
+.bk-app.portal-siapkpr .bk-side-user button:hover { background: var(--ds-sunken); color: var(--ds-danger-text); }
+.bk-app.portal-siapkpr .bk-avatar { background: var(--ds-brand-soft); color: var(--ds-brand-strong); width: 36px; height: 36px; font: 700 12px/1 var(--ds-font); }
+.bk-app.portal-siapkpr .bk-avatar.sm { width: 32px; height: 32px; font-size: 11.5px; }
+.bk-app.portal-siapkpr .bk-avatar.lg { width: 56px; height: 56px; font-size: 18px; }
+.bk-app.portal-siapkpr .bk-avatar.white { background: var(--ds-brand-soft); color: var(--ds-brand-strong); }
+@media (max-width: 760px) { .bk-app.portal-siapkpr .bk-sidebar.open { box-shadow: var(--ds-shadow-pop); } }
+
+/* ---------- 3. Topbar: breadcrumb + akun (tanpa pencarian dan lonceng: belum ada fungsinya) ---------- */
+.bk-app.portal-siapkpr .bk-topbar { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 30; min-height: 60px; padding: 0 var(--bk-8); background: rgba(245, 247, 247, .94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--ds-line); color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-topbar > button { display: none; background: none; border: 0; color: var(--ds-ink); min-width: 40px; min-height: 40px; border-radius: var(--ds-radius-md); }
+.bk-app.portal-siapkpr .bk-topbar-title { display: none; }
+.bk-app.portal-siapkpr .bk-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font: 500 13px/20px var(--ds-font); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-crumbs a { color: var(--ds-ink-3); text-decoration: none; border-radius: var(--ds-radius-sm); }
+.bk-app.portal-siapkpr .bk-crumbs a:hover { color: var(--ds-brand-strong); text-decoration: underline; }
+.bk-app.portal-siapkpr .bk-crumbs [aria-current="page"] { color: var(--ds-ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-app.portal-siapkpr .bk-topbar-user { margin-left: auto; display: flex; align-items: center; gap: 10px; font: 500 12.5px/18px var(--ds-font); color: var(--ds-ink-3); }
+@media (max-width: 760px) {
+  .bk-app.portal-siapkpr .bk-topbar { padding: 0 var(--bk-4); min-height: 56px; }
+  .bk-app.portal-siapkpr .bk-topbar > button { display: inline-grid; place-items: center; }
+  .bk-app.portal-siapkpr .bk-topbar-title { display: block; }
+  .bk-app.portal-siapkpr .bk-crumbs, .bk-app.portal-siapkpr .bk-topbar-user span { display: none; }
+}
+
+/* ---------- 4. Halaman, judul, panel ---------- */
+/* Tidak ada panel raksasa pembungkus halaman: Sheet menjadi tata letak di atas canvas. */
+.bk-app.portal-siapkpr .bk-sheet { background: none; box-shadow: none; border-radius: 0; padding: 0; gap: var(--bk-8); }
+/* Wizard dan Cek SLIK tetap satu panel form. */
+.bk-app.portal-siapkpr .bk-sheet.bk-wizard { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); padding: var(--bk-6); gap: var(--bk-6); }
+.bk-app.portal-siapkpr .bk-wiz-bar { margin: 8px calc(-1 * var(--bk-6)) calc(-1 * var(--bk-6)); padding: 16px var(--bk-6); border-radius: 0 0 var(--ds-radius-lg) var(--ds-radius-lg); background: rgba(255, 255, 255, .96); }
+.bk-app.portal-siapkpr .bk-content { padding: var(--bk-6) var(--bk-8) var(--bk-12, 48px); }
+.bk-app.portal-siapkpr .bk-head h1 { font: 700 32px/38px var(--ds-font); letter-spacing: -.02em; }
+.bk-app.portal-siapkpr .bk-head p { color: var(--ds-ink-2); font-size: 14px; line-height: 22px; }
+.bk-app.portal-siapkpr .bk-h2 { font: 700 17px/24px var(--ds-font); letter-spacing: -.01em; }
+.bk-app.portal-siapkpr .bk-h3 { font: 600 14px/22px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-eyebrow, .bk-app.portal-siapkpr .bk-facts small, .bk-app.portal-siapkpr .bk-side-card small { font: 500 12.5px/18px var(--ds-font); letter-spacing: 0; text-transform: none; color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-sub { color: var(--ds-ink-3); font-size: 12.5px; line-height: 18px; }
+.bk-app.portal-siapkpr .bk-section-head { border-bottom: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-rule { height: 1px; background: var(--ds-line); }
+.bk-app.portal-siapkpr .bk-link { color: var(--ds-brand-strong); }
+
+.bk-app.portal-siapkpr .bk-card { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); padding: var(--bk-6); box-shadow: none; gap: var(--bk-4); }
+.bk-app.portal-siapkpr .bk-card.flush { padding: 0; }
+.bk-app.portal-siapkpr .bk-card.flush > .bk-card-head { padding: var(--bk-6) var(--bk-6) 0; }
+.bk-app.portal-siapkpr .bk-card.soft { background: #f7f9f9; }
+.bk-app.portal-siapkpr .bk-card.tinted { background: var(--ds-brand-soft); border-color: transparent; }
+.bk-app.portal-siapkpr .bk-card.selected { border-color: var(--ds-brand); box-shadow: inset 0 0 0 1px var(--ds-brand); background: var(--ds-surface); }
+/* Tanpa garis tebal di tepi kartu: nada ditandai titik di depan judul. */
+.bk-app.portal-siapkpr .bk-card:is(.accent-red, .accent-amber, .accent-blue) { border-top: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-card:is(.accent-red, .accent-amber, .accent-blue) > .bk-card-head .bk-h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ds-info); }
+.bk-app.portal-siapkpr .bk-card.accent-red > .bk-card-head .bk-h2::before { background: var(--ds-danger); }
+.bk-app.portal-siapkpr .bk-card.accent-amber > .bk-card-head .bk-h2::before { background: var(--ds-warning); }
+.bk-app.portal-siapkpr .bk-card.accent-blue > .bk-card-head .bk-h2::before { background: var(--ds-brand); }
+/* Kartu di dalam kartu: yang di dalam tanpa tepi dan latar, supaya tidak berlapis. */
+.bk-app.portal-siapkpr .bk-card .bk-card { border: 0; padding: 0; background: none; border-radius: 0; }
+.bk-app.portal-siapkpr .bk-card .bk-card.tinted, .bk-app.portal-siapkpr .bk-card .bk-card.soft { background: var(--ds-sunken); padding: var(--bk-4); border-radius: var(--ds-radius-md); }
+/* Panel sorotan: blok gelap merek, tanpa gradien. */
+.bk-app.portal-siapkpr .bk-hero, .bk-app.portal-siapkpr .bk-hero.grad { background: var(--ds-brand-ink); border-radius: var(--ds-radius-lg); padding: var(--bk-6); }
+.bk-app.portal-siapkpr .bk-hero .bk-eyebrow, .bk-app.portal-siapkpr .bk-hero p { color: #cfe7e5; }
+
+/* ---------- 5. StatStrip: Stat di dalam Grid menjadi satu panel ---------- */
+.bk-app.portal-siapkpr .bk-stat { background: none; border-radius: 0; padding: 0 var(--bk-6); gap: 4px; align-content: start; }
+.bk-app.portal-siapkpr .bk-stat > span:first-child { order: 0; }
+.bk-app.portal-siapkpr .bk-stat b { font: 700 28px/32px var(--ds-font); letter-spacing: -.02em; color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-stat.red b { color: var(--ds-danger-text); }
+.bk-app.portal-siapkpr .bk-stat.amber b { color: var(--ds-warning-text); }
+.bk-app.portal-siapkpr .bk-stat.green b { color: var(--ds-success-text); }
+.bk-app.portal-siapkpr .bk-stat span { font: 500 12.5px/18px var(--ds-font); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-grid:has(> .bk-stat) { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); padding: var(--bk-6) 0; gap: var(--bk-5) 0; }
+.bk-app.portal-siapkpr .bk-grid:has(> .bk-stat) > .bk-stat + .bk-stat { border-left: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-grid:has(> .bk-stat) > .bk-stat:first-child b { font-size: 32px; line-height: 38px; }
+.bk-app.portal-siapkpr .bk-card .bk-grid:has(> .bk-stat) { border: 0; padding: 0; background: none; }
+@media (max-width: 1100px) { .bk-app.portal-siapkpr .bk-grid:has(> .bk-stat) > .bk-stat:nth-child(odd) { border-left: 0; } }
+@media (max-width: 760px) { .bk-app.portal-siapkpr .bk-grid:has(> .bk-stat) > .bk-stat { border-left: 0; } .bk-app.portal-siapkpr .bk-grid:has(> .bk-stat) > .bk-stat + .bk-stat { border-top: 1px solid var(--ds-line); padding-top: var(--bk-4); } }
+
+/* ---------- 6. Tombol: radius 10, bukan pil ---------- */
+.bk-app.portal-siapkpr .bk-btn { min-height: 40px; padding: 0 16px; border-radius: var(--ds-radius-md); font: 600 13px/20px var(--ds-font); border: 1px solid transparent; gap: 8px; }
+.bk-app.portal-siapkpr .bk-btn.primary { background: var(--ds-brand); color: #fff; }
+.bk-app.portal-siapkpr .bk-btn.primary:hover { background: var(--ds-brand-strong); border-color: transparent; }
+.bk-app.portal-siapkpr .bk-btn:is(.secondary, .light) { background: var(--ds-surface); color: var(--ds-ink); border-color: var(--ds-line-strong); box-shadow: var(--ds-shadow-sm); }
+.bk-app.portal-siapkpr .bk-btn:is(.secondary, .light):hover { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-btn.ghost { background: transparent; color: var(--ds-brand-strong); border-color: transparent; }
+.bk-app.portal-siapkpr .bk-btn.ghost:hover { background: var(--ds-brand-soft); }
+.bk-app.portal-siapkpr .bk-btn.danger { background: var(--ds-surface); color: var(--ds-danger-text); border-color: var(--ds-line-strong); }
+.bk-app.portal-siapkpr .bk-btn.danger:hover { background: var(--ds-danger-soft); }
+.bk-app.portal-siapkpr .bk-btn.sm { min-height: 36px; padding: 0 12px; font-size: 12.5px; }
+.bk-app.portal-siapkpr .bk-btn:disabled, .bk-app.portal-siapkpr .bk-btn[aria-disabled="true"] { opacity: 1; background: var(--ds-sunken); color: var(--ds-ink-3); border-color: transparent; box-shadow: none; }
+.bk-app.portal-siapkpr .bk-hero .bk-btn.light { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .55); box-shadow: none; }
+
+/* ---------- 7. StatusChip: titik + kata ---------- */
+.bk-app.portal-siapkpr .bk-badge { height: 24px; padding: 0 10px; gap: 6px; border-radius: var(--ds-pill); font: 600 12px/16px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.bk-app.portal-siapkpr .bk-badge.green { background: var(--ds-success-soft); color: var(--ds-success-text); }
+.bk-app.portal-siapkpr .bk-badge.green::before { background: var(--ds-success); }
+.bk-app.portal-siapkpr .bk-badge.amber { background: var(--ds-warning-soft); color: var(--ds-warning-text); }
+.bk-app.portal-siapkpr .bk-badge.amber::before { background: var(--ds-warning); }
+.bk-app.portal-siapkpr .bk-badge.red { background: var(--ds-danger-soft); color: var(--ds-danger-text); }
+.bk-app.portal-siapkpr .bk-badge.red::before { background: var(--ds-danger); }
+.bk-app.portal-siapkpr .bk-badge.blue { background: var(--ds-info-soft); color: var(--ds-info-text); }
+.bk-app.portal-siapkpr .bk-badge.blue::before { background: var(--ds-info); }
+.bk-app.portal-siapkpr .bk-badge.grey { background: var(--ds-sunken); color: var(--ds-ink-2); }
+.bk-app.portal-siapkpr .bk-badge.grey::before { background: var(--ds-ink-3); }
+/* Tanda "sementara": lencana aksen, bukan status. */
+.bk-app.portal-siapkpr .bk-badge.provisional { height: 20px; background: var(--ds-accent-soft); color: var(--ds-accent-text); border: 0; padding: 0 8px; font-size: 11px; }
+.bk-app.portal-siapkpr .bk-badge.provisional::before { display: none; }
+
+/* ---------- 8. Isian ---------- */
+.bk-app.portal-siapkpr .bk-input { min-height: 40px; border: 1px solid var(--ds-line-strong); border-radius: var(--ds-radius-md); padding: 0 12px; font: 400 14px var(--ds-font); color: var(--ds-ink); background: var(--ds-surface); }
+.bk-app.portal-siapkpr textarea.bk-input { padding: 10px 12px; }
+.bk-app.portal-siapkpr .bk-input:focus { outline: 2px solid var(--ds-brand); outline-offset: 1px; border-color: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-input:disabled, .bk-app.portal-siapkpr .bk-input[readonly] { background: var(--ds-sunken); color: var(--ds-ink-2); }
+.bk-app.portal-siapkpr .bk-field-top label, .bk-app.portal-siapkpr .bk-field-top span { font: 600 13px/20px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-field-top small { color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-field > small { color: var(--ds-ink-3); font-size: 12px; }
+.bk-app.portal-siapkpr .bk-field > small.error { color: var(--ds-danger-text); }
+.bk-app.portal-siapkpr .bk-check input, .bk-app.portal-siapkpr input[type="month"], .bk-app.portal-siapkpr input[type="date"], .bk-app.portal-siapkpr select { accent-color: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-drop { background: var(--ds-surface); border: 1.5px dashed var(--ds-line-strong); }
+.bk-app.portal-siapkpr .bk-drop:hover { border-color: var(--ds-brand); background: var(--ds-brand-soft); }
+.bk-app.portal-siapkpr .bk-preview { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-option { border: 1px solid var(--ds-line-strong); border-radius: var(--ds-radius-lg); }
+.bk-app.portal-siapkpr .bk-option.on { border-color: var(--ds-brand); box-shadow: 0 0 0 1px var(--ds-brand); background: var(--ds-brand-soft); }
+.bk-app.portal-siapkpr .bk-confirm { border: 1px solid var(--ds-line-strong); border-radius: var(--ds-radius-lg); }
+
+/* ---------- 9. Segmented, Pills, Tabs ---------- */
+.bk-app.portal-siapkpr :is(.bk-segmented, .bk-pills) { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 0; border-radius: var(--ds-radius-md); background: var(--ds-sunken); max-width: 100%; justify-self: start; }
+.bk-app.portal-siapkpr .bk-segmented.block { display: grid; width: 100%; }
+.bk-app.portal-siapkpr :is(.bk-segmented, .bk-pills) button { border: 0; background: transparent; color: var(--ds-ink-2); border-radius: 8px; padding: 6px 12px; min-height: 32px; font: 600 13px/20px var(--ds-font); cursor: pointer; }
+.bk-app.portal-siapkpr .bk-segmented button + button { border-left: 0; }
+.bk-app.portal-siapkpr :is(.bk-segmented, .bk-pills) button:hover { color: var(--ds-ink); }
+.bk-app.portal-siapkpr :is(.bk-segmented, .bk-pills) button.on { background: var(--ds-surface); color: var(--ds-ink); box-shadow: var(--ds-shadow-sm); }
+.bk-app.portal-siapkpr .bk-pills button span { font-weight: 500; color: var(--ds-ink-3); margin-left: 6px; }
+.bk-app.portal-siapkpr .bk-tabs { gap: 24px; border-bottom: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-tabs button { padding: 10px 0; font: 600 13px/20px var(--ds-font); color: var(--ds-ink-2); border-bottom: 2px solid transparent; }
+.bk-app.portal-siapkpr .bk-tabs button.on { color: var(--ds-brand-strong); border-bottom-color: var(--ds-brand); }
+
+/* Navigasi detail nasabah: tab grup bergaris bawah, sub-tab segmented. */
+.bk-app.portal-siapkpr .bk-dnav { background: var(--ds-canvas); }
+.bk-app.portal-siapkpr .bk-dnav-groups { gap: 24px; border-bottom: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-dnav-groups button { padding: 10px 0; font: 600 13px/20px var(--ds-font); color: var(--ds-ink-2); border-bottom: 2px solid transparent; }
+.bk-app.portal-siapkpr .bk-dnav-groups button.on { color: var(--ds-brand-strong); border-bottom-color: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-dnav-subs { display: inline-flex; justify-self: start; gap: 2px; padding: 3px; border-radius: var(--ds-radius-md); background: var(--ds-sunken); max-width: 100%; }
+.bk-app.portal-siapkpr .bk-dnav-subs button { border: 0; background: transparent; color: var(--ds-ink-2); border-radius: 8px; padding: 6px 12px; font: 600 13px/20px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-dnav-subs button.on { background: var(--ds-surface); color: var(--ds-ink); box-shadow: var(--ds-shadow-sm); }
+.bk-app.portal-siapkpr .bk-dnav-subs small { color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-dnav-badge { background: var(--ds-sunken); color: var(--ds-ink-2); font: 600 11px/16px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-dnav-badge.amber { background: var(--ds-warning-soft); color: var(--ds-warning-text); }
+.bk-app.portal-siapkpr .bk-dnav-badge.red { background: var(--ds-danger-soft); color: var(--ds-danger-text); }
+
+/* ---------- 10. DataList: tabel dan baris ---------- */
+.bk-app.portal-siapkpr .bk-table { font-size: 14px; }
+.bk-app.portal-siapkpr .bk-table th { font: 500 12.5px/18px var(--ds-font); letter-spacing: 0; text-transform: none; color: var(--ds-ink-3); padding: 8px 16px; border-bottom: 1px solid var(--ds-line); white-space: nowrap; }
+.bk-app.portal-siapkpr .bk-table td { padding: 12px 16px; height: 60px; border-bottom: 1px solid var(--ds-line); font-size: 14px; color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-table tbody tr:last-child td { border-bottom: 0; }
+.bk-app.portal-siapkpr .bk-table td small { color: var(--ds-ink-3); font-size: 12.5px; }
+.bk-app.portal-siapkpr .bk-table tr.click:hover td, .bk-app.portal-siapkpr .bk-table tr.on td { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-table .num { font-family: var(--ds-font); }
+.bk-app.portal-siapkpr .bk-rows { gap: 0; background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); overflow: hidden; }
+.bk-app.portal-siapkpr .bk-row { min-height: 60px; padding: 12px 16px; gap: 16px; border: 0; border-top: 1px solid var(--ds-line); border-radius: 0; background: var(--ds-surface); }
+.bk-app.portal-siapkpr .bk-row:first-child { border-top: 0; }
+.bk-app.portal-siapkpr .bk-row:hover { background: var(--ds-sunken); border-color: var(--ds-line); box-shadow: none; }
+.bk-app.portal-siapkpr .bk-row b { font-weight: 600; }
+.bk-app.portal-siapkpr .bk-row small { color: var(--ds-ink-3); font-size: 12.5px; }
+.bk-app.portal-siapkpr .bk-rows-head { gap: 16px; padding: 0 16px; font: 500 12.5px/18px var(--ds-font); letter-spacing: 0; text-transform: none; color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-list li { padding: 12px 0; font-size: 14px; }
+.bk-app.portal-siapkpr .bk-list li small { color: var(--ds-ink-3); font-size: 12.5px; }
+.bk-app.portal-siapkpr .bk-kv div { font-size: 14px; }
+.bk-app.portal-siapkpr .bk-kv dt { color: var(--ds-ink-2); }
+
+/* ---------- 11. Data visual ---------- */
+.bk-app.portal-siapkpr .bk-progress { height: 6px; border-radius: 3px; background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-progress i { background: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-progress.green i { background: var(--ds-success); }
+.bk-app.portal-siapkpr .bk-progress.amber i { background: var(--ds-warning); }
+.bk-app.portal-siapkpr .bk-progress.red i { background: var(--ds-danger); }
+.bk-app.portal-siapkpr .bk-stage i { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-stage i.on { background: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-bars i { background: var(--ds-data-1); }
+.bk-app.portal-siapkpr .bk-timeline li i { background: var(--ds-brand); }
+
+/* ---------- 12. Umpan balik dan state ---------- */
+.bk-app.portal-siapkpr .bk-notice { border: 0; border-radius: var(--ds-radius-md); font-size: 13.5px; line-height: 20px; padding: 12px 16px; }
+.bk-app.portal-siapkpr .bk-notice.info { background: var(--ds-info-soft); color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-notice.warn { background: var(--ds-warning-soft); color: #5d3a00; }
+.bk-app.portal-siapkpr .bk-notice.error { background: var(--ds-danger-soft); color: var(--ds-danger-text); }
+.bk-app.portal-siapkpr .bk-notice.success { background: var(--ds-success-soft); color: var(--ds-success-text); }
+.bk-app.portal-siapkpr .bk-empty { border: 1px dashed var(--ds-line-strong); border-radius: var(--ds-radius-lg); background: var(--ds-surface); color: var(--ds-ink-3); padding: 32px 16px; font-size: 13px; }
+.bk-app.portal-siapkpr .bk-card .bk-empty { background: none; }
+.bk-app.portal-siapkpr .bk-empty b { color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-skeleton { border-radius: var(--ds-radius-lg); background: linear-gradient(90deg, var(--ds-sunken) 0, #f7f9f9 40%, var(--ds-sunken) 80%); background-size: 200% 100%; }
+.bk-app.portal-siapkpr .bk-process { border: 1px solid var(--ds-line); background: var(--ds-surface); border-radius: var(--ds-radius-lg); }
+.bk-app.portal-siapkpr .bk-spinner { border-color: var(--ds-brand-soft); border-top-color: var(--ds-brand); }
+
+@media print { .bk-app.portal-siapkpr { background: #fff; } .bk-app.portal-siapkpr .bk-topbar { display: none !important; } }
+
+/* Bar tab detail menempel di bawah topbar. */
+.bk-app.portal-siapkpr .bk-dnav { top: 60px; }
+.bk-app.portal-siapkpr .bk-dnav-body [id] { scroll-margin-top: 190px; }
+@media (max-width: 760px) { .bk-app.portal-siapkpr .bk-dnav { top: 56px; } .bk-app.portal-siapkpr .bk-dnav-body [id] { scroll-margin-top: 200px; } }
+
+/* Perbaikan dari uji visual fondasi. */
+.bk-app.portal-siapkpr .bk-progress { display: block; }
+.bk-app.portal-siapkpr .bk-field { align-content: start; }
+.bk-app.portal-siapkpr .bk-table th { background: none; border-top: 0; cursor: default; }
+.bk-app.portal-siapkpr .bk-table tbody tr:hover { background: none; }
+
+/* ---------- Inbox WhatsApp (admin SiapKPR) ---------- */
+.bk-app.portal-siapkpr .bk-inbox { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 16px; align-items: stretch; height: calc(100vh - 210px); min-height: 520px; }
+.bk-app.portal-siapkpr .bk-inbox-list, .bk-app.portal-siapkpr .bk-inbox-thread { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.bk-app.portal-siapkpr .bk-inbox-tools { display: grid; gap: 10px; padding: 14px; border-bottom: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-inbox-tools .bk-segmented { justify-self: stretch; }
+.bk-app.portal-siapkpr .bk-inbox-tools .bk-segmented button { padding: 6px 10px; font-size: 12.5px; }
+.bk-app.portal-siapkpr .bk-inbox-search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--ds-line-strong); border-radius: var(--ds-radius-md); color: var(--ds-ink-3); background: var(--ds-surface); }
+.bk-app.portal-siapkpr .bk-inbox-search:focus-within { outline: 2px solid var(--ds-brand); outline-offset: 1px; border-color: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-inbox-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 400 14px var(--ds-font); color: var(--ds-ink); padding: 0; box-shadow: none; }
+.bk-app.portal-siapkpr .bk-inbox-rows { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+.bk-app.portal-siapkpr .bk-inbox-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface); text-align: left; font: inherit; color: inherit; cursor: pointer; position: relative; }
+.bk-app.portal-siapkpr .bk-inbox-row:hover { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-inbox-row.on { background: var(--ds-brand-soft); }
+.bk-app.portal-siapkpr .bk-inbox-main { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.bk-app.portal-siapkpr .bk-inbox-top { display: flex; justify-content: space-between; gap: 8px; }
+.bk-app.portal-siapkpr .bk-inbox-top b { font: 600 14px/20px var(--ds-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-app.portal-siapkpr .bk-inbox-row.unread .bk-inbox-top b { font-weight: 700; }
+.bk-app.portal-siapkpr .bk-inbox-time { font: 500 12px/20px var(--ds-font); color: var(--ds-ink-3); white-space: nowrap; }
+.bk-app.portal-siapkpr .bk-inbox-row.unread .bk-inbox-time { color: var(--ds-accent-text); }
+.bk-app.portal-siapkpr .bk-inbox-preview { font: 400 13px/18px var(--ds-font); color: var(--ds-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-app.portal-siapkpr .bk-inbox-row.unread .bk-inbox-preview { color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-inbox-preview em { font-style: normal; color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-inbox-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.bk-app.portal-siapkpr .bk-inbox-tags .bk-badge { height: 20px; font-size: 11px; padding: 0 8px; }
+.bk-app.portal-siapkpr .bk-inbox-label { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: var(--ds-pill); background: var(--ds-sunken); color: var(--ds-ink-2); font: 600 11px/16px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-inbox-label button { border: 0; background: none; padding: 0; display: inline-grid; place-items: center; color: var(--ds-ink-3); cursor: pointer; min-width: 16px; min-height: 16px; border-radius: 50%; }
+.bk-app.portal-siapkpr .bk-inbox-label button:hover { color: var(--ds-danger-text); }
+.bk-app.portal-siapkpr .bk-inbox-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ds-accent); flex: none; margin-top: 6px; }
+.bk-app.portal-siapkpr .bk-inbox-empty { display: grid; place-items: center; flex: 1; padding: 24px; }
+.bk-app.portal-siapkpr .bk-inbox-empty .bk-empty { border: 0; }
+.bk-app.portal-siapkpr .bk-inbox-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-inbox-who { display: grid; min-width: 0; flex: 1; }
+.bk-app.portal-siapkpr .bk-inbox-who .bk-link { font: 700 16px/22px var(--ds-font); color: var(--ds-ink); text-align: left; }
+.bk-app.portal-siapkpr .bk-inbox-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.bk-app.portal-siapkpr .bk-inbox-back { display: none; border: 0; background: none; color: var(--ds-ink); min-width: 36px; min-height: 36px; border-radius: var(--ds-radius-md); cursor: pointer; }
+.bk-app.portal-siapkpr .bk-inbox-labels { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 20px; border-bottom: 1px solid var(--ds-line); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-inbox-labels .bk-inbox-label { height: 24px; font-size: 12px; }
+.bk-app.portal-siapkpr .bk-inbox-labels form input { height: 28px; border: 1px dashed var(--ds-line-strong); border-radius: var(--ds-pill); padding: 0 10px; font: 500 12px var(--ds-font); color: var(--ds-ink); background: none; min-width: 150px; box-shadow: none; }
+.bk-app.portal-siapkpr .bk-inbox-labels form input:focus { outline: 2px solid var(--ds-brand); outline-offset: 1px; border-style: solid; }
+.bk-app.portal-siapkpr .bk-inbox-messages { flex: 1; overflow-y: auto; padding: 16px 20px; background: var(--ds-canvas); }
+.bk-app.portal-siapkpr .bk-inbox-chat { max-height: none; overflow: visible; }
+.bk-app.portal-siapkpr .bk-inbox-chat li p { border-radius: 14px; font-size: 14px; line-height: 21px; background: var(--ds-surface); border: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-inbox-chat li.out.agent p { background: var(--ds-brand-soft); border-color: transparent; }
+.bk-app.portal-siapkpr .bk-inbox-chat li.out.admin p { background: var(--ds-info-soft); border-color: transparent; }
+.bk-app.portal-siapkpr .bk-inbox-chat li.out { justify-items: end; }
+.bk-app.portal-siapkpr .bk-inbox-chat li .bk-btn { justify-self: start; }
+.bk-app.portal-siapkpr .bk-inbox-author { font-weight: 600; color: var(--ds-ink-2) !important; }
+.bk-app.portal-siapkpr .bk-inbox-chat li.agent .bk-inbox-author { color: var(--ds-brand-strong) !important; }
+.bk-app.portal-siapkpr .bk-inbox-chat li.admin .bk-inbox-author { color: var(--ds-info-text) !important; }
+.bk-app.portal-siapkpr .bk-inbox-compose { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; padding: 14px 20px; border-top: 1px solid var(--ds-line); background: var(--ds-surface); }
+.bk-app.portal-siapkpr .bk-inbox-compose .bk-sub { grid-column: 1 / -1; }
+@media (max-width: 1000px) {
+  .bk-app.portal-siapkpr .bk-inbox { grid-template-columns: 1fr; height: auto; }
+  .bk-app.portal-siapkpr .bk-inbox.has-thread .bk-inbox-list { display: none; }
+  .bk-app.portal-siapkpr .bk-inbox:not(.has-thread) .bk-inbox-thread { display: none; }
+  .bk-app.portal-siapkpr .bk-inbox-thread { height: calc(100vh - 180px); }
+  .bk-app.portal-siapkpr .bk-inbox-list { max-height: none; }
+  .bk-app.portal-siapkpr .bk-inbox-back { display: inline-grid; place-items: center; }
+  .bk-app.portal-siapkpr .bk-inbox-head { flex-wrap: wrap; }
+}
+.bk-app.portal-siapkpr .bk-inbox-tools .bk-segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

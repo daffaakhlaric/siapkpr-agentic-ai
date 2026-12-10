@@ -1,0 +1,93 @@
+// Templat pesan dan pemeriksa angka. Semua angka berasal dari variabel hasil tool; LLM tidak menulis isi pesan.
+export type Vars = Record<string, string>;
+const stop = " Balas STOP untuk berhenti.";
+const hello = "Halo {nama}, ";
+
+export const defaultTemplates = {
+  program_welcome: hello + "program {program} Anda sudah aktif. Kami akan menemani sampai selesai. Pembayaran pertama {nominal}, jatuh tempo {tanggal}. Kalau ada yang ingin ditanyakan, balas saja di sini." + stop,
+  saving_h3: hello + "sekadar mengingatkan, setoran Save to Own ke-{ke} sebesar {nominal} jatuh tempo tiga hari lagi ({tanggal}). Sejauh ini sudah terkumpul {total} ({persen} dari target DP)." + stop,
+  saving_h1: hello + "besok ({tanggal}) jatuh tempo setoran ke-{ke} sebesar {nominal}. Sudah terkumpul {total} ({persen} dari target DP), sedikit lagi bertambah." + stop,
+  saving_h0: hello + "hari ini ({tanggal}) jadwal setoran ke-{ke} sebesar {nominal}. Setelah transfer, kirim foto buktinya ke sini dengan keterangan BUKTI ya." + stop,
+  saving_late: hello + "setoran ke-{ke} sebesar {nominal} ({tanggal}) belum kami terima. Kalau sudah transfer, boleh kirim foto buktinya?" + stop,
+  saving_late_2: hello + "kami cek lagi, setoran ke-{ke} sebesar {nominal} masih belum masuk. Ada kendala? Ceritakan saja, tim kami bantu carikan jalannya." + stop,
+  saving_late_3: hello + "setoran ke-{ke} sebesar {nominal} yang jatuh tempo {tanggal} masih belum tercatat. Mohon kabari kami kapan bisa dibayarkan." + stop,
+  monthly_saving: hello + "ini rangkuman Save to Own Anda bulan ini. Terkumpul {total} ({persen} dari target DP {target}), sisa {sisa}. Setoran berikutnya: {berikutnya}." + stop,
+  monthly_debt: hello + "ini rangkuman program pelunasan Anda bulan ini. Tugas selesai {selesai} dari {jumlah}, tersisa {tersisa}. Pembayaran berikutnya: {berikutnya}." + stop,
+  task_reminder: hello + "pengingat tugas pelunasan bulan ke-{bulan}: pembayaran {nominal} jatuh tempo {tanggal}. Setelah transfer, kirim foto buktinya dengan keterangan BUKTI ya." + stop,
+  task_late: hello + "pembayaran {nominal} untuk tugas bulan ke-{bulan} ({tanggal}) belum kami terima. Kalau sudah transfer, boleh kirim foto buktinya?" + stop,
+  quote_expiry: hello + "surat penawaran pelunasan dari kreditur Anda hanya berlaku sampai {tanggal}. Sebaiknya diselesaikan sebelum tanggal itu. Kalau perlu bantuan, balas saja di sini." + stop,
+  sign_request: hello + "terlampir {judul}. Mohon dibaca, lalu beri tanda tangan di bagian bawah. Setelah itu kirim kembali ke sini sebagai PDF, atau foto dengan keterangan SURAT." + stop,
+  sign_redo: hello + "{judul} yang kami terima belum bisa dipakai, jadi mohon ditandatangani ulang. Terlampir suratnya; kirim kembali ke sini sebagai PDF, atau foto dengan keterangan SURAT." + stop,
+  sign_follow_1: hello + "{judul} bertanda tangan belum kami terima. Kalau sudah sempat, kirim ke sini ya. Ada bagian yang membingungkan? Tanyakan saja." + stop,
+  sign_follow_2: hello + "kami masih menunggu {judul} bertanda tangan dari Anda; tanpa itu proses program belum bisa kami lanjutkan. Bisa dikirim dalam waktu dekat?" + stop,
+  sign_received: "Terima kasih {nama}, {judul} sudah kami terima. Tim kami periksa dulu, hasilnya kami kabari di sini.",
+  sign_verified: hello + "{judul} Anda sudah diverifikasi. Terima kasih, kita lanjut ke tahap berikutnya." + stop,
+  sign_unreadable: "{nama}, berkasnya belum bisa kami buka. Mohon kirim ulang sebagai PDF atau foto yang jelas.",
+  image_unclear: "{nama}, fotonya sudah masuk. Supaya tidak salah catat, mohon kirim ulang dengan keterangan SURAT (surat bertanda tangan) atau BUKTI (bukti transfer).",
+  debt_paid_waiting: hello + "semua pembayaran program pelunasan Anda sudah tercatat. Tinggal menunggu konfirmasi resmi dari kreditur bahwa fasilitasnya ditutup; tim kami akan mengabari." + stop,
+  program_done_saving: hello + "selamat, target tabungan DP Anda sudah tercapai dengan total {total}. Tim kami akan menghubungi Anda untuk langkah berikutnya. Pengajuan KPR tetap dinilai oleh bank." + stop,
+  program_done_debt: hello + "selamat, program pelunasan Anda sudah selesai. Tim kami akan menghubungi Anda untuk langkah berikutnya. Pengajuan KPR tetap dinilai oleh bank." + stop,
+  proof_received: "Terima kasih {nama}, bukti pembayarannya sudah kami terima dan sedang diverifikasi. Kami kabari setelah terkonfirmasi.",
+  consent_renewal: hello + "persetujuan cek ulang riwayat kredit Anda berlaku sampai {tanggal}. Balas pesan ini kalau mau kami bantu perpanjang." + stop,
+  consent_expired: hello + "persetujuan cek ulang riwayat kredit Anda sudah berakhir pada {tanggal}. Balas pesan ini kalau mau kami bantu perbarui." + stop,
+  proof_validated: "Sip {nama}, pembayaran {nominal} tanggal {tanggal} sudah tercatat. Total tertabung {total} ({persen} dari target DP).",
+  proof_validated_debt: "Sip {nama}, pembayaran {nominal} tanggal {tanggal} sudah tercatat. Tugas selesai {selesai} dari {jumlah}.",
+  proof_reversed: hello + "mohon maaf, pencatatan pembayaran {nominal} kami batalkan untuk diperiksa ulang. Tim kami akan menghubungi Anda.",
+  proof_retry: hello + "boleh kirim ulang foto bukti pembayarannya? Pastikan nominal, tanggal, dan rekening tujuan terlihat jelas.",
+  rescore_news: hello + "pemeriksaan ulang sudah selesai dan penilaian Anda {arah} dibanding sebelumnya. Tim kami siap membantu langkah berikutnya." + stop,
+  silent_followup: hello + "apa kabar? Sudah agak lama kami belum mendengar dari Anda. Ada kendala dengan programnya?" + stop,
+  reply_greeting: hello + "ada yang bisa kami bantu? Bisa tanya jadwal, nominal, progres program, atau soal surat.",
+  reply_promise: "Baik {nama}, kami tunggu ya. Setelah transfer, kirim foto buktinya dengan keterangan BUKTI.",
+  reply_paid_claim: "Terima kasih {nama}. Boleh kirim foto bukti transfernya dengan keterangan BUKTI? Supaya bisa langsung kami catat.",
+  reply_resend: "Baik {nama}, suratnya kami kirim ulang sebentar lagi.",
+  reply_no_document: "{nama}, saat ini tidak ada surat yang menunggu tanda tangan Anda. Kalau ada, kami kirim lewat sini.",
+  reply_clarify: "Maaf {nama}, boleh dijelaskan maksudnya? Saya bisa bantu soal jadwal bayar, nominal, progres, bukti transfer, atau surat.",
+  answer_schedule: "{nama}, pembayaran berikutnya jatuh tempo {tanggal}, sebesar {nominal}.",
+  answer_amount: "{nama}, nominal berikutnya {nominal}, jatuh tempo {tanggal}.",
+  answer_tasks: "{nama}, tugas selesai {selesai} dari {jumlah}, tersisa {tersisa}. Pembayaran berikutnya: {berikutnya}.",
+  answer_progress: "{nama}, sampai sekarang terkumpul {total} ({persen} dari target DP {target}), sisa {sisa}.",
+  answer_upload: "{nama}, cukup kirim foto bukti transfer ke sini dengan keterangan BUKTI. Nanti kami verifikasi.",
+  reply_consent_yes: "Baik {nama}, perpanjangan persetujuan cek riwayat kredit kami siapkan. Tim kami akan mengirim persetujuan barunya untuk Anda setujui.",
+  reply_recovery_yes: "Terima kasih {nama}, jadwal baru kami catat. Tim kami akan mengonfirmasi rinciannya.",
+  reply_next_steps: "{nama}, langkah berikutnya untuk Anda: {langkah} Kirim atau tanyakan semuanya lewat chat ini ya.",
+  reply_no_promo: "{nama}, saat ini tidak ada promo dari SiapKPR. Saya bisa bantu soal jadwal dan nominal pembayaran, progres program, berkas, atau surat.",
+  reply_unknown: "Maaf {nama}, untuk itu kami belum punya informasinya. Pertanyaan Anda sudah kami teruskan ke tim. Sementara itu saya bisa bantu soal jadwal dan nominal pembayaran, progres program, berkas, atau surat.",
+  reply_docs_partial: hello + "tidak apa-apa, kirim yang Anda punya dulu ke chat ini. Yang masih kami perlukan: {dokumen}. Kalau ada yang tidak bisa didapat, balas di sini, tim kami bantu cari penggantinya.",
+  reply_doc_received: hello + "{dokumen} sudah kami terima. Masih kurang: {sisa}. Kirim ke chat ini ya.",
+  reply_doc_which: hello + "berkas ini dokumen apa? Contoh: {contoh}.",
+  reply_docs_complete: hello + "berkas Anda sudah lengkap. Tim kami lanjut memeriksa dan mengabari langkah berikutnya.",
+  escalation_reply: "Baik, sudah kami catat. Supaya ditangani dengan tepat, tim kami akan menghubungi Anda langsung.",
+  docs_request: hello + "berkas pengajuan Anda masih kurang: {dokumen}. Kirim foto atau PDF-nya langsung ke chat ini ya." + stop,
+  docs_followup: hello + "kami masih menunggu berkas berikut: {dokumen}. Tanpa itu pengajuan belum bisa kami proses. Kirim ke chat ini ya." + stop,
+  onboarding_docs: hello + "terima kasih sudah mengajukan lewat SiapKPR. Berkas yang kami perlukan: {dokumen}. Kirim foto atau PDF-nya ke chat ini ya." + stop,
+  recovery_offer: hello + "ada setoran yang terlewat. Supaya target DP tetap tercapai, kami usulkan jadwal baru: {kali} kali setoran sebesar {nominal} mulai {tanggal}. Kalau cocok, balas pesan ini; tim kami akan menindaklanjuti." + stop,
+  recovery_ask: hello + "apakah ada kendala untuk melanjutkan program? Ceritakan saja, tim kami bantu bahas jalan keluarnya." + stop,
+  test: "Ini pesan uji dari agen SiapKPR." + stop,
+  admin_digest: "Ringkasan agen {tanggal}: {usulan} usulan menunggu persetujuan, {eskalasi} eskalasi belum ditangani, {ditahan} pesan ditahan, {gagal} gagal kirim. Prioritas: {prioritas}.",
+} as const;
+export type TemplateCode = keyof typeof defaultTemplates;
+
+export function render(template: string, vars: Vars): { ok: boolean; body: string | null; missing: string[] } {
+  const missing: string[] = [];
+  const body = template.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ? vars[k] : (missing.push(k), "")));
+  return { ok: !missing.length, body: missing.length ? null : body, missing };
+}
+
+const numbers = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) || []).map((n) => n.replace(/[.,]/g, ""));
+/** NIK (16 digit) atau nomor rekening: deret panjang tanpa pemisah ribuan, boleh berspasi atau bertanda hubung. */
+export const hasSensitiveNumber = (s: string) => /\d{9,}/.test(s.replace(/(?<=\d)[ -](?=\d)/g, ""));
+
+/** null bila aman; selain itu alasan pesan ditahan. */
+export function checkMessage(body: string, template: string, vars: Vars): string | null {
+  if (hasSensitiveNumber(body)) return "Pesan memuat deret angka mirip NIK atau nomor rekening.";
+  const allowed = new Set([...numbers(template.replace(/\{\w+\}/g, " ")), ...Object.values(vars).flatMap(numbers)]);
+  const foreign = numbers(body).filter((n) => !allowed.has(n));
+  return foreign.length ? "Pesan memuat angka yang tidak ada di data nasabah." : null;
+}
+
+const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+export const rupiah = (n: number) => "Rp " + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+export const tanggal = (isoDate: string) => {
+  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
+  return `${d} ${months[m - 1]} ${y}`;
+};

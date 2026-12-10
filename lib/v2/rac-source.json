@@ -1,0 +1,230 @@
+{
+  "sha256": "0582cdd824c843d30601e7cf66d16b9d706dfe2b689468b2c92ae68422379ce0",
+  "criteria": [
+    {
+      "key": "age",
+      "name": "Usia / Age",
+      "weight": 0.02,
+      "source": "Sheet1!B3:G3",
+      "bands": {
+        "100": "21 -40 thn",
+        "75": "41-45 thn",
+        "50": "<21 thn",
+        "25": ">46 thn"
+      },
+      "enabled": false,
+      "requires_review": true,
+      "rules": []
+    },
+    {
+      "key": "occupation",
+      "name": "Occupation Stability",
+      "weight": 0.03,
+      "source": "Sheet1!B4:G4",
+      "bands": {
+        "100": "1. Pemerintahan\n2. Pendidikan (Guru, Dosen) \n3. Bluechip Company (Indofood, BCA, Sinarmas dll)",
+        "75": "1. Middle Company (Samudera Indonesia, TEMAS, MAP, dll) \n2. Pabrik atau manufaktur \n3. Usaha (perdagangan jual beli, online shop)",
+        "50": "1. Technology (start up ex Tokopedia, Shopee dll) \n2. Mining (pertambangan) \n3. Tranportasi (Pelaut, pilot, sopir dll)",
+        "25": "1. High risk profile (Direktur, Komisaris di suatu PT) \n2. Terafiliasi Partai Politik\n3. PEP (Political Exposed Person)"
+      },
+      "enabled": false,
+      "requires_review": true,
+      "rules": []
+    },
+    {
+      "key": "geolocation",
+      "name": "Geolocation \n(jarak dari lokasi domisili ke perumahan yang akan dibeli)",
+      "weight": 0.02,
+      "source": "Sheet1!B5:G5",
+      "bands": {
+        "100": "<10km",
+        "75": "11-20 km",
+        "50": "25-40 km",
+        "25": ">40 km "
+      },
+      "enabled": false,
+      "requires_review": true,
+      "rules": []
+    },
+    {
+      "key": "education",
+      "name": "Education Level",
+      "weight": 0.03,
+      "source": "Sheet1!B6:G6",
+      "bands": {
+        "100": "S3, S2",
+        "75": "S1 / sederajat",
+        "50": "SMA / sederajat",
+        "25": "SMP, SD"
+      },
+      "enabled": false,
+      "requires_review": true,
+      "rules": []
+    },
+    {
+      "key": "dependents",
+      "name": "Jumlah tanggungan dan usianya",
+      "weight": 0.02,
+      "source": "Sheet1!B7:G7",
+      "bands": {
+        "100": "Tanggungan 0 (anak sudah >21 thn)",
+        "75": "Istri + 1 anak",
+        "50": "istri + 2 anak",
+        "25": "Istri + 3 anak"
+      },
+      "enabled": false,
+      "requires_review": true,
+      "rules": []
+    },
+    {
+      "key": "marital_status",
+      "name": "Status Pernikahan (Marital status)",
+      "weight": 0.01,
+      "source": "Sheet1!B8:G8",
+      "bands": {
+        "100": "Single",
+        "75": "Janda / Duda",
+        "50": "Menikah",
+        "25": "-"
+      },
+      "enabled": false,
+      "requires_review": true,
+      "rules": []
+    },
+    {
+      "key": "income_type",
+      "name": "Single / Dual income",
+      "weight": 0.02,
+      "source": "Sheet1!B9:G9",
+      "bands": {
+        "100": "Joint income",
+        "75": "single income",
+        "50": null,
+        "25": null
+      },
+      "enabled": false,
+      "requires_review": true,
+      "rules": []
+    },
+    {
+      "key": "income_consistency",
+      "name": "Income Consistency",
+      "weight": 0.1,
+      "source": "Sheet1!B10:G10",
+      "bands": {
+        "100": "dari perhitungan rumus",
+        "75": "dari perhitungan rumus",
+        "50": "dari perhitungan rumus",
+        "25": "dari perhitungan rumus"
+      },
+      "enabled": false,
+      "requires_review": false,
+      "rules": []
+    },
+    {
+      "key": "dti",
+      "name": "DTI Ratio",
+      "weight": 0.2,
+      "source": "Sheet1!B11:G11",
+      "bands": {
+        "100": "dari perhitungan rumus",
+        "75": "dari perhitungan rumus",
+        "50": "dari perhitungan rumus",
+        "25": "dari perhitungan rumus"
+      },
+      "enabled": false,
+      "requires_review": false,
+      "rules": []
+    },
+    {
+      "key": "slik",
+      "name": "Slik Score",
+      "weight": 0.2,
+      "source": "Sheet1!B12:G12",
+      "bands": {
+        "100": "dari perhitungan rumus",
+        "75": "dari perhitungan rumus",
+        "50": "dari perhitungan rumus",
+        "25": "dari perhitungan rumus"
+      },
+      "enabled": false,
+      "requires_review": false,
+      "rules": []
+    },
+    {
+      "key": "recent_credit",
+      "name": "Recent credit application",
+      "weight": 0.05,
+      "source": "Sheet1!B13:G13",
+      "bands": {
+        "100": "dari perhitungan rumus",
+        "75": "dari perhitungan rumus",
+        "50": "dari perhitungan rumus",
+        "25": "dari perhitungan rumus"
+      },
+      "enabled": false,
+      "requires_review": false,
+      "rules": []
+    },
+    {
+      "key": "saving_pattern",
+      "name": "Saving Pattern",
+      "weight": 0.1,
+      "source": "Sheet1!B14:G14",
+      "bands": {
+        "100": "dari perhitungan rumus",
+        "75": "dari perhitungan rumus",
+        "50": "dari perhitungan rumus",
+        "25": "dari perhitungan rumus"
+      },
+      "enabled": false,
+      "requires_review": false,
+      "rules": []
+    },
+    {
+      "key": "payment_behaviour",
+      "name": "Payment Behaviour",
+      "weight": 0.15,
+      "source": "Sheet1!B15:G15",
+      "bands": {
+        "100": "dari perhitungan rumus",
+        "75": "dari perhitungan rumus",
+        "50": "dari perhitungan rumus",
+        "25": null
+      },
+      "enabled": false,
+      "requires_review": false,
+      "rules": []
+    },
+    {
+      "key": "digital_footprint",
+      "name": "Digital foodprint",
+      "weight": 0.025,
+      "source": "Sheet1!B16:G16",
+      "bands": {
+        "100": null,
+        "75": null,
+        "50": null,
+        "25": null
+      },
+      "enabled": false,
+      "requires_review": false,
+      "rules": []
+    },
+    {
+      "key": "psychometric",
+      "name": "Psychometric test",
+      "weight": 0.025,
+      "source": "Sheet1!B17:G17",
+      "bands": {
+        "100": null,
+        "75": null,
+        "50": null,
+        "25": null
+      },
+      "enabled": false,
+      "requires_review": false,
+      "rules": []
+    }
+  ]
+}
