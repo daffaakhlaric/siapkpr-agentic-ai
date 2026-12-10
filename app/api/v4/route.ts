@@ -3,6 +3,7 @@ import { extractDocumentPdf } from "@/lib/v4/document-pdf";
 import { maritalFromKtp } from "@/lib/v4/simple-rac";
 import { fromPdfText, imageReadout, isReadableKind, ktpFromOcr, type ReadableKind } from "@/lib/v4/document-reading";
 import {smartDocument,maskedDocumentPreview} from '@/lib/v4/smart-document';
+import {spNumber} from '@/lib/v4/sto-sp';
 import {sourceDob,jakartaDate} from "@/lib/v4/birth-date";
 import { declarationPdf } from "@/lib/v4/declaration-pdf";
 import { insert } from "@/lib/v2/server";
@@ -198,6 +199,12 @@ export async function POST(req: Request) {
       if(b.action==='declaration-preview')return response({preview:maskedDocumentPreview(documentSnapshot)});
       if(c.role==='auditor')throw new HttpError(403,'Auditor hanya membaca');
       if(documentSnapshot.missing.length)throw new HttpError(422,'Lengkapi sumber data: '+documentSnapshot.missing.join(', '));
+      // SP Save to Own: nomor surat berurutan per organisasi per tahun, diambil saat surat benar-benar dibuat (bukan pratinjau).
+      if(documentSnapshot.type==='sto'){
+        const {data:seq,error:seqError}=await c.db.rpc('next_sp_number',{p_org:c.org,p_year:Number(documentSnapshot.fields.date.slice(0,4))});
+        if(seqError||typeof seq!=='number')throw new HttpError(500,'Nomor surat belum bisa dibuat. Pastikan migrasi nomor SP sudah dijalankan.');
+        documentSnapshot.fields.number=spNumber(seq,documentSnapshot.fields.date);
+      }
       b.data={type:documentSnapshot.type,program:documentSnapshot.program,fields:documentSnapshot.fields,new_inquiry:documentSnapshot.new_inquiry};
       engineAction='declaration-create';
     }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { State, Program } from "./engine";
+import { STO_SP_TITLE, stoTemplate } from "./sto-sp";
 export const declarationTypes = [
   "accuracy",
   "processing",
@@ -7,6 +8,7 @@ export const declarationTypes = [
   "saving",
   "recovery",
   "joint",
+  "sto",
 ] as const;
 export type DeclarationType = (typeof declarationTypes)[number];
 export const declarationTitles: Record<DeclarationType, string> = {
@@ -16,6 +18,7 @@ export const declarationTitles: Record<DeclarationType, string> = {
   saving: "Pernyataan Program Save to Own",
   recovery: "Pernyataan Rencana Debt Recovery",
   joint: "Persetujuan Pengajuan Bersama & Pasangan",
+  sto: STO_SP_TITLE,
 };
 export type Template = {
   id: string;
@@ -29,7 +32,7 @@ export type Template = {
   at?: string;
 };
 export const draftTemplates = (): Template[] =>
-  declarationTypes.map((type) => ({
+  declarationTypes.map((type) => type === "sto" ? stoTemplate() : ({
     id: "draft-" + type,
     type,
     version: "4.2-draft-1",
@@ -88,7 +91,7 @@ export function requiredDeclarations(s: State, kind?: string) {
     "accuracy",
     "processing",
     ...(s.enrichment?.data.application === "joint" ? ["joint"] : []),
-    ...(kind === "saving" ? ["saving"] : kind === "debt" ? ["recovery"] : []),
+    ...(kind === "saving" ? ["saving"] : kind === "debt" ? ["recovery"] : kind === "sto" ? ["sto"] : []),
   ] as DeclarationType[];
 }
 export function declarationGaps(
@@ -108,7 +111,7 @@ export function declarationGaps(
             (!!d.fields.expires &&
               d.fields.expires >= today &&
               d.fields.date <= today)) &&
-          (!["saving", "recovery"].includes(type) || d.program === program),
+          (!["saving", "recovery", "sto"].includes(type) || d.program === program),
       ),
   );
 }
@@ -169,23 +172,27 @@ export function applyDeclaration(
         new_inquiry: z.boolean().default(false),
       })
       .parse(b);
+    if (v.type === "sto" && !["organization_admin", "super_admin"].includes(role))
+      throw new Error("Program Save to Own hanya untuk admin SiapKPR");
     if (v.type === "credit" && !v.new_inquiry)
       throw new Error(
         "Persetujuan kredit baru hanya dibuat bila pemeriksaan baru dibutuhkan",
       );
     if (
-      ["saving", "recovery"].includes(v.type) &&
+      ["saving", "recovery", "sto"].includes(v.type) &&
       !s.programs.some(
         (p) =>
           p.id === v.program &&
-          p.kind === (v.type === "saving" ? "saving" : "debt"),
+          p.kind === (v.type === "saving" ? "saving" : v.type === "sto" ? "sto" : "debt"),
       )
     )
       throw new Error("Pilih program terkait");
     z.iso.date().parse(v.fields.date);
     if (["processing", "credit", "joint"].includes(v.type))
       z.iso.date().parse(v.fields.expires);
-    const template = [...s.templates].reverse().find((t) => t.type === v.type)!;
+    // Template organisasi lama belum punya SP Save to Own: pakai naskah bawaan.
+    const template = [...s.templates].reverse().find((t) => t.type === v.type) ?? (v.type === "sto" ? stoTemplate() : undefined);
+    if (!template) throw new Error("Template belum tersedia");
     for (const key of ["name", "identity_reference", "purpose", "city", "date"])
       if (!v.fields[key]?.trim()) throw new Error("Lengkapi variabel: " + key);
     if (

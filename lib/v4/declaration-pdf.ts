@@ -5,6 +5,7 @@ import type { Declaration } from "./declarations";
 import type { Program } from "./engine";
 /** chat: salinan untuk WhatsApp. Deret angka panjang disamarkan dan data kreditur (SLIK) tidak dicetak. */
 export async function declarationPdf(d: Declaration, program?: Program, { chat = false }: { chat?: boolean } = {}) {
+  if (d.type === "sto" && program) return stoPdf(d, program, chat);
   const pdf = await PDFDocument.create(),
     font = await pdf.embedFont(StandardFonts.Helvetica),
     bold = await pdf.embedFont(StandardFonts.HelveticaBold),
@@ -190,5 +191,140 @@ export async function declarationPdf(d: Declaration, program?: Program, { chat =
       font,
     });
   });
+  return pdf.save();
+}
+
+/* ---------- SP Save to Own terpadu (mengikuti contoh SP SiapKPR) ---------- */
+const COMPANY = "PT. MELAYANI SEPENUH HATI";
+const COMPANY_ADDRESS = "18 Office Park Lantai 10 Unit A, Jalan TB Simatupang Nomor 18, Kebagusan, Pasar Minggu, Jakarta 12520";
+const maskLong = (s: string) => s.replace(/\d(?:[ -]?\d){8,}/g, (m) => "**** " + m.replace(/\D/g, "").slice(-4));
+
+/** Baris identitas SP: [label, nilai]. Salinan chat menyamarkan NIK dan tidak mencantumkan baki debet. */
+export function stoIdentityLines(d: Declaration, chat: boolean): [string, string][] {
+  const f = d.fields;
+  const debts = (f.debts || "")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => (chat ? l.replace(/,\s*baki debet.*$/i, "") : l))
+    .join("\n");
+  const rows: [string, string][] = [
+    ["Nama", f.name],
+    ["Nomor Identitas (KTP)", chat ? maskLong(f.identity_reference || "") : f.identity_reference],
+    ["Alamat", f.address],
+    ["Gaji yang diterima setiap bulan", f.salary],
+    ["Bekerja di (nama perusahaan)", f.employer],
+    ["Alamat perusahaan", f.employer_address],
+    ["Periode bekerja", f.tenure],
+    ["Status karyawan", f.employment],
+    ["Utang yang harus diselesaikan", debts],
+    ["Status menikah", f.marital],
+    ["Nama program", f.program_name],
+    ["Periode program", f.period],
+  ];
+  return rows.map(([k, v]) => [k, (v || "").trim() || "-"]);
+}
+
+/** Baris tabel milestone SP: satu baris per bulan, tugas bernomor. */
+export function stoMilestoneLines(program: Program): { no: number; items: string[]; target: string }[] {
+  return (program.schedule as any[]).map((r) => ({
+    no: r.month,
+    target: `Bulan ke-${r.month}`,
+    items: ((r.tasks || []) as { label: string }[]).map((t, i) => `${i + 1}. ${t.label}`),
+  }));
+}
+
+async function stoPdf(d: Declaration, program: Program, chat: boolean) {
+  const pdf = await PDFDocument.create(),
+    font = await pdf.embedFont(StandardFonts.Helvetica),
+    bold = await pdf.embedFont(StandardFonts.HelveticaBold),
+    serif = await pdf.embedFont(StandardFonts.TimesRomanBold),
+    logo = await pdf.embedPng(await readFile(path.join(process.cwd(), "public/brand/siapkpr-logo.png")));
+  const W = 595.28, H = 841.89, L = 70, R = W - 70, ink = rgb(0.05, 0.05, 0.05);
+  const safe = (s: string) => s.replace(/[‐-―]/g, "-").replace(/[☐]/g, "").replace(/[^\x20-\x7e\xa0-\xff\n]/g, "?");
+  let page = pdf.addPage([W, H]);
+  let y = 0;
+  const frame = () => {
+    page.drawImage(logo, { x: L, y: H - 95, width: 150, height: (150 * logo.height) / logo.width });
+    const cw = serif.widthOfTextAtSize(COMPANY, 11);
+    page.drawText(COMPANY, { x: (W - cw) / 2, y: 62, size: 11, font: serif, color: ink });
+    const aw = font.widthOfTextAtSize(COMPANY_ADDRESS, 7.5);
+    page.drawText(COMPANY_ADDRESS, { x: (W - aw) / 2, y: 48, size: 7.5, font, color: ink });
+    y = H - 125;
+  };
+  frame();
+  const newPage = () => { page = pdf.addPage([W, H]); frame(); };
+  const wrap = (text: string, f = font, size = 10, width = R - L) => {
+    const out: string[] = [];
+    for (const para of safe(text).split("\n")) {
+      let cur = "";
+      for (const word of para.split(/\s+/)) {
+        if (cur && f.widthOfTextAtSize(cur + " " + word, size) > width) { out.push(cur); cur = word; }
+        else cur += (cur ? " " : "") + word;
+      }
+      out.push(cur);
+    }
+    return out;
+  };
+  const text = (s: string, { f = font, size = 10, x = L, width = R - L, center = false, gap = 4 } = {}) => {
+    for (const ln of wrap(s, f, size, width)) {
+      if (y < 95) newPage();
+      const tx = center ? (W - f.widthOfTextAtSize(ln, size)) / 2 : x;
+      page.drawText(ln, { x: tx, y, size, font: f, color: ink });
+      y -= size * 1.35;
+    }
+    y -= gap;
+  };
+
+  const bank = (d.fields.bank || "").toUpperCase();
+  text(`${d.template.title.toUpperCase()} ${bank}`.trim(), { f: bold, size: 12, center: true, width: R - L - 40, gap: 4 });
+  if (d.fields.number) text(d.fields.number, { size: 11, center: true, gap: 14 });
+  text("Saya, yang bertanda tangan di bawah ini :", { gap: 8 });
+  for (const [label, value] of stoIdentityLines(d, chat)) {
+    const lines = wrap(value, font, 10, R - L - 190);
+    if (y - lines.length * 13.5 < 95) newPage();
+    page.drawText(safe(label), { x: L, y, size: 10, font: bold, color: ink });
+    lines.forEach((ln, i) => page.drawText((i ? "  " : ": ") + ln, { x: L + 180, y: y - i * 13.5, size: 10, font, color: ink }));
+    y -= lines.length * 13.5 + 4;
+  }
+  y -= 6;
+  const body = d.template.body.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => d.fields[k] || "[BELUM DIISI]");
+  const [intro, clauses = ""] = body.split("[[MILESTONE]]");
+  text(intro.trim(), { gap: 10 });
+
+  // Tabel milestone: No | Tahapan / Milestone | Target Waktu | Status | Catatan
+  const widths = [34, 250, 80, 46, R - L - 34 - 250 - 80 - 46];
+  const cellLines = (s: string, w: number, f = font) => wrap(s, f, 9, w - 10);
+  const row = (cells: string[], heading = false) => {
+    const lines = cells.map((c, i) => cellLines(c, widths[i], heading ? bold : font));
+    const h = Math.max(...lines.map((l) => l.length)) * 11.5 + 12;
+    if (y - h < 95) { newPage(); if (!heading) row(["No.", "Tahapan / Milestone", "Target Waktu", "Status", "Catatan"], true); }
+    let x = L;
+    lines.forEach((ls, i) => {
+      page.drawRectangle({ x, y: y - h, width: widths[i], height: h, borderWidth: 0.7, borderColor: ink });
+      const top = heading || i === 1 ? y - 13 : y - h / 2 - ((ls.length - 1) * 11.5) / 2 - 3;
+      ls.forEach((t, j) => page.drawText(t, { x: x + 5, y: top - j * 11.5, size: 9, font: heading ? bold : font, color: ink }));
+      if (!heading && i === 3) page.drawRectangle({ x: x + widths[i] / 2 - 4, y: y - h / 2 - 4, width: 8, height: 8, borderWidth: 0.7, borderColor: ink });
+      x += widths[i];
+    });
+    y -= h;
+  };
+  row(["No.", "Tahapan / Milestone", "Target Waktu", "Status", "Catatan"], true);
+  for (const m of stoMilestoneLines(program)) row([String(m.no), m.items.join("\n"), m.target, "", ""]);
+  y -= 16;
+
+  for (const c of clauses.split("\n").map((s) => s.trim()).filter(Boolean)) {
+    const s = c.replace(/^-\s*/, "");
+    const lines = wrap(s, font, 10, R - L - 18);
+    if (y - lines.length * 13.5 < 95) newPage();
+    page.drawText("-", { x: L, y, size: 10, font, color: ink });
+    lines.forEach((ln, i) => page.drawText(ln, { x: L + 18, y: y - i * 13.5, size: 10, font, color: ink }));
+    y -= lines.length * 13.5 + 8;
+  }
+  if (y < 260) newPage();
+  y -= 14;
+  text("Yang Menyatakan,", { gap: 40 });
+  text("Materai 10.000", { gap: 40 });
+  text(`Nama: ${d.fields.name || ""}`, { gap: 2 });
+  text("Tanggal:", { gap: 2 });
   return pdf.save();
 }
