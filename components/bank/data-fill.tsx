@@ -1,7 +1,8 @@
 "use client";
 // Isian data yang masih kosong langsung di halaman detail nasabah (admin SiapKPR).
 // Nilai yang sudah tercatat di SkorPintar atau hasil baca dokumen terisi otomatis; disimpan setelah tombol Simpan ditekan.
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { DEFAULT_KPR_RATE, kprInstallment, withAutoInstallment } from "@/lib/v4/bank-detail";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/v2/client";
 import type { State } from "@/lib/v4/engine";
@@ -132,25 +133,47 @@ export function ProfileFill(props: FillProps & { projectKnown?: boolean }) {
   const base = useFill(props, []);
   // Proyek dan unit yang sudah dikenal dari master proyek atau SkorPintar tidak ditanyakan lagi.
   const todo = profileFields.filter(([o, k]) => base.missing(o, k) && !(props.projectKnown && o === "property" && (k === "project" || k === "name")));
-  const f = useFill(props, [...todo.map(([o, k]): [Owner, string] => [o, k]), ...(todo.some(([, k]) => k === "employee_type") ? ([["borrower", "employment"]] as [Owner, string][]) : [])]);
+  // Estimasi cicilan masih kosong: tampilkan bunga bank dan hitung cicilan otomatis dari plafon, tenor, dan bunga.
+  const autoKpr = todo.some(([o, k]) => o === "property" && k === "installment");
+  const f = useFill(props, [
+    ...todo.map(([o, k]): [Owner, string] => [o, k]),
+    ...(todo.some(([, k]) => k === "employee_type") ? ([["borrower", "employment"]] as [Owner, string][]) : []),
+    ...(autoKpr ? ([["property", "rate_pct"]] as [Owner, string][]) : []),
+  ]);
   if (!todo.length) return null;
+  const terms = () => ({ kpr: f.value("property", "kpr"), tenor_years: f.value("property", "tenor_years"), rate_pct: f.value("property", "rate_pct"), installment: f.value("property", "installment") });
+  const setProp = (k: string, x: unknown) => {
+    if (autoKpr && (k === "kpr" || k === "tenor_years" || k === "rate_pct")) f.set("property", withAutoInstallment(terms(), { [k]: x } as any));
+    else f.set("property", { [k]: x });
+  };
+  const rate = f.value("property", "rate_pct");
+  const auto = autoKpr ? kprInstallment(terms()) : null;
   return (
     <Card title="Lengkapi data yang kosong" sub={`${todo.length} data pekerjaan, penghasilan, dan properti belum diisi. Isi yang diketahui saja.`}>
       <Fields>
         {todo.map(([o, k, label, kind]) => {
           const v = f.value(o, k);
+          const put = (x: unknown) => (o === "property" ? setProp(k, x) : f.set(o, { [k]: x }));
+          const help = k === "installment" && auto !== null ? `Terisi otomatis dari plafon, tenor, dan bunga ${rate ?? DEFAULT_KPR_RATE}%: Rp ${auto.toLocaleString("id-ID")}. Bisa diubah manual.` : f.fromRecord(o, k);
           return (
-            <Field key={k} label={label} help={f.fromRecord(o, k)}>
-              {Array.isArray(kind) ? (
-                <Select value={v} options={kind} onChange={(x) => f.set(o, { [k]: x, ...(k === "employee_type" ? { employment: jobText[x] } : {}) })} />
-              ) : kind === "money" ? (
-                <MoneyInput value={v} onChange={(x) => f.set(o, { [k]: x })} />
-              ) : kind === "number" ? (
-                <Input type="number" min={1} max={40} value={v ?? ""} onChange={(e) => f.set(o, { [k]: e.target.value === "" ? null : Math.min(40, Math.max(1, Math.round(Number(e.target.value)))) })} />
-              ) : (
-                <Input type={kind} value={v ?? ""} onChange={(e) => f.set(o, { [k]: e.target.value })} />
+            <Fragment key={k}>
+              {k === "installment" && (
+                <Field label="Bunga bank (% per tahun)" help={`Kosong = bunga bawaan ${DEFAULT_KPR_RATE}%.`}>
+                  <Input type="number" min={0} max={30} step={0.01} placeholder={String(DEFAULT_KPR_RATE)} value={rate ?? ""} onChange={(e) => setProp("rate_pct", e.target.value === "" ? null : Math.min(30, Math.max(0, Number(e.target.value))))} />
+                </Field>
               )}
-            </Field>
+              <Field label={label} help={help}>
+                {Array.isArray(kind) ? (
+                  <Select value={v} options={kind} onChange={(x) => f.set(o, { [k]: x, ...(k === "employee_type" ? { employment: jobText[x] } : {}) })} />
+                ) : kind === "money" ? (
+                  <MoneyInput value={v} onChange={put} />
+                ) : kind === "number" ? (
+                  <Input type="number" min={1} max={40} value={v ?? ""} onChange={(e) => put(e.target.value === "" ? null : Math.min(40, Math.max(1, Math.round(Number(e.target.value)))))} />
+                ) : (
+                  <Input type={kind} value={v ?? ""} onChange={(e) => f.set(o, { [k]: e.target.value })} />
+                )}
+              </Field>
+            </Fragment>
           );
         })}
       </Fields>

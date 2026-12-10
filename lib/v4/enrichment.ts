@@ -79,6 +79,8 @@ export const enrichmentSchema = z.object({
       // Form bank langkah 7 (isian bank): tenor, cicilan KPR usulan, skenario pelunasan, ambang referensi internal.
       tenor_years: z.number().int().min(1).max(40).nullable().optional(),
       installment: amount,
+      /** Bunga bank (% per tahun) untuk estimasi cicilan; kosong berarti bunga bawaan 7%. */
+      rate_pct: z.number().min(0).max(30).nullable().optional(),
       payoff: z.array(z.string().max(200)).max(50).optional(),
       reference_threshold: z.number().min(0).max(100).nullable().optional(),
     })

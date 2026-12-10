@@ -314,6 +314,21 @@ export function annuity(principal: number, years: number, ratePct: number) {
   const i = ratePct / 100 / 12, k = years * 12;
   return k <= 0 ? 0 : i === 0 ? principal / k : (principal * i) / (1 - Math.pow(1 + i, -k));
 }
+/** Bunga KPR bawaan (% per tahun) bila admin belum mengisi bunga bank. */
+export const DEFAULT_KPR_RATE = 7;
+type KprTerms = { kpr?: number | null; tenor_years?: number | null; rate_pct?: number | null; installment?: number | null };
+/** Estimasi cicilan KPR per bulan dari plafon, tenor, dan bunga bank (anuitas). Null bila plafon/tenor kosong. */
+export function kprInstallment(p: KprTerms): number | null {
+  if (!p.kpr || !p.tenor_years) return null;
+  return Math.round(annuity(p.kpr, p.tenor_years, p.rate_pct ?? DEFAULT_KPR_RATE));
+}
+/** Terapkan perubahan isian properti; bila plafon, tenor, atau bunga berubah, estimasi cicilan dihitung ulang otomatis. */
+export function withAutoInstallment<T extends KprTerms>(prev: T, patch: Partial<T>): T {
+  const next = { ...prev, ...patch };
+  if (!("kpr" in patch || "tenor_years" in patch || "rate_pct" in patch)) return next;
+  const auto = kprInstallment(next);
+  return auto === null ? next : { ...next, installment: auto };
+}
 /** Plafon maksimum agar (cicilan berjalan + KPR) / penghasilan <= batas. */
 export function maxPlafon(income: number, existing: number, limitPct: number, years: number, ratePct: number) {
   const room = (limitPct / 100) * income - existing;

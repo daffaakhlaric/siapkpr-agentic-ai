@@ -27,7 +27,7 @@ import { customerTypes, packageForType, typeFromPackage, typeLabel, type Custome
 import { StatementUploader, SupportingDocs } from "./bank-documents";
 import { ServiceChecklist } from "./bank-verify";
 import { MapPicker } from "./map-picker";
-import { annuity } from "@/lib/v4/bank-detail";
+import { DEFAULT_KPR_RATE, kprInstallment, withAutoInstallment } from "@/lib/v4/bank-detail";
 import { Badge, Busy, Button, Card, Check as CheckBox, Dropzone, Empty, Field, Fields, Input, MoneyInput, Notice, ProcessSteps, Progress, Section, Segmented, Select, Sheet, Skeleton, fmtNum, fmtRp } from "./ui";
 
 export const formSteps = ["Persetujuan & KTP", "Review identitas", "Kontak & domisili", "Pekerjaan & penghasilan", "Pasangan", "Rekening koran & riwayat", "Properti & cicilan", "Review & jalankan"] as const;
@@ -733,6 +733,8 @@ function StepStatements({ leadId, state, data, setData, act, owner, setOwner }: 
 function StepProperty({ data, setData, leadId }: { data: EnrichmentData; setData: SetData; leadId: string }) {
   const pr: any = data.property;
   const set = (patch: Record<string, unknown>) => setData({ ...data, property: { ...data.property, ...patch } });
+  /** Plafon/tenor/bunga berubah: estimasi cicilan dihitung ulang otomatis. */
+  const setKpr = (patch: Record<string, unknown>) => setData({ ...data, property: withAutoInstallment(data.property as any, patch) });
   const { p: b, set: setB } = usePerson(data, setData);
   const credits = useQuery({ queryKey: ["v2", "snapshot", leadId, "credits-borrower"], queryFn: () => api<any>({ resource: "snapshot", lead_id: leadId, kind: "credits-borrower" }) });
   const list: any[] = credits.data?.value?.credits || [];
@@ -758,11 +760,13 @@ function StepProperty({ data, setData, leadId }: { data: EnrichmentData; setData
         <Field label="Properti"><Input placeholder="Contoh: Tipe 36/72" value={pr.name ?? ""} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label="Harga properti (Rp)"><MoneyInput value={pr.price} onChange={(v) => set({ price: v })} /></Field>
         <Field label="Target DP (Rp)"><MoneyInput value={pr.target} onChange={(v) => set({ target: v })} /></Field>
-        <Field label="Plafon KPR diajukan (Rp)" help="Isian bank"><MoneyInput value={pr.kpr} onChange={(v) => set({ kpr: v })} /></Field>
-        <Field label="Tenor (tahun)" help="Isian bank"><Input type="number" min={1} max={40} mono value={pr.tenor_years ?? ""} onChange={(e) => set({ tenor_years: e.target.value === "" ? null : Math.min(40, Math.max(1, Math.round(Number(e.target.value)))) })} /></Field>
-        <Field label="Estimasi cicilan KPR per bulan (Rp)" help={pr.kpr && pr.tenor_years ? `Perkiraan dari plafon dan tenor (bunga 7%): Rp ${fmtNum(Math.round(annuity(pr.kpr, pr.tenor_years, 7)))}` : "Isi manual, atau isi plafon dan tenor untuk perkiraan"}>
+        <Field label="Plafon KPR diajukan (Rp)" help="Isian bank"><MoneyInput value={pr.kpr} onChange={(v) => setKpr({ kpr: v })} /></Field>
+        <Field label="Tenor (tahun)" help="Isian bank"><Input type="number" min={1} max={40} mono value={pr.tenor_years ?? ""} onChange={(e) => setKpr({ tenor_years: e.target.value === "" ? null : Math.min(40, Math.max(1, Math.round(Number(e.target.value)))) })} /></Field>
+        <Field label="Bunga bank (% per tahun)" help={`Kosong = bunga bawaan ${DEFAULT_KPR_RATE}%. Dipakai untuk menghitung estimasi cicilan.`}>
+          <Input type="number" min={0} max={30} step={0.01} mono placeholder={String(DEFAULT_KPR_RATE)} value={pr.rate_pct ?? ""} onChange={(e) => setKpr({ rate_pct: e.target.value === "" ? null : Math.min(30, Math.max(0, Number(e.target.value))) })} />
+        </Field>
+        <Field label="Estimasi cicilan KPR per bulan (Rp)" help={kprInstallment(pr) !== null ? `Terisi otomatis dari plafon, tenor, dan bunga ${pr.rate_pct ?? DEFAULT_KPR_RATE}%: Rp ${fmtNum(kprInstallment(pr)!)}. Bisa diubah manual.` : "Isi plafon dan tenor untuk menghitung otomatis, atau isi manual"}>
           <MoneyInput value={pr.installment} onChange={(v) => set({ installment: v })} />
-          {pr.kpr && pr.tenor_years ? <button type="button" className="bk-sub" style={{ background: "none", border: 0, padding: 0, color: "var(--bk-blue)", cursor: "pointer", justifySelf: "start" }} onClick={() => set({ installment: Math.round(annuity(pr.kpr, pr.tenor_years, 7)) })}>Hitung dari plafon dan tenor</button> : null}
         </Field>
         <Field label="Alamat proyek" hint="Lokasi" full><Input placeholder="Alamat atau nama perumahan" value={b.project_address ?? ""} onChange={(e) => setB({ project_address: e.target.value })} /></Field>
       </Fields>
