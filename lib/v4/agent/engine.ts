@@ -46,6 +46,13 @@ const openStatuses = ["diusulkan", "disetujui", "ditahan"];
 const manualKinds: ActionKind[] = ["manual", "test"];
 export { draftMessage, escalateToAdmin, queueMessage, recordPaymentProof };
 
+/** Langkah onboarding prospek yang harus terasa langsung (KTP, hasil SLIK, pertanyaan profil). Dipanggil worker tiap putaran, bukan hanya tiap 15 menit. */
+export async function fastCycle(store: AgentStore, now: Date, deps: { bi?: BiRunner } = {}) {
+  await ktpPipeline(store, now, deps.bi).catch(() => {});
+  await prospectSlikCycle(store, now).catch(() => {});
+  await profileCycle(store, now).catch(() => {});
+}
+
 export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner } = {}) {
   await syncContacts(store, now);
   await autoResume(store, now);

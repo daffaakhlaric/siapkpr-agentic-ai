@@ -8,7 +8,7 @@ import { createClient } from "@supabase/supabase-js";
 import { classifyText } from "../lib/ai";
 import { aiEnv } from "../lib/v4/agent/ai-config";
 import { BaileysTransport } from "../lib/v4/agent/baileys";
-import { dispatch, handleInbound, plan, queueMessage } from "../lib/v4/agent/engine";
+import { dispatch, fastCycle, handleInbound, plan, queueMessage } from "../lib/v4/agent/engine";
 import { releaseProspects } from "../lib/v4/companion/prospect";
 import { tick } from "../lib/v4/agent/playbook-engine";
 import { intents, normalizePhone } from "../lib/v4/agent/inbound";
@@ -172,6 +172,10 @@ async function loop() {
         // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.
         await tick(store, new Date()).catch((e) => console.error(e instanceof Error ? e.message : "Playbook gagal."));
         nextPlan = Date.now() + 15 * 60_000;
+      } else if (allowed !== "mock" && settings.enabled) {
+        // KTP, hasil SLIK, dan pertanyaan profil tidak menunggu siklus 15 menit.
+        const agentUser = env.WA_AGENT_USER_ID;
+        await fastCycle(store, new Date(), { bi: agentUser ? createBiRunner(db, org!, agentUser) : undefined });
       }
       // Prospek baru dibuka segera (tanpa menunggu siklus plan 15 menit). Batas harian, jam tenang, dan persetujuan legal tetap berlaku.
       if (allowed !== "mock" && settings.enabled) await releaseProspects(store, new Date()).catch(() => {});
