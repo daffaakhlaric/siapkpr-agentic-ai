@@ -373,7 +373,7 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
       </div>
       {err && <Notice tone="error">{err}</Notice>}
       {!joint && spouseSeen && party === "borrower" && !v.list.length && (
-        <Notice tone="info">Hasil BI Checking di SkorPintar yang Anda lihat adalah gabungan debitur dan pasangan. Debitur utama sendiri tidak punya fasilitas kredit; pinjaman aktif tercatat pada pasangan. Hasil pasangan baru ditampilkan di sini setelah ada persetujuan pasangan yang berlaku di SiapKPR (surat persetujuan bersama yang terverifikasi). Buka tab Pasangan lalu Sinkronkan hasil setelah persetujuan tercatat.</Notice>
+        <Notice tone="info">Hasil BI Checking di SkorPintar yang Anda lihat adalah gabungan debitur dan pasangan. Debitur utama sendiri tidak punya fasilitas kredit; pinjaman aktif tercatat pada pasangan. Untuk melihat hasil pasangan, buka tab Pasangan lalu tekan Sinkronkan hasil.</Notice>
       )}
       <Grid cols={5}>
         <div className={"bk-stat " + ((v.kolNow ?? 0) > 1 ? "red" : "green")}><span className="bk-eyebrow">Kol saat ini</span><b>{v.kolNow ? `Kol ${v.kolNow}` : "—"}</b><span>{v.kolNow === 1 ? "lancar" : v.kolNow ? "ada tunggakan" : "belum ada data"}</span></div>

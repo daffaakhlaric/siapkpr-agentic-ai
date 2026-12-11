@@ -306,6 +306,14 @@ export async function spouseCreditAccess(c: Context, id: string) {
     )
   )
     return;
+  // BI pasangan sudah berhasil di SkorPintar (ringkasan pasangan ada di detail lead): hasilnya boleh dibaca tanpa menunggu surat persetujuan
+  // bersama di sini (keputusan pemilik 11 Des 2026). Pembacaannya dicatat di audit.
+  const detail = await latestSnapshot(c, id, "detail").catch(() => null);
+  const sp = (detail?.value as { spouse_summary?: { total_pinjaman_aktif?: unknown; kolektabilitas?: unknown; historical_worst_kol?: unknown } } | undefined)?.spouse_summary;
+  if (sp && (Number(sp.total_pinjaman_aktif) > 0 || sp.kolektabilitas || sp.historical_worst_kol)) {
+    await audit(c, "spouse-credit:skorpintar-bi-done", id).catch(() => {});
+    return;
+  }
   throw new HttpError(
     422,
     "Persetujuan pasangan yang terverifikasi dan masih berlaku diperlukan untuk membaca kredit pasangan.",
