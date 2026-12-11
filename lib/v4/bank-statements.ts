@@ -504,6 +504,23 @@ export function applyBankStatements(
     if(v.value.date.slice(0,7)!==run.periods?.find(p=>p.month===v.value.date.slice(0,7))?.month)throw Error('Periode baru memerlukan ekstraksi ulang dan rekonsiliasi sumber');
     if(!v.value.description.trim()||v.value.amount<=0)throw Error('Isi transaksi sesuai sumber asli');
     run.resolved_rows??=[];run.resolved_rows.push({transaction:{...v.value,id:`manual-p${v.page}-l${v.line}`,page:v.page,line:v.line,original_text:source.text,adapter:'manual-transcription',parsing_confidence:undefined},reason:v.reason,actor,at});
+  } else if (action === "statement-auto-categorize") {
+    // Kategori otomatis dari agen: aturan kata kunci, ditambah usulan model (overrides) hanya untuk baris yang aturannya tidak yakin ("other").
+    // Hanya baris belum terklasifikasi yang diisi; tercatat sebagai revisi oleh agen. Verifikasi dokumen tetap petugas.
+    const v = z.object({ document_id: z.string(), overrides: z.record(z.string(), z.string()).default({}) }).parse(b);
+    const doc = s.financial_documents?.find((d) => d.id === v.document_id && d.kind === "statement" && d.status !== "superseded");
+    if (!doc || doc.status === "verified") return;
+    const rows = statementRows(s, doc.owner).filter((r) => r.run.document_id === doc.id && r.value.category === "unknown");
+    if (!rows.length) return;
+    const holder = String(doc.metadata.employee || (s.enrichment?.data as any)?.[doc.owner]?.name || "");
+    const smart = smartCategories(statementRows(s, doc.owner).map((x) => ({ key: x.run.id + "|" + x.value.id, ...x.value })), holder);
+    for (const r of rows) {
+      const key = r.run.id + "|" + r.value.id;
+      let category = smart.get(key) || suggestCategory(r.value, holder);
+      const ai = v.overrides[key];
+      if (category === "other" && ai && ai !== "unknown" && ai in transactionCategories) category = ai;
+      s.statement_revisions.push({ run_id: r.run.id, transaction_id: r.value.id, value: { id: r.value.id, category: category as any }, reason: "Dikategorikan otomatis oleh agen; petugas memeriksa saat verifikasi", actor, at } as any);
+    }
   } else if (action === "statement-accept-suggestions") {
     if (role === "auditor") throw Error("Auditor hanya membaca");
     const v = z.object({ document_id: z.string() }).parse(b);

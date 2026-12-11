@@ -87,6 +87,9 @@ const MONTH_TOKENS: [string, number][] = [
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Bulan yang disebut keterangan ("juli", "juni-agustus"), sebagai YYYY-MM. Tanpa tahun: yang terakhir tidak melewati bulan ini. */
+/** Nama berkas tanpa ekstensi, pemisah (_ - .) menjadi spasi supaya "_SEP_2026" terbaca sebagai bulan. */
+export const fileNameText = (name: string | undefined) => String(name ?? "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[_\-.]+/g, " ");
+
 export function captionMonths(caption: string, today: string): string[] {
   const t = caption.toLowerCase();
   const found: { m: number; year?: number; start: number; end: number }[] = [];
@@ -233,7 +236,11 @@ export function classifyDocument(ev: Evidence, ctx: RouteContext): RouteResult {
   /* periode */
   let periods: string[] = [];
   const wanted = kind ? wantedMonths(ctx.wanted, kind) : [];
-  const capMonths = captionMonths(caption, ctx.today);
+  // Bulan dari keterangan pengirim; bila tidak ada, dari nama berkas ("2520908431_SEP_2026.pdf" -> September 2026).
+  const fromCaption = captionMonths(caption, ctx.today);
+  const fromName = fromCaption.length ? [] : captionMonths(fileNameText(ev.name), ctx.today);
+  const capMonths = fromCaption.length ? fromCaption : fromName;
+  const hintFrom = fromCaption.length ? "keterangan pengirim" : "nama berkas";
   if (kind === "statement") {
     periods = (ev.statement?.periods ?? []).filter((p) => p.count > 0).map((p) => p.month).sort();
   } else if (kind === "salary") {
@@ -244,13 +251,13 @@ export function classifyDocument(ev: Evidence, ctx: RouteContext): RouteResult {
       evidence.push(`Periode dari isi: ${periods.map(monthLabel).join(", ")}`);
       if (capMonths.length && capMonths.some((m) => !periods.includes(m))) {
         flags.push("keterangan_bertentangan");
-        evidence.push(`Keterangan menyebut ${capMonths.map(monthLabel).join(", ")}, tetapi isi berkas ${periods.map(monthLabel).join(", ")}; isi yang dipakai`);
+        evidence.push(`${hintFrom[0].toUpperCase() + hintFrom.slice(1)} menyebut ${capMonths.map(monthLabel).join(", ")}, tetapi isi berkas ${periods.map(monthLabel).join(", ")}; isi yang dipakai`);
       }
     } else if (capMonths.length) {
       periods = capMonths;
       confidence = Math.min(confidence, 0.7);
       flags.push("periode_dari_keterangan");
-      evidence.push(`Periode hanya dari keterangan pengirim (${capMonths.map(monthLabel).join(", ")}); keyakinan dibatasi`);
+      evidence.push(`Periode hanya dari ${hintFrom} (${capMonths.map(monthLabel).join(", ")}); keyakinan dibatasi`);
     } else {
       evidence.push("Periode tidak terbaca");
     }

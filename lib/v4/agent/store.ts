@@ -12,7 +12,7 @@ import type { Actor, AgentAction, AuditEntry, Consent, Customer, Message, NewAct
 
 /** Satu-satunya aksi mesin V4 yang boleh dijalankan atas nama agen. Review, verifikasi surat, dan aktivasi tetap manusia. */
 // Dokumen: agen hanya menyimpan sebagai "uploaded" dan membaca isinya; verifikasi, penolakan, dan penggantian tetap petugas.
-export const agentTransactions = ["payment-save", "payment-submit", "payment-verify", "declaration-signed", "financial-document-save", "statement-extracted", "enrichment-save", "obligation-save", "sto-save", "declaration-create", "declaration-generated"];
+export const agentTransactions = ["payment-save", "payment-submit", "payment-verify", "declaration-signed", "financial-document-save", "statement-extracted", "statement-auto-categorize", "enrichment-save", "obligation-save", "sto-save", "declaration-create", "declaration-generated"];
 
 export interface AgentStore {
   /** menyimpan berkas kiriman nasabah ke dokumen nasabah */

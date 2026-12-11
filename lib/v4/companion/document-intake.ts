@@ -2,6 +2,9 @@
 // Verifikasi tetap petugas: dokumen hanya disimpan sebagai "uploaded". Aksi tulis agen dibatasi di agentTransactions.
 import { extractDocumentPdf } from "../document-pdf";
 import { fromPdfText, imageReadout, isReadableKind } from "../document-reading";
+import { statementRows } from "../bank-statements";
+import { smartCategories } from "../category-suggest";
+import { maskTx, type AiTx } from "./statement-ai";
 import { extractStatementPdf } from "../statement-pdf";
 import { documentList, missingDocuments } from "../agent/playbook-engine";
 import { wibDate } from "../agent/policy";
@@ -17,6 +20,8 @@ export type DocumentDeps = {
   evidence?: (bytes: Uint8Array, mime: string, name: string) => Promise<Evidence>;
   /** Dugaan jenis dari model untuk teks yang SUDAH disamarkan; hanya dipanggil bila isi tidak memberi jawaban. */
   llmKind?: (maskedText: string) => Promise<DocKind | null>;
+  /** Usulan kategori transaksi rekening koran (keterangan sudah disamarkan). Hanya dipakai bila docAi menyala. */
+  categorize?: (rows: AiTx[], holder: string) => Promise<Map<number, string>>;
 };
 export type Say = (template: TemplateCode, vars: Record<string, string>, key: string) => Promise<unknown>;
 export type IntakeOutcome = "mapped" | "asked" | "queued" | "rejected" | "skipped";
@@ -56,9 +61,30 @@ async function trace(store: AgentStore, leadId: string, waId: string, now: Date,
   }, now);
 }
 
-type MapInput = { leadId: string; path: string; bytes: Uint8Array; mime: string; name: string; kind: DocKind; owner: "borrower" | "co_borrower"; periods: string[]; meta: RouteResult["meta"]; note: string };
+type MapInput = { /** usulan kategori dari model untuk baris yang aturan kata kunci tidak yakin */ categorize?: DocumentDeps["categorize"]; leadId: string; path: string; bytes: Uint8Array; mime: string; name: string; kind: DocKind; owner: "borrower" | "co_borrower"; periods: string[]; meta: RouteResult["meta"]; note: string };
 
 /** Simpan lewat jalur yang sama dengan tab Dokumen, lalu baca isinya. Mengembalikan id dokumen, atau null bila tidak bisa. */
+/** Kategori transaksi otomatis (aturan, lalu model untuk yang tidak jelas). Gagal tidak menggagalkan penyimpanan dokumen. */
+async function autoCategorize(store: AgentStore, leadId: string, docId: string, actor: Actor, categorize: DocumentDeps["categorize"]) {
+  try {
+    const state = (await store.customers()).find((c) => c.lead_id === leadId)?.state;
+    const doc = state?.financial_documents?.find((d) => d.id === docId);
+    if (!state || !doc) return;
+    const holder = String(doc.metadata?.employee || (state.enrichment?.data as any)?.[doc.owner]?.name || "");
+    const rows = statementRows(state, doc.owner).filter((r) => r.run.document_id === docId && r.value.category === "unknown");
+    const smart = smartCategories(rows.map((x) => ({ key: x.run.id + "|" + x.value.id, ...x.value })), holder);
+    const unsure = rows.map((r, n) => ({ r, n, key: r.run.id + "|" + r.value.id })).filter((x) => (smart.get(x.key) ?? "other") === "other");
+    const overrides: Record<string, string> = {};
+    if (categorize && unsure.length) {
+      const got = await categorize(unsure.map((x) => ({ i: x.n, direction: x.r.value.direction, text: maskTx(String(x.r.value.description), holder) })), holder).catch(() => new Map<number, string>());
+      for (const x of unsure) { const c = got.get(x.n); if (c) overrides[x.key] = c; }
+    }
+    await store.transact(leadId, actor, "statement-auto-categorize", { document_id: docId, overrides });
+  } catch {
+    /* kategori bisa diisi petugas lewat "Terima saran kategori" */
+  }
+}
+
 export async function mapDocument(store: AgentStore, input: MapInput, now: Date, by: Actor | null = store.agentActor): Promise<string | null> {
   const actor = by;
   if (!actor) return null;
@@ -96,6 +122,7 @@ export async function mapDocument(store: AgentStore, input: MapInput, now: Date,
     try {
       const extracted = await extractStatementPdf(bytes);
       await store.transact(input.leadId, actor, "statement-extracted", { document_id: docId, reread: false, ...extracted });
+      await autoCategorize(store, input.leadId, docId, actor, input.categorize);
     } catch {
       /* rekening koran tersimpan; petugas dapat membaca ulang dari tab Dokumen */
     }
@@ -162,14 +189,17 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
   const saved = dup ? null : await store.saveFile(leadId, file.bytes, file.mime, name, "whatsapp-masuk").catch(() => null);
   const path = saved?.path ?? null;
   const key = `doc:${msg.wa_id}`;
+  // Beberapa berkas sekaligus: satu balasan "menunggu admin" per 10 menit, bukan satu per berkas.
+  const burst = `doc-q:${leadId}:${Math.floor(now.getTime() / 600_000)}`;
   const queued = async (reason: string) => {
     await trace(store, leadId, msg.wa_id, now, "ditahan", "Berkas WhatsApp menunggu admin", r, { state: "antrean", path, name, decision, note: reason });
-    await opts.say(r.problem?.code === "bukan_milik_nasabah" ? "reply_doc_not_yours" : "reply_doc_queued", {}, key);
+    const tpl = r.problem?.code === "bukan_milik_nasabah" ? "reply_doc_not_yours" : "reply_doc_queued";
+    await opts.say(tpl, {}, `${burst}:${tpl}`);
     return "queued" as const;
   };
 
   if (decision === "simpan" && r.kind && r.owner && path) {
-    const docId = await mapDocument(store, { leadId, path, bytes: file.bytes, mime: file.mime, name, kind: r.kind, owner: r.owner, periods: r.periods, meta: r.meta, note: r.evidence.join("; ") }, now);
+    const docId = await mapDocument(store, { leadId, path, bytes: file.bytes, mime: file.mime, name, kind: r.kind, owner: r.owner, periods: r.periods, meta: r.meta, note: r.evidence.join("; "), categorize: settings.docAi ? deps.categorize : undefined }, now);
     if (!docId) return queued("Pemetaan otomatis gagal disimpan.");
     await trace(store, leadId, msg.wa_id, now, "selesai", "Berkas WhatsApp dipetakan", r, { state: "dipetakan", path, doc_id: docId, name, decision });
     await replyMapped(store, leadId, r.kind, r.periods, r.flags.includes("keterangan_bertentangan"), opts.say, key, now);

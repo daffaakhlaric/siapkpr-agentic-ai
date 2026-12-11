@@ -17,6 +17,7 @@ import { tesseractOcr } from "../lib/v4/agent/ocr";
 import { llmChat } from "../lib/llm";
 import type { ConversationDeps } from "../lib/v4/companion/conversation-intake";
 import { readEvidence } from "../lib/v4/companion/document-evidence";
+import { aiStatementCategories } from "../lib/v4/companion/statement-ai";
 import type { DocumentDeps } from "../lib/v4/companion/document-intake";
 import { ocrAllPages } from "../lib/v4/statement-ocr";
 import { wibDate } from "../lib/v4/agent/policy";
@@ -80,6 +81,7 @@ let inbox: Promise<unknown> = Promise.resolve();
 // Router dokumen: isi berkas dibaca dengan teks PDF, OCR foto, dan OCR PDF pindaian. Model hanya bila docAi menyala (document-intake memeriksanya).
 const documentDeps: DocumentDeps = {
   evidence: (bytes, mime, name) => readEvidence(bytes, mime, name, { ocr: tesseractOcr, ocrPdf: (b) => ocrAllPages(b) }),
+  categorize: async (rows) => aiStatementCategories(rows, await aiSettings()),
   llmKind: async (masked) => classifyText(masked, ["statement", "salary", "employment", "ktp", "kk", "nib", "other"] as const, await aiSettings()),
 };
 // Percakapan Jennie dengan alat (Fase 3). Hanya Claude; tanpa kunci atau penyedia lain llmChat tidak memanggil apa pun dan templat lama berjalan.

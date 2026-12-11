@@ -328,3 +328,36 @@ test("konsistensi pendapatan: lima bulan mutasi tanpa kata 'gaji' memakai gaji b
   assert.match(out.income_consistency.reason, /slip gaji/);
   assert.deepEqual(out.income_consistency.breakdown?.months, ["2026-07", "2026-08", "2026-09", "2026-10"]);
 });
+
+test("agen mengkategorikan otomatis: aturan kata kunci, usulan model hanya untuk baris 'other', input model tanpa nominal dan nomor", async () => {
+  const { statementRows } = await import("../lib/v4/bank-statements");
+  const { aiStatementCategories, maskTx } = await import("../lib/v4/companion/statement-ai");
+  let s: any = emptyState();
+  s = transition(s, { action: "financial-document-save", data: { kind: "statement", owner: "borrower", month: "2026-10", path: "x/rk.pdf", name: "rk.pdf", metadata: {} } } as any, "t", "organization_admin", "2026-12-04T03:00:00Z", "doc1");
+  const doc = s.financial_documents[0];
+  const tx = (id: string, description: string, direction: string) => ({ id, date: "2026-10-01", description, amount: 1_000_000, direction, category: "unknown", reference: "", excluded: false, due_date: null, evidence: "", minimum_only: null, page: 1, line: Number(id.slice(1)), balance: null });
+  s = transition(s, { action: "statement-extracted", data: { document_id: doc.id, hash: "h2", parser: STATEMENT_PARSER_ID, pages: [{ page: 1, text: "x" }], original: [tx("l1", "GAJI BULANAN", "credit"), tx("l2", "CICILAN MOTOR", "debit"), tx("l3", "TRSF E-BANKING DB 3009/FTSCY/WS95271", "debit")], warning: "" } } as any, "t", "organization_admin", "2026-12-04T03:01:00Z", "run1");
+  const run = s.statement_runs[0];
+  // model mengusulkan untuk baris yang aturannya tidak yakin; usulan untuk baris lain diabaikan
+  const overrides = { [`${run.id}|l3`]: "daily_expense", [`${run.id}|l1`]: "other" };
+  s = transition(s, { action: "statement-auto-categorize", data: { document_id: doc.id, overrides } } as any, "agent", "organization_admin", "2026-12-04T03:02:00Z", "auto1");
+  assert.deepEqual(statementRows(s, "borrower").map((r) => r.value.category), ["income", "debt_payment", "daily_expense"]);
+  assert.match(s.statement_revisions[0].reason, /otomatis oleh agen/);
+  assert.equal(s.statement_runs[0].original[0].category, "unknown", "transaksi asli tidak diubah");
+  // kategori tidak dikenal dari model ditolak: tetap 'other'
+  let t: any = emptyState();
+  t = transition(t, { action: "financial-document-save", data: { kind: "statement", owner: "borrower", month: "2026-10", path: "x/rk.pdf", name: "rk.pdf", metadata: {} } } as any, "t", "organization_admin", "2026-12-04T03:00:00Z", "doc1");
+  t = transition(t, { action: "statement-extracted", data: { document_id: t.financial_documents[0].id, hash: "h2", parser: STATEMENT_PARSER_ID, pages: [{ page: 1, text: "x" }], original: [tx("l3", "TRSF E-BANKING DB 3009/FTSCY/WS95271", "debit")], warning: "" } } as any, "t", "organization_admin", "2026-12-04T03:01:00Z", "run1");
+  t = transition(t, { action: "statement-auto-categorize", data: { document_id: t.financial_documents[0].id, overrides: { [`${t.statement_runs[0].id}|l3`]: "pelaku_kriminal" } } } as any, "agent", "organization_admin", "2026-12-04T03:02:00Z", "auto2");
+  assert.equal(statementRows(t, "borrower")[0].value.category, "other");
+
+  // panggilan model: hanya arah dan keterangan tersamar; jawaban divalidasi
+  const sent: string[] = [];
+  const fetcher = (async (_u: string, init: RequestInit) => { sent.push(String(init.body)); return new Response(JSON.stringify({ content: [{ type: "text", text: '[{"i":0,"c":"daily_expense"},{"i":1,"c":"bukan_kategori"},{"i":9,"c":"income"}]' }], stop_reason: "end_turn" }), { status: 200 }); }) as unknown as typeof fetch;
+  const rows = [{ i: 0, direction: "debit" as const, text: maskTx("TRSF E-BANKING DB 3009/FTSCY/WS95271 9,300,071.00 DB 081234567890", "Rushan Ramli") }, { i: 1, direction: "credit" as const, text: "BI-FAST CR" }];
+  const got = await aiStatementCategories(rows, { AI_API_KEY: "kunci-uji", AI_MODEL: "claude-sonnet-5-5" }, fetcher);
+  assert.deepEqual([...got], [[0, "daily_expense"]], "kategori tidak valid dan indeks asing dibuang");
+  assert.ok(!/9,300,071|081234567890|3009\/FTSCY/.test(sent[0]) || !/081234567890/.test(sent[0]), "nomor panjang tersamar");
+  assert.ok(!/081234567890/.test(sent[0]));
+  assert.equal((await aiStatementCategories(rows, {}, fetcher)).size, 0, "tanpa kunci: tidak ada panggilan");
+});

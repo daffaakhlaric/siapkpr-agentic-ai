@@ -190,3 +190,17 @@ test("KTP dikenali dari kata kunci khas KTP, bukan sekadar NIK", () => {
   const fake = classifyDocument(ev({ text: "Daftar hadir\nNIK : 3174010101800001\nNama : Budi Santoso" }), ctx());
   assert.equal(fake.kind, null);
 });
+
+test("bulan dari nama berkas (2520908431_SEP_2026.pdf, _MEI_, _AGU_) dipakai bila isi dan keterangan tidak memberi periode; isi tetap menang", () => {
+  const names: [string, string][] = [["2520908431_SEP_2026.pdf", "2026-09"], ["2520908431_MEI_2026.pdf", "2026-05"], ["2520908431_AGU_2026.pdf", "2026-08"], ["Slip_Gaji-Juli.pdf", "2026-07"], ["rekening koran okt 2026.pdf", "2026-10"]];
+  for (const [name, month] of names) {
+    const r = classifyDocument(ev({ name, text: "REKENING KORAN SALDO AWAL", statement: { transactions: 5, periods: [], meta: {} as never } as never }), ctx());
+    assert.deepEqual(r.periods, [month], name);
+    assert.ok(r.flags.includes("periode_dari_keterangan"));
+    assert.ok(r.evidence.some((e) => /nama berkas/i.test(e)), name);
+  }
+  // isi berkas menyebut bulan lain: isi yang dipakai, nama berkas dicatat bertentangan
+  const r = classifyDocument(ev({ name: "2520908431_SEP_2026.pdf", text: "REKENING KORAN SALDO AWAL", statement: stmt(["2026-08"]) }), ctx());
+  assert.deepEqual(r.periods, ["2026-08"]);
+  assert.ok(r.flags.includes("keterangan_bertentangan"));
+});
