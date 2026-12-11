@@ -10,6 +10,9 @@ import { buildInbox, normalizeLabels } from "@/lib/v4/agent/inbox";
 import { declarationCopy } from "@/lib/v4/agent/journey";
 import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
 import { companionBoard } from "@/lib/v4/companion/board";
+import { confirmIdentity, releaseWave, startOpening } from "@/lib/v4/companion/opening";
+import { importNumbers, numbersView } from "@/lib/v4/companion/numbers";
+import { diagnose } from "@/lib/v4/companion/diagnose";
 import { traceView } from "@/lib/v4/companion/traces";
 import { nextActions } from "@/lib/v4/companion/lifecycle";
 import { adminMapDocument, dismissDocRoute } from "@/lib/v4/companion/document-intake";
@@ -135,6 +138,7 @@ export async function GET(req: Request) {
         return ok({ migrated: true, items });
       }
       // Agen pendamping: papan nasabah per tahap siklus dan registri agen. Hanya membaca.
+      if (resource === "numbers") return ok({ migrated: true, ...(await numbersView(store, new Date())) });
       if (resource === "companion") {
         const [settings, actions, messages, customers, consents] = await Promise.all([store.settings(), store.actions(), store.messages(), store.customers(), store.consents()]);
         const lastOut: Record<string, string> = {},
@@ -246,6 +250,7 @@ export async function GET(req: Request) {
           })(),
           // Berkas yang menunggu admin ada di Agen pendamping > Dokumen masuk, bukan di daftar pesan menunggu.
           traces: traceView(actions, id),
+          plan: customer ? diagnose(customer, wibDate(new Date()), { consent }) : null,
           pending: actions.filter((a) => a.lead_id === id && (a.kind as string) !== "doc_route" && ["diusulkan", "disetujui", "ditahan", "gagal"].includes(a.status)).map((a) => view(a, new Map([[id, customer?.name || ""]]))),
           next,
         });
@@ -261,7 +266,7 @@ export async function GET(req: Request) {
 }
 
 const body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("settings"), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
+  z.object({ action: z.literal("settings"), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), openingApproved: z.boolean().optional(), waveSize: z.number().int().min(1).max(200).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
   z.object({ action: z.literal("ai-save"), base_url: z.string().max(300), model: z.string().max(120), api_key: z.string().max(400).optional(), clear_key: z.boolean().optional() }),
   z.object({ action: z.literal("project-save"), project: projectSchema }),
   z.object({ action: z.literal("proof-validate"), id: z.uuid(), amount: z.number().int().positive(), date: z.iso.date() }),
@@ -284,6 +289,10 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("inbox-read"), lead_id: z.uuid() }),
   z.object({ action: z.literal("labels"), lead_id: z.uuid(), labels: z.array(z.string().max(60)).max(20) }),
   z.object({ action: z.literal("optin"), lead_id: z.uuid(), phone: z.string().max(30), source: z.string().min(3).max(200) }),
+  z.object({ action: z.literal("number-set"), lead_id: z.uuid(), phone: z.string().max(30) }),
+  z.object({ action: z.literal("numbers-import"), dry: z.boolean(), rows: z.array(z.object({ lead_id: z.uuid().or(z.string().max(60)), phone: z.string().max(30) })).min(1).max(500) }),
+  z.object({ action: z.literal("wave-release") }),
+  z.object({ action: z.literal("opening-confirm"), lead_id: z.uuid() }),
   z.object({ action: z.literal("optout"), lead_id: z.uuid() }),
   z.object({ action: z.literal("send"), lead_id: z.uuid(), text: z.string().min(1).max(1000) }),
   z.object({ action: z.literal("test") }),
@@ -330,6 +339,10 @@ async function act(c: Context, v: z.infer<typeof body>) {
       return { labels };
     }
     case "optin": return optIn(store, v.lead_id, v.phone, v.source, c.user, now);
+    case "number-set": return void (await startOpening(store, v.lead_id, v.phone, c.user, now));
+    case "numbers-import": return { result: await importNumbers(store, v.rows, { dry: v.dry }, c.user, now) };
+    case "wave-release": return { result: { released: await releaseWave(store, now, c.user) } };
+    case "opening-confirm": return confirmIdentity(store, v.lead_id, c.user, now);
     case "optout": return optOut(store, v.lead_id, c.user, now);
     case "send": return sendManual(store, v.lead_id, v.text, c.user, now);
     case "project-save": return store.saveProject(v.project);
@@ -361,9 +374,9 @@ export async function POST(req: Request) {
     const raw = await req.text();
     if (raw.length > 100_000) throw new HttpError(413, "Permintaan terlalu besar.");
     const v = body.parse(JSON.parse(raw));
-    await act(c, v);
+    const r = await act(c, v);
     await audit(c, "agent:" + v.action, "lead_id" in v ? v.lead_id : undefined);
-    return ok({ ok: true });
+    return ok({ ok: true, ...(r && typeof r === "object" && "result" in r ? { result: (r as { result: unknown }).result } : {}) });
   } catch (e) {
     return fail(e);
   }

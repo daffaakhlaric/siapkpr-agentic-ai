@@ -270,3 +270,9 @@ Mengisi alat `cari_pengetahuan` (Fase 3). Yang **belum** dikerjakan dari Fase 3B
 - **Pencarian:** kata kunci (judul bobot 3, tag 2, isi 1, ambang 3). Model hanya menerima kandidat dan menyusun jawaban dari sana; pertanyaan tanpa butir cocok diserahkan ke admin.
 - **Admin:** Agen pendamping > Aturan > Basis pengetahuan: tambah, ubah, hapus butir, lihat perbedaan terhadap versi aktif, setujui atau buang draf.
 - **Migrasi:** `supabase/migrations/202612140001_agent_knowledge.sql` (lulus tes database lokal). **Belum diterapkan ke production.** Tanpa migrasi, halaman menampilkan kosong dan menyimpan memberi pesan yang menyebut migrasi ini.
+
+## Nasabah eksisting dan pembukaan kontak (Fase 3C, 11 Des 2026)
+- Kode: `lib/v4/companion/opening.ts` (status pembukaan, `startOpening`, `releaseWave`, `handleOpeningReply`, `openingFollowUps`, `parseDob`), `numbers.ts` (tampilan, impor CSV), `diagnose.ts` (kekurangan dan langkah berikutnya). UI: tab Nomor nasabah di Agen pendamping.
+- Consent berstatus pembukaan = `opted_in_at` kosong dan `source = "Pembukaan: menunggu konfirmasi identitas"`. `dispatch` hanya mengizinkan pesan `opening` dan balasan bertanda `data.opening` ke kontak ini; tidak ada pesan otomatis lain.
+- Alur: admin isi nomor → pesan pembukaan ditahan → admin melepas gelombang (butuh `openingApproved`) → nasabah membalas tanggal lahir → cocok: opt-in; salah dua kali atau salah nomor: dimatikan dengan alasan "Nomor salah" plus tugas admin.
+- Pengaturan baru: `openingApproved` (bawaan false), `waveSize` (bawaan 20). Jenis tindakan baru: `opening`. Tidak ada migrasi basis data.

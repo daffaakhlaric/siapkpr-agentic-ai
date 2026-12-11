@@ -19,7 +19,7 @@ export type Capability =
   | "score_explain"
   | "program_update"
   | "signature_request";
-export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test" | "doc_route" | "conversation";
+export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test" | "doc_route" | "conversation" | "opening";
 export type Autonomy = "otomatis" | "usulan" | "mati";
 /** "disetujui" = siap dikirim worker; "mengirim" = sedang dikirim; "ditahan" = menunggu admin. */
 export type ActionStatus = "diusulkan" | "disetujui" | "mengirim" | "terkirim" | "ditahan" | "gagal" | "ditolak" | "dibatalkan" | "selesai";
@@ -46,6 +46,10 @@ export type Settings = {
   docAi: boolean;
   /** boleh memakai model (Claude, alat baca saja) untuk menyusun jawaban percakapan; bawaan mati sampai pemilik memutuskan soal model eksternal. Gagal atau mati: templat lama. */
   convAi: boolean;
+  /** teks pembukaan nasabah eksisting sudah disetujui legal; selama false tidak ada gelombang yang bisa dilepas */
+  openingApproved: boolean;
+  /** jumlah pesan pembukaan yang boleh dilepas per hari */
+  waveSize: number;
   /** poin minimum peringatan dini */
   riskMedium: number;
   riskHigh: number;

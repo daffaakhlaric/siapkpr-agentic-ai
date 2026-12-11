@@ -8,6 +8,7 @@ import { recordPaymentProof } from "./validation";
 import { syncContacts } from "./contacts";
 import { nextActions } from "../companion/lifecycle";
 import { answerDocQuestion, routeInboundFile, type DocumentDeps } from "../companion/document-intake";
+import { handleOpeningReply, isPembukaan, openingFollowUps } from "../companion/opening";
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
 import { DOC_WORDS, nextSteps, numbered, pendingDocuments } from "./next-steps";
@@ -31,6 +32,7 @@ export { draftMessage, escalateToAdmin, queueMessage, recordPaymentProof };
 export async function plan(store: AgentStore, now: Date) {
   await syncContacts(store, now);
   await autoResume(store, now);
+  await openingFollowUps(store, now);
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.
   for (const a of (await store.actions()).filter((x) => x.status === "diusulkan")) {
     const next = autoApprove(a);
@@ -128,7 +130,13 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
       to = store.adminPhone;
     } else {
       const consent = await store.consent(a.lead_id!);
-      if (!optedIn(consent)) {
+      // Pesan pembukaan boleh keluar ke kontak yang menunggu konfirmasi identitas; setelah terkonfirmasi tidak relevan lagi.
+      const opening = a.kind === "opening" || a.data.opening === true;
+      if (a.kind === "opening" && optedIn(consent)) {
+        await change(store, a, { status: "dibatalkan", reason: "Identitas sudah terkonfirmasi." });
+        continue;
+      }
+      if (!optedIn(consent) && !(opening && isPembukaan(consent))) {
         await change(store, a, { status: "ditahan", reason: "Nomor belum opt-in atau sudah berhenti." });
         continue;
       }
@@ -216,6 +224,8 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     await escalateToAdmin(store, { lead_id: leadId, key: `stop:${msg.wa_id}`, reason: "Nasabah membalas STOP. Semua pesan otomatis ke nomor ini dimatikan.", trigger: "STOP" }, now);
     return "stopped" as const;
   }
+  // Kontak pembukaan (nasabah eksisting): hanya konfirmasi identitas yang diproses, tidak ada jalur lain.
+  if (isPembukaan(consent)) return handleOpeningReply(store, consent, msg.text ?? "", now);
   if (!optedIn(consent)) return "recorded" as const;
   const settings = await store.settings();
   const { enabled, mode } = settings;

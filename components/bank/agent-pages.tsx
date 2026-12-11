@@ -432,6 +432,16 @@ export function ConversationTab({ id, canWrite }: { id: string; canWrite: boolea
           )}
         </div>
       </Grid>
+      {d.plan && (
+        <Card title="Rencana agen" sub="Yang masih kurang dari nasabah ini dan langkah berikutnya">
+          {d.plan.blocked ? <Notice tone="warn">{d.plan.blocked}</Notice> : (
+            <>
+              {d.plan.gaps.length ? <ul className="bk-doc-list">{d.plan.gaps.map((g: any) => <li key={g.key} className="bk-doc-item"><b>{g.label}</b>{g.detail && <p className="bk-sub">{g.detail}</p>}</li>)}</ul> : <p className="bk-sub">Tidak ada kekurangan yang terdeteksi.</p>}
+              {d.plan.next && <p><b>Berikutnya ({d.plan.next.who}):</b> {d.plan.next.action}. <span className="bk-sub">{d.plan.next.why}</span></p>}
+            </>
+          )}
+        </Card>
+      )}
       {d.traces?.length > 0 && (
         <Card title="Jejak agen" sub="Apa yang dibaca dan alat yang dipakai agen untuk nasabah ini; berkas yang dipetakan dan jawaban percakapan">
           <ul className="bk-doc-list">

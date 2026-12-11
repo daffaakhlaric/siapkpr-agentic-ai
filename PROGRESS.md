@@ -193,3 +193,10 @@ TIDAK dikerjakan: membuat 4 lead sintetis lewat form sampai BI Checking. Alasann
 - Versi draf/disetujui/diganti, impor markdown, butir manual, ambil dari situs (draf), persetujuan admin, konflik menahan persetujuan. `cari_pengetahuan` kini memakai versi disetujui.
 - Migrasi `202612140001_agent_knowledge.sql` **belum diterapkan ke production** (perlu izin).
 - **Belum:** menu Prospek dan alurnya. Menunggu: teks legal pembuka dan persetujuan SLIK lewat KTP, pagar biaya BI Checking, transport pesan pertama, file `docs/knowledge/siapkpr-web.md`.
+
+## Nasabah eksisting, Fase 3C selesai lokal, belum di-deploy (11 Des 2026)
+- **Pergeseran keputusan 8 Des ("nomor dari data otomatis opt-in"):** nomor yang diisi lewat tab baru **Nomor nasabah** tidak lagi opt-in. Kontaknya berstatus *pembukaan*; nasabah menerima pesan pembukaan tanpa data pribadi, lalu mengonfirmasi identitas dengan tanggal lahir. Nomor yang diisi di tempat lain (profil, formulir) tetap otomatis opt-in seperti sebelumnya (`syncContacts` tidak diubah).
+- Tanggal lahir cocok: opt-in dicatat. Salah sekali: diminta ulang. Salah dua kali atau "salah nomor/bukan saya": nomor ditandai salah, dihentikan, admin diberi tugas. Tanggal lahir tidak ada di data: konfirmasi manual admin. STOP selalu dihormati.
+- Pesan pembukaan **ditahan** sampai gelombang dilepas (ukuran per hari, bawaan 20; program dan persetujuan BI aktif didahulukan). **Gelombang tidak bisa dilepas sebelum pengaturan "teks pembukaan disetujui legal" dicentang (bawaan mati).**
+- Tidak dibalas: tindak lanjut H+2 dan H+5, lalu tugas telepon admin H+8. Impor CSV hanya id dan nomor (pratinjau dulu). Kartu "Rencana agen" per nasabah dari `diagnose` (apa yang kurang, langkah berikutnya).
+- **Belum:** varian pesan berbasis hasil (bandit), irama melambat per nasabah, analitik "kekurangan paling menghambat" (butuh data kirim yang belum ada). Teks pembukaan menunggu legal.

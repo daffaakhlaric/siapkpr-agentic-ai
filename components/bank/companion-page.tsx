@@ -13,12 +13,14 @@ import { useState } from "react";
 import { AgentCapabilities, AgentHistory, AgentSwitch, AgentToday, AiCard, useAgent } from "./agent-pages";
 import { DocQueue } from "./doc-queue";
 import { KnowledgeCard } from "./knowledge-card";
+import { NumbersTab } from "./numbers-tab";
 import { Badge, Button, Card, Empty, Field, Fields, Grid, Input, Notice, PageHeader, Pills, QueryState, Sheet, Skeleton, Stat, TextLink, fmtNum } from "./ui";
 
 export const companionTabs = [
   ["hari-ini", "Hari ini"],
   ["nasabah", "Nasabah dalam program"],
   ["dokumen", "Dokumen masuk"],
+  ["nomor", "Nomor nasabah"],
   ["aturan", "Aturan"],
   ["kinerja", "Kinerja"],
   ["pengaturan", "Pengaturan"],
@@ -187,6 +189,7 @@ function Body({ tab }: { tab: CompanionTab }) {
 
   if (tab === "nasabah") return <><QueryState q={companion} />{c?.columns && <Board board={c} />}</>;
   if (tab === "dokumen") return <DocQueue />;
+  if (tab === "nomor") return <NumbersTab />;
 
   return (
     <>
