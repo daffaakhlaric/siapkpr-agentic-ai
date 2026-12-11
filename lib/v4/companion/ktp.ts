@@ -65,7 +65,7 @@ async function startJob(store: AgentStore, leadId: string, path: string, msgId: 
  */
 export async function handleKtpInbound(store: AgentStore, c: Customer, msg: Inbound, now: Date, live: boolean): Promise<"answered" | null> {
   const settings = await store.settings();
-  if (!settings.slikNoticeApproved) return null;
+  if (!settings.slikNoticeApproved && !(await store.prospects()).some((p) => p.lead_id === c.lead_id)) return null;
   const leadId = c.lead_id;
   const actions = await store.actions();
   const notice = actions.find((a) => a.dedupe_key === noticeKey(leadId));
@@ -117,9 +117,10 @@ export async function handleKtpInbound(store: AgentStore, c: Customer, msg: Inbo
 export async function ktpPipeline(store: AgentStore, now: Date, bi?: BiRunner) {
   if (!bi) return;
   const settings = await store.settings();
-  if (!settings.slikNoticeApproved) return;
+  const prospects = new Set((await store.prospects()).map((p) => p.lead_id));
   const customers = await store.customers();
   for (const a of (await store.actions()).filter((x) => x.kind === ("ktp_job" as AgentAction["kind"]))) {
+    if (!settings.slikNoticeApproved && !(a.lead_id && prospects.has(a.lead_id))) continue;
     const d = jobData(a), c = customers.find((x) => x.lead_id === a.lead_id);
     if (!c || !a.lead_id) continue;
     const fail = async (why: string, step: JobStep = "failed") => { await setJob(store, a, { step }, why); await escalateToAdmin(store, { lead_id: a.lead_id!, key: `ktp-${step}:${a.id}:${d.step}`, reason: why, trigger: "Jalur KTP berhenti" }, now); };

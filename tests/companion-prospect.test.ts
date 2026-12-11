@@ -64,7 +64,7 @@ test("pesan pertama ditahan sampai legal menyetujui, lalu dilepas paling banyak 
   assert.match(t.sent[0].text, /Balas STOP untuk berhenti\.$/);
 });
 
-test("balas YA: opt-in, tonggak setuju tercatat, tanpa persetujuan legal SLIK hanya sambutan singkat; follow up dibatalkan", async () => {
+test("balas YA: opt-in, tonggak setuju tercatat, langsung diminta KTP walau kotak legal SLIK belum dicentang; follow up dibatalkan", async () => {
   const { store, t } = await setup();
   await registerProspects(store, [row()], { attested: true }, "a", now);
   await plan(store, now);
@@ -80,7 +80,8 @@ test("balas YA: opt-in, tonggak setuju tercatat, tanpa persetujuan legal SLIK ha
   assert.ok(c?.opted_in_at);
   assert.equal((await store.prospects())[0].funnel.consented_at, at("2026-12-11T10:10:00").toISOString());
   await dispatch(store, t, at("2026-12-11T10:11:00"));
-  assert.ok(t.sent.some((m) => /Tim kami akan menghubungi/.test(m.text)));
+  assert.ok(t.sent.some((m) => /KTP/.test(m.text)));
+  assert.ok(!t.sent.some((m) => /Tim kami akan menghubungi/.test(m.text)));
   assert.ok(!t.sent.some((m) => /STOP/.test(m.text) && /Terima kasih Sari/.test(m.text)), "balasan tidak ditutup STOP");
 });
 

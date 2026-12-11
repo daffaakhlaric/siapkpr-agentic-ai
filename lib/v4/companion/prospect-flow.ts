@@ -26,7 +26,6 @@ export async function nextStepLine(store: AgentStore, p: Prospect): Promise<stri
   if (p.declined_at) return "";
   if (p.agreed_at) return "Silakan lanjutkan menjawab pertanyaan data dari saya ya.";
   if (p.funnel.slik_at) return "Kalau Kakak setuju mengikuti program yang kami sarankan, balas YA.";
-  if (!s.slikNoticeApproved) return "Tim kami akan menghubungi Kakak untuk langkah berikutnya.";
   const job = (await store.actions()).some((a) => a.kind === ("ktp_job" as AgentAction["kind"]) && a.lead_id === p.lead_id);
   return job ? "Data KTP Kakak sedang kami proses, hasil pemeriksaan akan kami kabari." : "Langkah berikutnya, mohon kirim foto KTP Kakak ya.";
 }
