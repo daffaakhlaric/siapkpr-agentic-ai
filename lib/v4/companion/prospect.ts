@@ -41,6 +41,9 @@ export type Prospect = {
   status: ProspectStatus;
   /** jalur yang disarankan setelah SLIK (lihat recommendPath) */
   path?: string;
+  /** setuju mengikuti program setelah hasil SLIK; baru setelah ini profil dan dokumen ditanyakan */
+  agreed_at?: string;
+  declined_at?: string;
 };
 
 export type ProspectInput = { phone: string; nickname?: string | null; source?: string | null; project?: string | null };

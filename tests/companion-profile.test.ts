@@ -29,6 +29,9 @@ async function ready() {
   store.slikRows.set(lead, [{ at: "2026-12-11T09:30:00Z", raw: { credits: [] } }]);
   await prospectSlikCycle(store, at("2026-12-11T10:00:00"));
   await dispatch(store, t, at("2026-12-12T09:30:00")); // hasil SLIK baru boleh keluar 24 jam setelah pesan pembuka; pertanyaan profil menyusul besoknya
+  // Setelah hasil SLIK, prospek menyatakan setuju mengikuti program; baru profil ditanyakan.
+  await handleInbound(store, reply("ya"), at("2026-12-12T09:40:00"));
+  await dispatch(store, t, at("2026-12-12T09:41:00"));
   return { store, t, lead };
 }
 const borrower = (store: MemoryStore, lead: string) => initialEnrichment(store.customerRows.find((c) => c.lead_id === lead)!.state!).borrower as Record<string, any>;
@@ -211,7 +214,7 @@ test("prospek siap: tugas admin muncul sekali setelah SLIK, profil lengkap, dan 
   await plan(r.store, at("2026-12-14T11:00:00"));
   const tasks = r.store.actionRows.filter((a) => a.dedupe_key === `prospect-ready:${r.lead}`);
   assert.equal(tasks.length, 1);
-  assert.match(tasks[0].reason!, /siap dibuatkan program[\s\S]*Menabung untuk Miliki[\s\S]*Dokumen yang belum ada: Rekening koran/);
+  assert.match(tasks[0].reason!, /setuju mengikuti program[\s\S]*Menabung untuk Miliki[\s\S]*Dokumen yang belum ada: Rekening koran/);
   assert.deepEqual(r.store.customerRows.find((c) => c.lead_id === r.lead)!.state!.programs ?? [], []);
   assert.deepEqual(r.store.customerRows.find((c) => c.lead_id === r.lead)!.state!.declarations ?? [], []);
 });

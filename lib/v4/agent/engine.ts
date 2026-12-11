@@ -19,6 +19,7 @@ import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "..
 import { claimsPayoff, openDebtTasks, receivePayoffProof } from "../companion/payoff";
 import { slikCycle } from "../companion/slik-cycle";
 import { handleProfileAnswer, profileCycle } from "../companion/profile-chat";
+import { handleProspectFlow } from "../companion/prospect-flow";
 import { prospectSlikCycle } from "../companion/prospect-slik";
 import { prospectReady } from "../companion/prospect-ready";
 import type { BiRunner } from "../companion/bi-flow";
@@ -341,6 +342,11 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   if (customer && !shared && (msg.text || msg.location) && (mode === "normal" || mode === "bayangan")) {
     const profile = await handleProfileAnswer(store, customer, msg, now, enabled && !consent.paused && mode === "normal", deps.geocode);
     if (profile) return profile;
+  }
+  // Prospek: persetujuan program, jawaban dari basis pengetahuan, dan langkah berikutnya. Tidak pernah "maaf, tidak paham".
+  if (customer && !shared && msg.text && (mode === "normal" || mode === "bayangan")) {
+    const flow = await handleProspectFlow(store, customer, msg, now, enabled && !consent.paused && mode === "normal");
+    if (flow) return flow;
   }
   // Bukti lunas pinjaman: disimpan dan dibuka tugas "konfirmasi kreditur"; tidak otomatis menandai lunas.
   if (file && customer && !shared && claimsPayoff(msg.text) && openDebtTasks(customer, wibDate(now)) > 0 && !waiting)

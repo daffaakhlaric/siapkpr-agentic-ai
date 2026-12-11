@@ -172,3 +172,28 @@ test("pesan hasil SLIK ke prospek: tanpa nominal, nama kreditur, atau Kol; jalur
   const vars = slikMessageVars(slikFacts({ credits: [credit({})] }, TODAY), "tim");
   assert.ok(!/\d{4,}/.test(render(defaultTemplates.prospect_slik_result, { nama: "Sari", ...vars }).body ?? ""));
 });
+
+test("setelah SLIK: ajakan program, YA membuka profil, TIDAK berhenti; pertanyaan dijawab dari basis pengetahuan dan tidak pernah dijawab maaf", async () => {
+  const { store, t } = await setup({ slikNoticeApproved: true, waveSize: 20 });
+  await registerProspects(store, [row()], { attested: true }, "a", now);
+  await plan(store, now);
+  await dispatch(store, t, now);
+  await handleInbound(store, reply("ya"), at("2026-12-11T10:10:00"));
+  await dispatch(store, t, at("2026-12-11T10:11:00"));
+  const lead = (await store.prospects())[0].lead_id;
+  store.knowledgeRows = [{ version: 1, status: "disetujui", items: [{ id: "k1", title: "Rumah di Bogor", text: "SiapKPR membantu kesiapan KPR untuk rumah di Bogor dan sekitarnya.", tags: ["bogor", "rumah"], source: "manual" }] } as never];
+  await handleInbound(store, reply("Saya mau beli rumah harga 600 juta di Bogor"), at("2026-12-11T10:20:00"));
+  await dispatch(store, t, at("2026-12-11T10:21:00"));
+  const last = t.sent.at(-1)!.text;
+  assert.doesNotMatch(last, /maaf|bukti transfer/i);
+  assert.match(last, /foto KTP|KTP/);
+  store.slikRows.set(lead, [{ at: "2026-12-11T10:30:00Z", raw: { credits: [] } }]);
+  await prospectSlikCycle(store, at("2026-12-12T11:00:00"));
+  await dispatch(store, t, at("2026-12-12T11:01:00"));
+  assert.match(t.sent.at(-1)!.text, /setuju kami siapkan surat pernyataan/);
+  assert.equal((await store.prospects())[0].agreed_at, undefined);
+  assert.equal(await handleInbound(store, reply("ya"), at("2026-12-12T11:10:00")), "answered");
+  assert.ok((await store.prospects())[0].agreed_at);
+  await dispatch(store, t, at("2026-12-12T11:11:00"));
+  assert.match(t.sent.at(-1)!.text, /surat pernyataan/);
+});
