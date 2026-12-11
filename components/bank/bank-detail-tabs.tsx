@@ -349,6 +349,10 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
   const q = useQuery({ queryKey: ["v2", "snapshot", id, `credits-${party}`], queryFn: () => api<any>({ resource: "snapshot", lead_id: id, kind: `credits-${party}` }) });
   const credits: any[] = q.data?.value?.credits || [];
   const summary = q.data?.value?.visible_summary || (party === "borrower" ? source?.visible_summary : null) || {};
+  // SkorPintar bisa punya hasil BI pasangan walau permohonan di sini bukan gabungan. Hasil itu baru boleh dilihat bila persetujuan pasangan berlaku.
+  const sp = source?.spouse_summary;
+  const spouseSeen = !!sp && (Number(sp.total_pinjaman_aktif) > 0 || !!sp.kolektabilitas || !!sp.historical_worst_kol);
+  const synced = !!q.data?.value;
   const v = useMemo(() => slikView(credits, summary, today()), [credits, summary]);
   async function sync() {
     setBusy(true); setErr("");
@@ -364,10 +368,13 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-        {joint ? <Pills items={[{ key: "borrower", label: "Debitur" }, { key: "co_borrower", label: "Pasangan" }]} value={party} onChange={setParty} /> : <span className="bk-sub">Data BI Checking SkorPintar. Membaca halaman ini tidak menjalankan pemeriksaan baru.</span>}
+        {joint || spouseSeen ? <Pills items={[{ key: "borrower", label: "Debitur" }, { key: "co_borrower", label: "Pasangan" }]} value={party} onChange={setParty} /> : <span className="bk-sub">Data BI Checking SkorPintar. Membaca halaman ini tidak menjalankan pemeriksaan baru.</span>}
         {canWrite && <Button variant="secondary" size="sm" disabled={busy} onClick={sync}><RefreshCw size={14} /> {busy ? "Menyinkronkan…" : "Sinkronkan hasil"}</Button>}
       </div>
       {err && <Notice tone="error">{err}</Notice>}
+      {!joint && spouseSeen && party === "borrower" && !v.list.length && (
+        <Notice tone="info">Hasil BI Checking di SkorPintar yang Anda lihat adalah gabungan debitur dan pasangan. Debitur utama sendiri tidak punya fasilitas kredit; pinjaman aktif tercatat pada pasangan. Hasil pasangan baru ditampilkan di sini setelah ada persetujuan pasangan yang berlaku di SiapKPR (surat persetujuan bersama yang terverifikasi). Buka tab Pasangan lalu Sinkronkan hasil setelah persetujuan tercatat.</Notice>
+      )}
       <Grid cols={5}>
         <div className={"bk-stat " + ((v.kolNow ?? 0) > 1 ? "red" : "green")}><span className="bk-eyebrow">Kol saat ini</span><b>{v.kolNow ? `Kol ${v.kolNow}` : "—"}</b><span>{v.kolNow === 1 ? "lancar" : v.kolNow ? "ada tunggakan" : "belum ada data"}</span></div>
         <div className={"bk-stat " + ((v.kolWorst ?? 0) > 2 ? "red" : (v.kolWorst ?? 0) > 1 ? "amber" : "green")}><span className="bk-eyebrow">Kol terburuk</span><b>{v.kolWorst ? `Kol ${v.kolWorst}` : "—"}</b><span>{v.worstFacility ? `${v.worstFacility.type}, ${v.worstFacility.org}${v.worstFacility.worstDate ? `, ${v.worstFacility.worstDate.slice(0, 4)}` : ""}${v.worstFacility.active ? "" : ", lunas"}` : "riwayat"}</span></div>
@@ -396,7 +403,7 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
         );
       })()}
       {q.isLoading ? <Skeleton /> : !v.list.length ? (
-        <Card><Empty title="Belum ada data fasilitas">Fasilitas muncul setelah BI Checking dijalankan dan hasilnya disinkronkan. Bila debitur memang tidak punya pinjaman, daftar tetap kosong.</Empty></Card>
+        <Card><Empty title={synced ? "Tidak ada fasilitas kredit" : "Belum ada data fasilitas"}>{synced ? "Hasil BI Checking sudah disinkronkan dan " + (party === "borrower" ? "debitur" : "pasangan") + " ini tidak punya fasilitas kredit." : "Fasilitas muncul setelah BI Checking dijalankan dan hasilnya disinkronkan. Bila debitur memang tidak punya pinjaman, daftar tetap kosong."}</Empty></Card>
       ) : (
         <>
           <Card title="Kolektibilitas per bulan, 5 tahun" sub="Sumber hanya memberi kol saat ini serta kol terburuk dan tanggalnya per fasilitas. Bulan tanpa data ditandai “?”, bukan dianggap lancar." action={<Provisional title="Riwayat kol bulanan lengkap belum tersedia dari BI Checking SkorPintar. TODO: isi dari riwayat bulanan bila sumber menyediakannya." />}>
