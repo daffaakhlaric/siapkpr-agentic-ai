@@ -289,6 +289,11 @@ Pemilik memutuskan: agen meminta KTP, nasabah mengirim, lalu BI Checking berjala
 - Titik dari share location disimpan langsung. Titik hasil geokode dikonfirmasi (YA atau TIDAK; TIDAK ditanya ulang, 3 kali gagal dilewati dan masuk admin). Geokode setingkat kelurahan atau hasil berjauhan lebih dari 5 km disimpan dengan penanda `approx` dan admin mendapat tugas menggeser titik di peta. `GeoHit.kind` baru dari jenis tempat peta.
 - Titik proyek diambil dari master proyek (kolom `point`, diisi admin lewat peta di halaman Proyek) bila prospek menyebut proyek yang namanya sama; tidak ditanyakan ke nasabah.
 - Lokasi kerja tidak tetap: titik kantor tidak diisi dan admin diminta menentukan cara skor geolokasi memperlakukannya. Saya tidak mengarang aturannya.
-- Migrasi lokal `202612170001_project_point.sql` (kolom `point` di `property_project`). Belum diterapkan; sebelum itu proyek dibaca tanpa titik dan menyimpan titik proyek akan gagal.
+- Migrasi lokal `202612170001_project_point.sql` (kolom `point` di `property_project`). Diterapkan ke produksi 11 Des 2026 atas persetujuan pemilik.
 - Titik disimpan di profil V4 yang terenkripsi; alamat teks dikirim ke Nominatim lewat jalur geokode yang sama dengan wizard, bukan ke model.
 - Tes tambahan di `tests/companion-profile.test.ts` (4). 
+
+## Fase 3B: prospek siap dibuatkan program (11 Des 2026)
+- Migrasi `202612170001_project_point.sql` sudah diterapkan ke produksi atas persetujuan pemilik.
+- `prospect-ready.ts`: begitu SLIK selesai, profil dari obrolan lengkap, dan jalur ada, admin mendapat satu tugas "Prospek siap dibuatkan program" di Hari ini (dedupe per lead) berisi jalur, kekurangan dokumen, dan langkah berikutnya.
+- **Penyimpangan dari prompt, disengaja:** agen tidak membuat draf surat sendiri. Surat pernyataan terikat pada program (rekening, jadwal, nominal) dan surat Save to Own hanya boleh dibuat admin, sementara membuat program menyangkut uang. Draf surat tetap otomatis: layar program membuatnya begitu program disimpan, lalu masuk "Surat menunggu Anda".

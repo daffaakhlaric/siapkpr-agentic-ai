@@ -20,6 +20,7 @@ import { claimsPayoff, openDebtTasks, receivePayoffProof } from "../companion/pa
 import { slikCycle } from "../companion/slik-cycle";
 import { handleProfileAnswer, profileCycle } from "../companion/profile-chat";
 import { prospectSlikCycle } from "../companion/prospect-slik";
+import { prospectReady } from "../companion/prospect-ready";
 import type { BiRunner } from "../companion/bi-flow";
 import { askKtpCycle, handleKtpInbound, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
@@ -53,6 +54,7 @@ export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner }
   await slikCycle(store, now, deps.bi).catch(() => {});
   await prospectSlikCycle(store, now).catch(() => {});
   await profileCycle(store, now).catch(() => {});
+  await prospectReady(store, now).catch(() => {});
   await askKtpCycle(store, now).catch(() => {});
   await ktpPipeline(store, now, deps.bi).catch(() => {});
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.

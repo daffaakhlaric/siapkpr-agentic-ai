@@ -202,3 +202,16 @@ test("alamat tidak ditemukan 3 kali: titik dilewati dan masuk admin", async () =
   assert.match(await send(r.store, r.t, "Jl. Antah Berantah 99 Entah", {}, { geocode: none }), /kantor atau tempat usaha/, "lanjut ke titik berikutnya");
   assert.ok(r.store.actionRows.some((a) => a.dedupe_key === `profile-skip:${r.lead}:home_point`));
 });
+
+test("prospek siap: tugas admin muncul sekali setelah SLIK, profil lengkap, dan jalur ada; agen tidak membuat program atau surat", async () => {
+  const r = await atPoints();
+  await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
+  await send(r.store, r.t, "keliling");
+  await plan(r.store, at("2026-12-14T10:00:00"));
+  await plan(r.store, at("2026-12-14T11:00:00"));
+  const tasks = r.store.actionRows.filter((a) => a.dedupe_key === `prospect-ready:${r.lead}`);
+  assert.equal(tasks.length, 1);
+  assert.match(tasks[0].reason!, /siap dibuatkan program[\s\S]*Menabung untuk Miliki[\s\S]*Dokumen yang belum ada: Rekening koran/);
+  assert.deepEqual(r.store.customerRows.find((c) => c.lead_id === r.lead)!.state!.programs ?? [], []);
+  assert.deepEqual(r.store.customerRows.find((c) => c.lead_id === r.lead)!.state!.declarations ?? [], []);
+});
