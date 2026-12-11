@@ -37,8 +37,10 @@ export async function slikCycle(store: AgentStore, now: Date, bi?: BiRunner) {
         const parts = [
           cmp.newFacilities.length ? `Ada ${cmp.newFacilities.length} fasilitas baru di SLIK: periksa, ini melanggar janji tidak menambah utang.` : "",
           cmp.settled > 0 ? `SLIK per ${cmp.checkedAt.slice(0, 10)} menunjukkan ${cmp.settled} dari ${cmp.targets} pinjaman target lunas (${cmp.settledIds.map((id) => (c.state?.obligations ?? []).find((o) => o.owner === "borrower" && String(o.id) === id)?.lender ?? id).join(", ")}). Buka Konfirmasi lunas di detail nasabah, lampirkan SLIK ini sebagai bukti, lalu konfirmasi; pinjaman baru dianggap lunas setelah itu.` : "",
+          cmp.kolWorse.length ? `Kol memburuk pada ${cmp.kolWorse.length} fasilitas sejak pemeriksaan sebelumnya. Tinjau di tab SLIK.` : "",
+          cmp.kolBetter.length ? `Kol membaik pada ${cmp.kolBetter.length} fasilitas.` : "",
         ].filter(Boolean);
-        await escalateToAdmin(store, { lead_id: c.lead_id, key, reason: parts.join(" ") || "Hasil SLIK baru dicatat; tidak ada perubahan pada pinjaman target.", trigger: cmp.newFacilities.length ? "Fasilitas baru di SLIK" : "Hasil SLIK baru" }, now);
+        await escalateToAdmin(store, { lead_id: c.lead_id, key, reason: parts.join(" ") || "Hasil SLIK baru dicatat; tidak ada perubahan pada pinjaman target.", trigger: cmp.newFacilities.length ? "Fasilitas baru di SLIK" : cmp.kolWorse.length ? "Kol memburuk di SLIK" : "Hasil SLIK baru" }, now);
         if (cmp.targets > 0 && optedIn(consent) && !consent!.paused) {
           const draft = await draftMessage(store, "slik_progress", { nama: firstName(c.name), ringkasan: slikSummaryText(cmp) });
           await queueMessage(store, { lead_id: c.lead_id, kind: "program_update", trigger: "Hasil SLIK terbaru", dedupe_key: `${key}:msg`, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: {}, recipient: "customer", reply: false, not_after: wibDate(new Date(now.getTime() + 3 * 86_400_000)) }, now);

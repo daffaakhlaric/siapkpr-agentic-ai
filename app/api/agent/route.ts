@@ -161,7 +161,7 @@ export async function GET(req: Request) {
         const today = wibDate(new Date());
         const names = new Map(customers.map((x) => [x.lead_id, x.name]));
         // Pesan yang terjadwal hari ini beserta alasannya (sebelum diperiksa opt-in dan jam tenang saat dikirim).
-        const planned = nextActions(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped }).filter((a) => a.template).slice(0, 100).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id) ?? "Nasabah", capability: a.capability, template: a.template, why: a.why, stage: a.stage }));
+        const planned = nextActions(customers.filter((x) => !(settings.graduated ?? []).includes(x.lead_id)), today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, ctx: { graduated: new Set(settings.graduated ?? []) }, stopped }).filter((a) => a.template).slice(0, 100).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id) ?? "Nasabah", capability: a.capability, template: a.template, why: a.why, stage: a.stage }));
         const board = companionBoard(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped, graduated: new Set(settings.graduated ?? []), risk: { medium: settings.riskMedium, high: settings.riskHigh } });
         return ok({ migrated: true, settings, ...board, planned, letters: lettersForAdmin(customers), graduation: await graduationList(store, customers, today), biWaiting: actions.filter((a) => (a.kind === ("ktp_job" as never) && (a.data.step === "ready_check")) || (a.dedupe_key.startsWith("slik-recheck:") && a.data.runnable === true && !a.data.done)).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id ?? "") ?? "Nasabah", kind: a.kind === ("ktp_job" as never) ? "ktp" : "recheck", why: a.reason ?? "" })), docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
       }
@@ -261,7 +261,7 @@ export async function GET(req: Request) {
           // Berkas yang menunggu admin ada di Agen pendamping > Dokumen masuk, bukan di daftar pesan menunggu.
           traces: traceView(actions, id),
           memory: await store.memory(id).catch(() => []),
-          plan: customer ? diagnose(customer, wibDate(new Date()), { consent }) : null,
+          plan: customer ? diagnose(customer, wibDate(new Date()), { consent, graduated: ((await store.settings()).graduated ?? []).includes(customer.lead_id) }) : null,
           pending: actions.filter((a) => a.lead_id === id && (a.kind as string) !== "doc_route" && ["diusulkan", "disetujui", "ditahan", "gagal"].includes(a.status)).map((a) => view(a, new Map([[id, customer?.name || ""]]))),
           next,
         });

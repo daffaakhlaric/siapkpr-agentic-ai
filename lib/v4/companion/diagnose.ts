@@ -13,6 +13,8 @@ export type Gap = { key: GapKey; label: string; detail?: string };
 export type NextStep = { who: "admin" | "agen" | "nasabah"; action: string; why: string };
 export type Diagnosis = { stage: Stage; gaps: Gap[]; next: NextStep | null; /** alasan nasabah tidak dihubungi sama sekali */ blocked: string | null };
 export type DiagnoseContext = {
+  /** lulus sudah dikonfirmasi admin */
+  graduated?: boolean;
   consent: Consent | null;
   /** umur hasil BI Checking terakhir dalam hari; null/undefined = tidak diketahui (tidak ditebak) */
   slikAgeDays?: number | null;
@@ -25,7 +27,7 @@ const daysUntil = (iso: string, today: string) => Math.round((Date.parse(iso.sli
 export function diagnose(c: Customer, today: string, ctx: DiagnoseContext): Diagnosis {
   const consent = ctx.consent;
   const stopped = !!consent?.opted_out_at;
-  const stage = stageOf(c, today, { stopped: stopped ? new Set([c.lead_id]) : undefined });
+  const stage = stageOf(c, today, { stopped: stopped ? new Set([c.lead_id]) : undefined, graduated: ctx.graduated ? new Set([c.lead_id]) : undefined });
   if (stopped) return { stage, gaps: [], next: null, blocked: consent!.paused_reason === WRONG_NUMBER ? "Nomor salah: tidak dihubungi lagi." : "Nasabah berhenti atau meminta tidak dihubungi." };
 
   const data: any = (() => { try { return c.state ? initialEnrichment(c.state) : null; } catch { return null; } })();

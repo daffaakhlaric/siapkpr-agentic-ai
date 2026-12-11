@@ -123,6 +123,15 @@ test("lulus: dikonfirmasi admin hanya bila kriteria terpenuhi; yang lulus tidak 
   assert.ok(store.actionRows.length >= before);
 });
 
+test("Kol memburuk atau membaik terdeteksi untuk admin, tidak masuk ringkasan nasabah", () => {
+  const k = (id: string, kol: string) => ({ ...credit(id, "Active"), kolektabilitas: kol });
+  const prev = toSlikSnapshot({ credits: [k("f1", "Kol 2"), k("f2", "Kol 4")] }, "2026-12-01T00:00:00Z");
+  const latest = toSlikSnapshot({ credits: [k("f1", "Kol 3"), k("f2", "Kol 3")] }, "2027-01-20T00:00:00Z");
+  const cmp = compareSlik(prev, latest, cust());
+  assert.deepEqual([cmp.kolWorse, cmp.kolBetter], [["f1"], ["f2"]]);
+  assert.ok(!/kol/i.test(slikSummaryText(cmp)));
+});
+
 test("cek ulang SLIK: sakelar mati = usulan satu klik; sakelar nyala dan pagar lolos = dijalankan sekali; belum pasti tidak diulang", async () => {
   const row = { at: "2026-12-01T00:00:00Z", raw: { credits: [credit("f1", "Active"), credit("f2", "Active")] } };
   const claim = { id: "p", lead_id: "l1", kind: "escalation", trigger: "Konfirmasi kreditur", dedupe_key: "payoff:w1", status: "ditahan", autonomy: "usulan", reason: "", body: null, data: {}, recipient: "admin", reply: false, not_after: null, created_at: "2027-02-05T00:00:00Z", sent_at: null, attempts: 0, next_attempt_at: null } as any;
