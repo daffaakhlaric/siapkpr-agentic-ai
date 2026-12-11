@@ -23,7 +23,7 @@ import { handleProspectFlow } from "../companion/prospect-flow";
 import { prospectSlikCycle } from "../companion/prospect-slik";
 import { programCycle } from "../companion/program-build";
 import type { BiRunner } from "../companion/bi-flow";
-import { askKtpCycle, handleKtpInbound, ktpPipeline } from "../companion/ktp";
+import { askKtpCycle, handleKtpInbound, ktpFile, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
 import { slikResumePdf } from "../companion/slik-resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
@@ -340,7 +340,7 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   }
   const docSay = (template: TemplateCode, vars: Vars, key: string) => queueReply(store, leadId, template, { nama: firstName(customer?.name ?? ""), ...vars }, key, now);
   // Jalur KTP (hanya bila pemilik menyetujui teks pemberitahuan): KTP setelah pemberitahuan = persetujuan, lalu OCR dan konfirmasi.
-  if (customer && !shared && (msg.image || msg.text) && (mode === "normal" || mode === "bayangan")) {
+  if (customer && !shared && (msg.image || msg.text || ktpFile(msg)) && (mode === "normal" || mode === "bayangan")) {
     const ktp = await handleKtpInbound(store, customer, msg, now, enabled && !consent.paused && mode === "normal");
     if (ktp) return ktp;
   }

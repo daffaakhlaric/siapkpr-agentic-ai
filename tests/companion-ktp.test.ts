@@ -119,3 +119,13 @@ test("pagar biaya: 28 hari per nasabah, batas harian dan bulanan menghitung yang
   assert.equal(biGate(ok, two, "l1", now, { explicit: true }).ok, true, "klik admin melewati kuota otomatis");
   assert.equal(biGate({ enabled: false, perDay: 9, perMonth: 9 }, [], "l1", now, { explicit: false }).ok, false);
 });
+
+test("KTP yang dikirim sebagai berkas gambar (PNG) diproses sama seperti foto, dan pemberitahuan tidak memuat STOP", async () => {
+  const { store, t } = await setup();
+  await handleInbound(store, img(), at("2026-12-11T09:00:00"));
+  await dispatch(store, t, at("2026-12-11T09:00:30"));
+  await dispatch(store, t, at("2026-12-11T09:01:30"));
+  assert.ok(!sent(t).some((x) => /Dengan mengirim foto KTP/.test(x) && /STOP/.test(x)));
+  await handleInbound(store, { from: wa, text: "", wa_id: "doc1", document: { bytes: new Uint8Array([1, 2, 3]), mime: "image/png", name: "KTP.png" } }, at("2026-12-12T10:00:00"));
+  assert.ok(job(store), "pekerjaan KTP dibuat dari berkas gambar");
+});

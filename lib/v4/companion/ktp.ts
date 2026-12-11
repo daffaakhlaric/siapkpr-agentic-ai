@@ -29,6 +29,9 @@ const job = async (store: AgentStore, leadId: string) => (await store.actions())
 const jobData = (a: AgentAction) => a.data as unknown as JobData;
 const setJob = (store: AgentStore, a: AgentAction, patch: Partial<JobData>, reason?: string) => store.updateAction(a.id, { data: { ...a.data, ...patch } as never, ...(reason ? { reason } : {}) });
 
+/** Foto KTP: kiriman sebagai foto, atau berkas gambar (PNG/JPG yang dikirim sebagai dokumen). */
+export const ktpFile = (msg: Inbound) => msg.image ?? (msg.document && /^image\//i.test(msg.document.mime) ? { bytes: msg.document.bytes, mime: msg.document.mime } : null);
+
 /** Kirim pemberitahuan SLIK ke nasabah yang belum pernah diperiksa. Tidak berjalan tanpa persetujuan legal teks. */
 export async function askForKtp(store: AgentStore, c: Customer, now: Date) {
   const settings = await store.settings();
@@ -70,7 +73,7 @@ export async function handleKtpInbound(store: AgentStore, c: Customer, msg: Inbo
   const actions = await store.actions();
   const notice = actions.find((a) => a.dedupe_key === noticeKey(leadId));
   const existing = await job(store, leadId);
-  const file = msg.image ?? null;
+  const file = ktpFile(msg);
   const nama = firstName(c.name);
   // 1. Jawaban konfirmasi data KTP.
   if (existing && jobData(existing).step === "awaiting_confirm" && msg.text) {
