@@ -165,7 +165,7 @@ function detailReason(f: ReportFacility, first: boolean) {
     const d = days(f.start, f.macet);
     if (d >= 0 && d <= 30) out.push(`Macet sejak ${d} hari setelah pinjaman dimulai.`);
   }
-  if (f.denda > 0 && f.pokok > 0 && f.denda / f.pokok >= 0.25) out.push(`Denda sudah ${Math.round((f.denda / f.pokok) * 100)}% dari pokok${first ? ", jadi ini prioritas pertama" : ""}.`);
+  if (f.statusKey === "hapus_buku" && f.denda > 0 && f.pokok > 0 && f.denda / f.pokok >= 0.25) out.push(`Denda sudah ${Math.round((f.denda / f.pokok) * 100)}% dari pokok${first ? ", jadi ini prioritas pertama" : ""}.`);
   if (f.statusKey === "hapus_buku" && f.lender === "bank" && !out.length) out.push(`Pinjaman bank yang macet. ${f.total <= 1_000_000 ? "Sisa kecil, dan " : ""}pelunasan bisa langsung diminta konfirmasinya ke bank.`);
   if (f.statusKey === "aktif" && f.overdue) {
     out.push(`Status saat ini Kol ${f.kolNow ?? "-"}, tetapi sudah lewat jatuh tempo${(f.kolWorst ?? 1) >= 5 ? " dan pernah Kol 5" : ""}.${f.plafon !== null && f.pokok > f.plafon ? " Pokok tersisa lebih besar dari plafon awal karena tunggakan terus berjalan." : ""}`);
