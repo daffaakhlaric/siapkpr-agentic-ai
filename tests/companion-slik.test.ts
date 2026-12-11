@@ -1,0 +1,107 @@
+// Fase 5: SLIK berkala, perbandingan, usulan cek ulang, dan kriteria lulus. Tidak ada panggilan berbayar.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { emptyState, transition, type State } from "../lib/v4/engine";
+import { planSto } from "../lib/v4/sto-plan";
+import { MemoryStore } from "../lib/v4/agent/store";
+import { dispatch, optIn, plan } from "../lib/v4/agent/engine";
+import { MockTransport } from "../lib/v4/agent/transport";
+import { biRecheck, compareSlik, graduation, slikSummaryText, toSlikSnapshot } from "../lib/v4/companion/slik";
+import { confirmGraduation, slikCycle } from "../lib/v4/companion/slik-cycle";
+import type { Customer } from "../lib/v4/agent/types";
+
+let n = 0;
+const run = (s: State, a: string, d: any) => transition(s, { action: a, data: d }, "x", "organization_admin", `2026-12-10T0${(n++ % 9) + 1}:00:00Z`, "a" + n);
+const debts = [
+  { owner: "borrower" as const, id: "f1", lender: "Kredivo", kol: 5, outstanding: 509_500 },
+  { owner: "borrower" as const, id: "f2", lender: "Bank Neo Commerce", kol: 5, outstanding: 496_736 },
+];
+const plan3 = planSto({ period: 3, deposit_day: 5, start: "2027-01-05", target: 3_000_000, initial: 0, fee_basis_amount: 0, budget: 2_000_000, bank: "NOBU", debts });
+function sto(): State {
+  let s = emptyState();
+  for (const d of debts) s = run(s, "obligation-save", { ...d, monthly: null, active: true, source: "SLIK", evidence: "" });
+  s = run(s, "sto-save", { period: 3, deposit_day: 5, start: "2027-01-05", target: 3_000_000, initial: 0, fee_basis: "property", fee_basis_amount: 0, bank: "NOBU", developer: "Dev", rows: plan3.rows });
+  const id = s.programs[0].id;
+  s.declarations = [{ id: "sp", type: "sto", program: id, status: "verified", fields: {}, history: [], created_at: "", template: {} } as any];
+  return run(s, "activate", { program: id });
+}
+const cust = (consent = "2027-12-31"): Customer => ({ lead_id: "l1", name: "Nasabah Contoh", state: sto(), bi_consent_expires: consent, created_at: "2026-10-01T00:00:00+07:00" } as Customer);
+const credit = (id: string, status: string) => ({ credit_id: id, organisasi: id === "f1" ? "Kredivo" : "Bank Neo Commerce", status, baki_debit: status === "Closed" ? 0 : 500_000, kolektabilitas: "Kol 5", waktu_pinjam: "2025-01-01 s.d. 2027-12-01" });
+const snap = (at: string, list: [string, string][]) => toSlikSnapshot({ credits: list.map(([i, s]) => credit(i, s)) }, at);
+
+test("perbandingan SLIK: lunas dihitung dari fasilitas target, fasilitas baru terdeteksi, ringkasan tanpa kreditur atau Kol", () => {
+  const prev = snap("2026-12-01T00:00:00Z", [["f1", "Active"], ["f2", "Active"]]);
+  const latest = snap("2027-01-20T00:00:00Z", [["f1", "Closed"], ["f2", "Active"], ["x9", "Active"]]);
+  const cmp = compareSlik(prev, latest, cust());
+  assert.deepEqual([cmp.targets, cmp.settled, cmp.pending, cmp.newFacilities], [2, 1, ["f2"], ["x9"]]);
+  const text = slikSummaryText(cmp);
+  assert.match(text, /^1 dari 2 pinjaman yang perlu diselesaikan sudah tercatat lunas di SLIK per 20 Jan 2027/);
+  assert.ok(!/Kredivo|Neo|kol/i.test(text));
+});
+
+test("cek ulang SLIK: pemicu, syarat 30 hari dan persetujuan; usulan saja", () => {
+  const c = cust();
+  assert.equal(biRecheck(c, { today: "2027-01-10", lastCheckAt: "2026-12-20T00:00:00Z", payoffClaimAt: null }).due, false);
+  const claim = biRecheck(c, { today: "2027-01-10", lastCheckAt: "2026-12-20T00:00:00Z", payoffClaimAt: "2027-01-08T00:00:00Z" });
+  assert.equal(claim.trigger, "milestone");
+  assert.match(claim.blockers.join(" "), /Kurang dari 30 hari/);
+  const later = biRecheck(c, { today: "2027-02-10", lastCheckAt: "2026-12-20T00:00:00Z", payoffClaimAt: "2027-01-08T00:00:00Z" });
+  assert.deepEqual(later.blockers, []);
+  assert.match(biRecheck(cust("2027-01-01"), { today: "2027-02-10", lastCheckAt: null, payoffClaimAt: "2027-01-08T00:00:00Z" }).blockers.join(" "), /Persetujuan BI Checking tidak berlaku/);
+  assert.equal(biRecheck(c, { today: "2027-03-10", lastCheckAt: "2026-12-20T00:00:00Z", payoffClaimAt: null }).trigger, "akhir_program");
+});
+
+test("kriteria lulus: setiap butir punya bukti; belum siap tanpa SLIK terbaru", () => {
+  const g = graduation(cust(), "2027-04-10", { cmp: null, at: null });
+  assert.equal(g.ready, false);
+  assert.deepEqual(g.items.map((i) => i.key), ["tugas", "dp", "slik_lunas", "tanpa_baru", "dokumen", "skor"]);
+  assert.ok(g.items.every((i) => i.evidence.length > 0));
+  assert.equal(g.items.find((i) => i.key === "slik_lunas")!.met, false);
+});
+
+async function setup(rows: { at: string; raw: unknown }[]) {
+  const store = new MemoryStore([cust()]);
+  store.settingsValue = { ...store.settingsValue, enabled: true, mode: "normal", smartSend: false, quietStart: "20:00", quietEnd: "07:00", perMinute: 1000, coldPerDay: 1000, perDay: 100000 } as any;
+  await optIn(store, "l1", "081200000001", "formulir", "a", new Date("2026-12-01T09:00:00+07:00"));
+  store.slikRows.set("l1", rows);
+  const t = new MockTransport();
+  await t.connect();
+  return { store, t };
+}
+
+test("siklus SLIK: hasil baru dikabari tanpa kreditur, fasilitas baru dieskalasi, idempoten", async () => {
+  const { store, t } = await setup([
+    { at: "2026-12-01T00:00:00Z", raw: { credits: [credit("f1", "Active"), credit("f2", "Active")] } },
+    { at: "2027-01-20T00:00:00Z", raw: { credits: [credit("f1", "Closed"), credit("f2", "Active"), credit("x9", "Active")] } },
+  ]);
+  const now = new Date("2027-01-21T10:00:00+07:00");
+  await slikCycle(store, now);
+  await slikCycle(store, now);
+  const esc = store.actionRows.filter((a) => a.dedupe_key.startsWith("slik-result:") && !a.dedupe_key.endsWith(":msg"));
+  assert.equal(esc.length, 1, "idempoten");
+  assert.match(esc[0].reason!, /1 fasilitas baru/);
+  assert.match(esc[0].reason!, /1 dari 2 pinjaman target lunas/);
+  await dispatch(store, t, new Date(now.getTime() + 30_000));
+  assert.match(t.sent[0].text, /1 dari 2 pinjaman yang perlu diselesaikan sudah tercatat lunas di SLIK/);
+  assert.ok(!/Kredivo|Neo|kol/i.test(t.sent[0].text));
+});
+
+test("siklus SLIK: usulan cek ulang untuk admin, tidak ada pemeriksaan otomatis", async () => {
+  const { store } = await setup([{ at: "2026-12-01T00:00:00Z", raw: { credits: [credit("f1", "Active"), credit("f2", "Active")] } }]);
+  store.actionRows.push({ id: "p", lead_id: "l1", kind: "escalation", trigger: "Konfirmasi kreditur", dedupe_key: "payoff:w1", status: "ditahan", autonomy: "usulan", reason: "", body: null, data: {}, recipient: "admin", reply: false, not_after: null, created_at: "2027-01-05T00:00:00Z", sent_at: null, attempts: 0, next_attempt_at: null } as any);
+  await slikCycle(store, new Date("2027-01-10T10:00:00+07:00"));
+  const rec = store.actionRows.find((a) => a.dedupe_key.startsWith("slik-recheck:"))!;
+  assert.match(rec.reason!, /Usulan BI Checking ulang/);
+  assert.match(rec.reason!, /ditunda|berbayar/);
+  assert.equal(rec.recipient, "admin");
+});
+
+test("lulus: dikonfirmasi admin hanya bila kriteria terpenuhi; yang lulus tidak dikirimi pesan otomatis", async () => {
+  const { store } = await setup([]);
+  await assert.rejects(() => confirmGraduation(store, "l1", "admin", new Date("2027-04-10T10:00:00+07:00")), /belum selesai|belum terpenuhi/);
+  store.settingsValue = { ...store.settingsValue, graduated: ["l1"] } as any;
+  const before = store.actionRows.length;
+  await plan(store, new Date("2027-01-02T10:00:00+07:00"));
+  assert.equal(store.actionRows.filter((a) => a.lead_id === "l1" && a.recipient === "customer").length, 0);
+  assert.ok(store.actionRows.length >= before);
+});

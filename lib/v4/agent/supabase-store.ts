@@ -205,6 +205,11 @@ export class SupabaseStore implements AgentStore {
     if (error?.code === "23505") throw new Error("Nama proyek sudah dipakai.");
     check(error, "property_project");
   }
+  async slik(leadId: string) {
+    const { data, error } = await this.db.from("provider_snapshots").select("ciphertext,created_at").eq("organization_id", this.org).eq("lead_id", leadId).eq("kind", "credits-borrower").order("created_at", { ascending: false }).limit(2);
+    check(error, "provider_snapshots");
+    return (data || []).flatMap((r: { ciphertext: string; created_at: string }) => { try { return [{ at: r.created_at, raw: decrypt<unknown>(r.ciphertext) }]; } catch { return []; } });
+  }
   async memory(leadId: string): Promise<Fact[]> {
     const { data, error } = await this.db.from("agent_memory").select("data").eq("organization_id", this.org).eq("lead_id", leadId).maybeSingle();
     if (error) {

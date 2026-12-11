@@ -12,6 +12,7 @@ import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
 import { companionBoard } from "@/lib/v4/companion/board";
 import { confirmIdentity, releaseWave, startOpening } from "@/lib/v4/companion/opening";
 import { importNumbers, numbersView } from "@/lib/v4/companion/numbers";
+import { confirmGraduation, graduationList } from "@/lib/v4/companion/slik-cycle";
 import { lettersForAdmin } from "@/lib/v4/companion/letters";
 import { approvePersona, discardPersonaDraft, personaView, savePersonaDraft } from "@/lib/v4/companion/persona-admin";
 import { factLabels, mergeFacts, type FactKind } from "@/lib/v4/companion/memory";
@@ -159,8 +160,8 @@ export async function GET(req: Request) {
         const names = new Map(customers.map((x) => [x.lead_id, x.name]));
         // Pesan yang terjadwal hari ini beserta alasannya (sebelum diperiksa opt-in dan jam tenang saat dikirim).
         const planned = nextActions(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped }).filter((a) => a.template).slice(0, 100).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id) ?? "Nasabah", capability: a.capability, template: a.template, why: a.why, stage: a.stage }));
-        const board = companionBoard(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped, risk: { medium: settings.riskMedium, high: settings.riskHigh } });
-        return ok({ migrated: true, settings, ...board, planned, letters: lettersForAdmin(customers), docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
+        const board = companionBoard(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped, graduated: new Set(settings.graduated ?? []), risk: { medium: settings.riskMedium, high: settings.riskHigh } });
+        return ok({ migrated: true, settings, ...board, planned, letters: lettersForAdmin(customers), graduation: await graduationList(store, customers, today), docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
       }
       if (resource === "overview") {
         const [settings, policyRows, actions, messages, customers] = await Promise.all([store.settings(), store.policies(), store.actions(), store.messages(), store.customers()]);
@@ -300,6 +301,7 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("number-set"), lead_id: z.uuid(), phone: z.string().max(30) }),
   z.object({ action: z.literal("numbers-import"), dry: z.boolean(), rows: z.array(z.object({ lead_id: z.uuid().or(z.string().max(60)), phone: z.string().max(30) })).min(1).max(500) }),
   z.object({ action: z.literal("wave-release") }),
+  z.object({ action: z.literal("graduate"), lead_id: z.uuid() }),
   z.object({ action: z.literal("persona-draft"), text: z.string().max(2000), examples: z.array(z.object({ customer: z.string().max(300), jennie: z.string().max(400) })).max(5).optional() }),
   z.object({ action: z.literal("persona-approve") }),
   z.object({ action: z.literal("level-lock"), kind: z.string().max(60), lock: z.number().int().min(0).max(3).nullable() }),
@@ -366,6 +368,7 @@ async function act(c: Context, v: z.infer<typeof body>) {
     case "optin": return optIn(store, v.lead_id, v.phone, v.source, c.user, now);
     case "number-set": return void (await startOpening(store, v.lead_id, v.phone, c.user, now));
     case "numbers-import": return { result: await importNumbers(store, v.rows, { dry: v.dry }, c.user, now) };
+    case "graduate": return confirmGraduation(store, v.lead_id, c.user, new Date());
     case "persona-draft": return savePersonaDraft(store, v.text, c.user, v.examples);
     case "level-lock": return setLevelLock(store, v.kind, v.lock as 0 | 1 | 2 | 3 | null, c.user, now);
     case "audit-review": return reviewSample(store, v.id, v.verdict, c.user);

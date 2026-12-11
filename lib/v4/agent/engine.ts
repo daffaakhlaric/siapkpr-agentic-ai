@@ -16,6 +16,7 @@ import { asksForHuman, asksIfBot } from "../companion/persona";
 import { handleOpeningReply, isPembukaan, openingFollowUps } from "../companion/opening";
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
 import { claimsPayoff, openDebtTasks, receivePayoffProof } from "../companion/payoff";
+import { slikCycle } from "../companion/slik-cycle";
 import { resumePdf } from "./resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
 import { DOC_WORDS, nextSteps, numbered, pendingDocuments } from "./next-steps";
@@ -41,6 +42,7 @@ export async function plan(store: AgentStore, now: Date) {
   await autoResume(store, now);
   await openingFollowUps(store, now);
   await runLevels(store, now).catch(() => {});
+  await slikCycle(store, now).catch(() => {});
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.
   for (const a of (await store.actions()).filter((x) => x.status === "diusulkan" && !x.data.level_hold)) {
     const next = autoApprove(a);
@@ -64,7 +66,9 @@ export async function plan(store: AgentStore, now: Date) {
     // Pengaturan playbook hanya berlaku setelah tabelnya ada; tanpa itu jadwal pengingat tetap seperti semula.
     const books: Playbook[] = await store.playbooks().then((rows) => resolvePlaybooks(rows), () => []);
     const sentRows = books.length ? await store.actions() : [];
+    const graduated = new Set(settings.graduated ?? []);
     for (const due of dues) {
+      if (graduated.has(due.lead_id)) continue; // lulus: pesan otomatis berhenti
       const policy = policies[due.capability];
       if (!policy.active || policy.autonomy === "mati") continue;
       const book = books.find((b) => b.handledBy === due.capability);

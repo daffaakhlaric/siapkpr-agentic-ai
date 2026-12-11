@@ -31,6 +31,42 @@ const isTab = (v: string | null): v is CompanionTab => companionTabs.some(([k]) 
 
 const templateLabel = (code: string) => code.replace(/_/g, " ");
 
+function GraduationCard({ rows }: { rows: any[] }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null),
+    [error, setError] = useState<string | null>(null);
+  async function confirm(id: string) {
+    setBusy(id);
+    setError(null);
+    try {
+      await agentApi({ action: "graduate", lead_id: id }, "POST");
+      await qc.invalidateQueries({ queryKey: ["agent"] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <Card title="Menuju lulus" sub="Semua program selesai. Lulus dikonfirmasi admin setelah semua kriteria terpenuhi; nasabah dikabari tanpa janji persetujuan KPR, lalu pesan otomatis berhenti.">
+      {error && <Notice tone="error">{error}</Notice>}
+      {rows.map((r) => (
+        <div key={r.lead_id} style={{ marginBottom: 16 }}>
+          <p><TextLink href={`/leads/${r.lead_id}`}>{r.name}</TextLink> {r.graduation.ready ? <Badge tone="green">Siap lulus</Badge> : <Badge tone="amber">Belum lengkap</Badge>}</p>
+          <ul className="bk-rules">
+            {r.graduation.items.map((i: any) => <li key={i.key}>{i.met ? "✓" : "✗"} {i.label}: {i.evidence}</li>)}
+          </ul>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <Button size="sm" disabled={!r.graduation.ready || busy === r.lead_id} onClick={() => void confirm(r.lead_id)}>Konfirmasi lulus</Button>
+            <TextLink href={`/api/automation?resource=package&lead_id=${r.lead_id}`}>Paket kesiapan (PDF)</TextLink>
+            <TextLink href={`/api/automation?resource=resume&lead_id=${r.lead_id}`}>Resume akhir (PDF)</TextLink>
+          </div>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 function LettersToDo({ rows }: { rows: any[] }) {
   return (
     <Card title="Surat menunggu Anda" sub="Agen menyiapkan surat dan menindaklanjuti nasabah. Dua keputusan ini tetap di tangan admin.">
@@ -223,6 +259,7 @@ function Body({ tab }: { tab: CompanionTab }) {
           {c?.docsPending > 0 && <Notice tone="warn"><b>{c.docsPending} berkas WhatsApp menunggu dipetakan.</b> <TextLink href="/operations/companion?tab=dokumen">Buka Dokumen masuk</TextLink></Notice>}
           <AgentToday d={o} />
           {c?.letters?.length > 0 && <LettersToDo rows={c.letters} />}
+          {c?.graduation?.length > 0 && <GraduationCard rows={c.graduation} />}
           {c?.planned && <Planned rows={c.planned} />}
           <AgentHistory d={o} />
         </>

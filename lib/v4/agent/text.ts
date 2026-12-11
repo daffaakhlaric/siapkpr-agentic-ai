@@ -42,6 +42,8 @@ export const defaultTemplates = {
   sign_unreadable: "{nama}, berkasnya belum bisa kami buka. Mohon kirim ulang sebagai PDF atau foto yang jelas.",
   image_unclear: "{nama}, fotonya sudah masuk. Supaya tidak salah catat, mohon kirim ulang dengan keterangan SURAT (surat bertanda tangan) atau BUKTI (bukti transfer).",
   debt_paid_waiting: hello + "semua pembayaran program pelunasan Anda sudah tercatat. Tinggal menunggu konfirmasi resmi dari kreditur bahwa fasilitasnya ditutup; tim kami akan mengabari." + stop,
+  slik_progress: hello + "hasil pemeriksaan SLIK terbaru sudah kami catat: {ringkasan}. Terima kasih sudah menjalankan programnya." + stop,
+  graduated_notice: hello + "selamat, seluruh tahapan program Anda sudah terpenuhi dan dikonfirmasi tim kami. Langkah berikutnya, tim kami akan membantu menyiapkan pengajuan ke bank. Persetujuan KPR sepenuhnya wewenang bank, jadi kami tidak dapat menjanjikannya." + stop,
   program_done_saving: hello + "selamat, target tabungan DP Anda sudah tercapai dengan total {total}. Tim kami akan menghubungi Anda untuk langkah berikutnya. Pengajuan KPR tetap dinilai oleh bank." + stop,
   program_done_debt: hello + "selamat, program pelunasan Anda sudah selesai. Tim kami akan menghubungi Anda untuk langkah berikutnya. Pengajuan KPR tetap dinilai oleh bank." + stop,
   proof_received: "Terima kasih {nama}, bukti pembayarannya sudah kami terima dan sedang diverifikasi. Kami kabari setelah terkonfirmasi.",

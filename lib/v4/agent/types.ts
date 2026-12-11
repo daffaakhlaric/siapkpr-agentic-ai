@@ -56,6 +56,8 @@ export type Settings = {
   personaText: string;
   personaDraft: string;
   personaVersion: number;
+  /** lead_id yang kelulusannya sudah dikonfirmasi admin; tahap `lulus`, pesan otomatis berhenti */
+  graduated: string[];
   personaExamples: { customer: string; jennie: string }[];
   personaExamplesDraft: { customer: string; jennie: string }[] | null;
   /** jumlah pesan pembukaan yang boleh dilepas per hari */
