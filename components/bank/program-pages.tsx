@@ -93,7 +93,8 @@ export function ProgramList() {
                 <div className="bk-rows">
                   {rows.map((r) => {
                     const p: ProgramRow = r.program;
-                    const href = r.stage === "draft" ? `/leads/new?lead=${r.id}&step=${r.draftStep}` : p.reasonKind === "data" ? wizard(r.id) : p.reasonKind === "payment" ? `/leads/${r.id}?tab=pembayaran` : `/leads/${r.id}`;
+                    // Selalu ke detail lead (hasil BI Checking, dokumen, riwayat). Wizard dibuka dari tombol "Lanjutkan proses" di detail.
+                    const href = p.reasonKind === "payment" ? `/leads/${r.id}?tab=pembayaran` : r.stage === "draft" ? `/leads/${r.id}?tab=bi` : `/leads/${r.id}`;
                     return (
                       <div key={r.id} className="bk-row" style={{ gridTemplateColumns: cols }} onClick={() => router.push(href)} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") router.push(href); }}>
                         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
