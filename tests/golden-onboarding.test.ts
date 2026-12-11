@@ -191,13 +191,13 @@ test("11. pertanyaan di luar basis pengetahuan: dicatat, diteruskan, dan langkah
   assert.ok(w.store.actionRows.some((x) => x.dedupe_key.startsWith("prospect-q:")));
 });
 
-test("12. hasil SLIK: PDF resume dilampirkan, tanpa ajakan YA/TIDAK, profil langsung dimulai dari pekerjaan", async () => {
+test("12. hasil SLIK: resume dikirim sebagai teks di chat, tanpa ajakan YA/TIDAK, profil langsung dimulai dari pekerjaan", async () => {
   const w = await world();
   await toSlik(w);
   await tick(w, 60 * 25);
   await tick(w, 10);
   const all = msgs(w).join("\n");
-  assert.match(all, /hasil pemeriksaannya sudah keluar/);
+  assert.match(all, /Resume hasil pemeriksaan SLIK/);
   assert.doesNotMatch(all, /Balas YA kalau setuju, atau TIDAK/);
   const p = (await w.store.prospects())[0];
   assert.ok(p.funnel.slik_at && p.agreed_at);

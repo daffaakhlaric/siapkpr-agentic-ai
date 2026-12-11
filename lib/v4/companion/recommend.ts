@@ -41,5 +41,6 @@ const MEANING: Record<PathKey, string> = {
 /** Variabel templat prospect_slik_result: tanpa nominal, nama kreditur, atau Kol. */
 export function slikMessageVars(f: SlikFacts, path: PathKey) {
   const parts = [f.badBank ? `${f.badBank} di bank` : "", f.badOnline ? `${f.badOnline} pinjaman daring` : "", f.badCard ? `${f.badCard} kartu kredit` : ""].filter(Boolean);
-  return { status: f.bad ? "ada tunggakan" : "lancar", aktif: String(f.active), bermasalah: f.bad ? `${f.bad} (${parts.join(", ") || "jenis belum tercatat"})` : "tidak ada", arti: MEANING[path], jalur: PATH_LABEL[path] };
+  const riwayat = f.historyMonths === null ? "belum ada riwayat kredit tercatat" : f.historyMonths < 12 ? `${f.historyMonths} bulan (masih tipis)` : `${Math.floor(f.historyMonths / 12)} tahun ${f.historyMonths % 12} bulan`;
+  return { status: f.bad ? "ada tunggakan" : "lancar", riwayat, aktif: String(f.active), bermasalah: f.bad ? `${f.bad} (${parts.join(", ") || "jenis belum tercatat"})` : "tidak ada", arti: MEANING[path], jalur: PATH_LABEL[path] };
 }

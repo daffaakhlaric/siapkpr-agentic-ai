@@ -8,7 +8,6 @@ import { MockTransport } from "../lib/v4/agent/transport";
 import { render, defaultTemplates } from "../lib/v4/agent/text";
 import { FUNNEL, HELD_PROSPECT, funnelCounts, isProspek, prospectStage, registerProspects, releaseProspects, syncFunnel } from "../lib/v4/companion/prospect";
 import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
-import { slikResumeSections } from "../lib/v4/companion/slik-resume-pdf";
 import { recommendPath, slikFacts, slikMessageVars } from "../lib/v4/companion/recommend";
 
 const at = (s: string) => new Date(s + "+07:00");
@@ -164,10 +163,12 @@ test("pesan hasil SLIK ke prospek: tanpa nominal, nama kreditur, atau Kol; jalur
   assert.equal(await prospectSlikCycle(store, at("2026-12-11T11:05:00")), 0, "sekali per prospek");
   const msg = store.actionRows.find((a) => a.dedupe_key === `prospect-slik:${p.lead_id}`)!;
   assert.equal(msg.status, "disetujui");
-  assert.equal(msg.data.slik_resume, true, "dikirim bersama PDF resume SLIK");
-  const resume = slikResumeSections(store.slikRows.get(p.lead_id)![0].raw, TODAY).flatMap(([a, b]) => [a, ...b]).join(" ");
-  assert.match(resume, /ada tunggakan/);
-  assert.ok(!/Kredivo|509|Rp|Kol|kolektabilitas/i.test(resume), "resume tidak memuat kreditur, nominal, atau Kol");
+  assert.equal(msg.data.slik_resume, undefined, "resume dikirim sebagai teks di chat, tanpa lampiran PDF");
+  assert.match(msg.body!, /Resume hasil pemeriksaan SLIK/);
+  assert.match(msg.body!, /disusun .* oleh SiapKPR/);
+  assert.match(msg.body!, /Lama riwayat kredit:/);
+  assert.match(msg.body!, /Langkah berikutnya/);
+  assert.match(msg.body!, /bukan keputusan bank/);
   assert.match(msg.body!, /ada tunggakan/);
   assert.match(msg.body!, /1 pinjaman daring/);
   assert.match(msg.body!, /Pelunasan dulu/);
@@ -179,7 +180,7 @@ test("pesan hasil SLIK ke prospek: tanpa nominal, nama kreditur, atau Kol; jalur
   assert.ok(!/\d{4,}/.test(render(defaultTemplates.prospect_slik_result, { nama: "Sari", ...vars }).body ?? ""));
 });
 
-test("setelah SLIK: hasil dan PDF terkirim, profil langsung dimulai tanpa ajakan YA; pertanyaan dijawab dari basis pengetahuan dan tidak pernah dijawab maaf", async () => {
+test("setelah SLIK: resume terkirim sebagai teks, profil langsung dimulai tanpa ajakan YA; pertanyaan dijawab dari basis pengetahuan dan tidak pernah dijawab maaf", async () => {
   const { store, t } = await setup({ slikNoticeApproved: true, waveSize: 20 });
   await registerProspects(store, [row()], { attested: true }, "a", now);
   await plan(store, now);
@@ -196,7 +197,7 @@ test("setelah SLIK: hasil dan PDF terkirim, profil langsung dimulai tanpa ajakan
   store.slikRows.set(lead, [{ at: "2026-12-11T10:30:00Z", raw: { credits: [] } }]);
   await prospectSlikCycle(store, at("2026-12-12T11:00:00"));
   await dispatch(store, t, at("2026-12-12T11:01:00"));
-  assert.ok(t.sent.some((m) => /hasil pemeriksaannya sudah keluar/.test(m.text)));
+  assert.ok(t.sent.some((m) => /Resume hasil pemeriksaan SLIK/.test(m.text)));
   assert.ok(!t.sent.some((m) => /Balas YA kalau setuju, atau TIDAK/.test(m.text)), "tanpa ajakan YA/TIDAK");
   assert.ok((await store.prospects())[0].agreed_at, "profil boleh dimulai");
 
