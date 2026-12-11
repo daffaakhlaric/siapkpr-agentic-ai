@@ -94,7 +94,9 @@ export async function handleKtpInbound(store: AgentStore, c: Customer, msg: Inbo
   // 1. Jawaban konfirmasi data KTP.
   if (existing && jobData(existing).step === "awaiting_confirm" && msg.text) {
     const said = msg.text.trim();
-    if (/^(ya|iya|y|benar|betul|sesuai|ok|oke)\b/i.test(said)) {
+    // Pertanyaan bukan koreksi data: biarkan dijawab jalur percakapan, konfirmasi tetap menunggu.
+    if (/\?/.test(said)) return null;
+    if (/^(ya|iya|y|benar|betul|sesuai|ok|oke|baik|sip|siap|udah\s+(benar|betul)|sudah\s+(benar|betul)|sudah|udah)\b/i.test(said)) {
       await setJob(store, existing, { step: "confirmed" }, "Nasabah mengonfirmasi data KTP.");
       if (live) await reply(store, leadId, "reply_ktp_done", { nama }, `ktp-done:${msg.wa_id}`, now);
       return "answered";

@@ -2,6 +2,7 @@
 // yang diterima skema profil (kategori INDICATOR yang sama dengan wizard), disimpan sebagai DRAF lewat enrichment-save.
 // Hanya mengisi isian yang masih kosong; tidak pernah menimpa isian yang sudah ada, dan tidak menyentuh profil yang sudah diajukan.
 import { enrichmentSchema, initialEnrichment } from "../enrichment";
+import { inConversation } from "./window";
 import { geocode, type GeoHit } from "../geocode";
 import { jakartaDate } from "../birth-date";
 import { wibDate } from "../agent/policy";
@@ -214,7 +215,7 @@ async function ask(store: AgentStore, c: Customer, row: AgentAction, f: Field, n
   const key = `profile-q:${c.lead_id}:${f.key}:${how}`;
   if (how === "reply" && noted) await say(store, c.lead_id, "reply_profile_noted", { rangkuman: noted, pertanyaan: f.ask }, key, now, true);
   else if (how === "reply") await say(store, c.lead_id, "reply_profile_question", { pertanyaan: f.ask }, key, now, true);
-  else await say(store, c.lead_id, "profile_start", { nama, pertanyaan: f.ask }, key, now, false);
+  else await say(store, c.lead_id, "profile_start", { nama, pertanyaan: f.ask }, key, now, await inConversation(store, c.lead_id, now));
 }
 
 async function finish(store: AgentStore, c: Customer, row: AgentAction, now: Date, how: "reply" | "none") {

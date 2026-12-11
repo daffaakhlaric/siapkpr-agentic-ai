@@ -12,9 +12,9 @@ export function slikResumeSections(raw: unknown, today: string): [string, string
   const hist = f.historyMonths === null ? "belum ada riwayat kredit tercatat" : f.historyMonths < 12 ? `${f.historyMonths} bulan (masih tipis)` : `${Math.floor(f.historyMonths / 12)} tahun ${f.historyMonths % 12} bulan`;
   return [
     ["Kondisi umum", [`Status: ${v.status}`, `Pinjaman aktif: ${v.aktif}`, `Pinjaman bermasalah: ${v.bermasalah}`, `Lama riwayat kredit: ${hist}`]],
-    ["Artinya untuk KPR Anda", [v.arti]],
+    ["Artinya untuk KPR Kakak", [v.arti]],
     ["Jalur yang kami sarankan", [PATH_LABEL[path]]],
-    ["Langkah berikutnya", ["Balas YA di WhatsApp bila setuju kami siapkan surat pernyataan program.", "Kami lalu menanyakan lama program, harga rumah, dana DP, dan data diri Anda satu per satu.", "Rincian per pemberi pinjaman disampaikan tim kami langsung kepada Anda."]],
+    ["Langkah berikutnya", ["Saya lanjut menanyakan beberapa data Kakak satu per satu lewat WhatsApp, lalu meminta dokumen pendukungnya.", "Setelah semuanya lengkap, tim kami menyiapkan surat pernyataan programnya.", "Rincian per pemberi pinjaman disampaikan tim kami langsung kepada Kakak."]],
   ];
 }
 

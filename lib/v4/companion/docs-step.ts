@@ -6,6 +6,7 @@ import { draftMessage, escalateToAdmin, queueMessage } from "../agent/queue";
 import type { AgentStore } from "../agent/store";
 import { firstName, optedIn } from "../agent/tools";
 import { monthLabel } from "./document-router";
+import { inConversation } from "./window";
 
 const DAY = 86_400_000;
 type Group = { label: string; months: string[] };
@@ -52,7 +53,7 @@ export async function docsCycle(store: AgentStore, now: Date) {
     const nama = firstName(p.nickname ?? c.name) || "Kak";
     const send = async (k: string, template: "docs_ask_one" | "docs_ask_nudge") => {
       const draft = await draftMessage(store, template, { nama, dokumen: v.dokumen, cara: v.cara });
-      return queueMessage(store, { lead_id: p.lead_id, kind: "answer_question", trigger: "Minta dokumen prospek", dedupe_key: k, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: { prospect: true, docs: true }, recipient: "customer", reply: false, not_after: null }, now);
+      return queueMessage(store, { lead_id: p.lead_id, kind: "answer_question", trigger: "Minta dokumen prospek", dedupe_key: k, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: { prospect: true, docs: true }, recipient: "customer", reply: await inConversation(store, p.lead_id, now), not_after: null }, now);
     };
     if (!asked) { if (await send(key, "docs_ask_one")) n++; continue; }
     const age = now.getTime() - Date.parse(asked.created_at);

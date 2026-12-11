@@ -45,7 +45,7 @@ export async function handleProspectFlow(store: AgentStore, c: Customer, msg: In
   const text = msg.text.trim();
   if (DECLINE.test(text) && !p.declined_at) {
     await store.saveProspect({ ...p, declined_at: now.toISOString() });
-    await escalateToAdmin(store, { lead_id: lead, key: `prospect-declined:${lead}`, reason: "Prospek menyatakan tidak melanjutkan. Hubungi langsung bila perlu.", trigger: "Prospek tidak melanjutkan" }, now);
+    await escalateToAdmin(store, { lead_id: lead, key: `prospect-declined-admin:${lead}`, reason: "Prospek menyatakan tidak melanjutkan. Hubungi langsung bila perlu.", trigger: "Prospek tidak melanjutkan" }, now);
     if (live) await say(store, lead, "reply_prospect_declined", { nama }, `prospect-declined:${lead}`, now);
     return "answered";
   }
