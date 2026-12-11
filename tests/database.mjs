@@ -239,4 +239,20 @@ await db.exec(`reset role;set request.jwt.claim.sub='';set request.jwt.claim.rol
   await db.exec(`reset role;set request.jwt.claim.sub='';set request.jwt.claim.role='service_role';`);
   console.log('PASS playbook: kejadian tidak ganda, satu run aktif, hanya server');
 }
+// Basis pengetahuan: satu draf dan satu versi disetujui per organisasi, hanya server.
+{
+  const o='10000000-0000-4000-8000-000000000001';
+  const add=(version,status)=>db.query(`insert into agent_knowledge(organization_id,version,status,items,created_by) values($1,$2,$3,'[]',$4)`,[o,version,status,'u']);
+  await add(1,'disetujui');
+  await assert.rejects(()=>add(2,'disetujui'),/duplicate key/);
+  await add(2,'draf');
+  await assert.rejects(()=>add(3,'draf'),/duplicate key/);
+  await assert.rejects(()=>add(4,'bebas'),/check/);
+  await db.exec(`update agent_knowledge set status='diganti' where version=1`);
+  await add(3,'disetujui');
+  await db.exec(`grant select on agent_knowledge to authenticated;set role authenticated;set request.jwt.claim.role='authenticated';set request.jwt.claim.sub='30000000-0000-4000-8000-000000000001'`);
+  assert.equal((await db.query('select * from agent_knowledge')).rows.length,0);
+  await db.exec(`reset role;set request.jwt.claim.sub='';set request.jwt.claim.role='service_role';`);
+  console.log('PASS basis pengetahuan: satu draf dan satu versi disetujui, hanya server');
+}
 await db.close();

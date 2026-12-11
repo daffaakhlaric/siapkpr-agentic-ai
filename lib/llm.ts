@@ -51,3 +51,39 @@ export async function llmCall(env: Env, req: { system: string; user: string; max
   const content = json?.choices?.[0]?.message?.content;
   return { ok: true, status: res.status, text: typeof content === "string" ? content : null };
 }
+
+/* ---------- Percakapan dengan alat (tool use) ---------- */
+export type ChatBlock =
+  | { type: "text"; text: string }
+  | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
+  | { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean };
+export type ChatMessage = { role: "user" | "assistant"; content: string | ChatBlock[] };
+export type ToolDef = { name: string; description: string; input_schema: Record<string, unknown> };
+
+/**
+ * Satu giliran percakapan dengan alat. Hanya API Messages milik Anthropic yang didukung; penyedia lain (format fungsi berbeda)
+ * mengembalikan `unsupported` tanpa panggilan jaringan, dan pemanggil memakai jalur templat. Tanpa kunci: tidak ada panggilan.
+ * `blocks` null bila model menolak. Blok selain teks dan tool_use (mis. berpikir) tidak diteruskan.
+ */
+export async function llmChat(
+  env: Env,
+  req: { system: string; messages: ChatMessage[]; tools: ToolDef[]; maxTokens: number; timeoutMs?: number },
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: boolean; status: number; blocks: ChatBlock[] | null; stop: string | null; unsupported?: boolean }> {
+  const base = baseOf(env);
+  if (!env.AI_API_KEY) return { ok: false, status: 0, blocks: null, stop: null };
+  if (!isAnthropic(base)) return { ok: false, status: 0, blocks: null, stop: null, unsupported: true };
+  const model = env.AI_MODEL || defaultModel;
+  const body = { model, max_tokens: req.maxTokens, system: req.system, messages: req.messages, tools: req.tools, ...(supportsEffort(model) ? { output_config: { effort: "low" } } : {}) };
+  const res = await fetcher(`${base}/messages`, { method: "POST", headers: llmHeaders(env), signal: AbortSignal.timeout(req.timeoutMs ?? 30000), body: JSON.stringify(body) });
+  if (!res.ok) return { ok: false, status: res.status, blocks: null, stop: null };
+  const json: any = await res.json();
+  const stop = typeof json?.stop_reason === "string" ? json.stop_reason : null;
+  if (stop === "refusal") return { ok: true, status: res.status, blocks: null, stop };
+  const blocks: ChatBlock[] = (Array.isArray(json?.content) ? json.content : []).flatMap((b: any): ChatBlock[] => {
+    if (b?.type === "text" && typeof b.text === "string") return [{ type: "text", text: b.text }];
+    if (b?.type === "tool_use" && typeof b.id === "string" && typeof b.name === "string") return [{ type: "tool_use", id: b.id, name: b.name, input: b.input && typeof b.input === "object" ? b.input : {} }];
+    return [];
+  });
+  return { ok: true, status: res.status, blocks, stop };
+}
