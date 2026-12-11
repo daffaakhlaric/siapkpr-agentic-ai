@@ -1,6 +1,7 @@
 "use client";
 // Layar agen AI admin SiapKPR: Agen AI, Integrasi WhatsApp, dan tab Percakapan (mockup admin SiapKPR).
 import { useState } from "react";
+import { MemoryCard } from "./jennie-cards";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { agentApi, openAttachment } from "@/lib/v4/agent/client";
 import { claudeBaseUrl, isAnthropic, modelChoices } from "@/lib/llm";
@@ -432,6 +433,7 @@ export function ConversationTab({ id, canWrite }: { id: string; canWrite: boolea
           )}
         </div>
       </Grid>
+      <MemoryCard id={id} facts={d.memory ?? []} canWrite={canWrite} />
       {d.plan && (
         <Card title="Rencana agen" sub="Yang masih kurang dari nasabah ini dan langkah berikutnya">
           {d.plan.blocked ? <Notice tone="warn">{d.plan.blocked}</Notice> : (

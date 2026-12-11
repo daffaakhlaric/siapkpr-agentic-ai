@@ -1,0 +1,38 @@
+// Bentuk pesan ala chat (Fase 3D): pesan panjang dipecah menjadi 2 sampai 3 gelembung pendek, pembuka bervariasi,
+// dan jeda mengetik yang wajar. Tidak mengubah isi, angka, atau urutan kalimat.
+
+/** Memecah di batas kalimat. Pesan pendek tetap satu gelembung; paling banyak 3 gelembung. */
+export function splitBubbles(text: string, target = 200, max = 3): string[] {
+  const body = text.trim();
+  if (body.length <= target * 1.25) return [body];
+  const sentences = body.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const out: string[] = [];
+  let cur = "";
+  for (const s of sentences) {
+    if (cur && (cur + " " + s).length > target && out.length < max - 1) {
+      out.push(cur);
+      cur = s;
+    } else cur = cur ? cur + " " + s : s;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** Jeda mengetik dalam milidetik, sebanding dengan panjang pesan, dibatasi supaya tidak menahan antrean. */
+export const typingDelay = (len: number) => Math.min(3500, Math.max(600, Math.round(len * 25)));
+
+const OPENERS = (n: string) => [`Halo ${n}, `, `Hai ${n}, `, `Halo Kak ${n}, `, `Kak ${n}, `];
+
+/** Mengganti pembuka "Halo {nama}, " dengan variasi yang berbeda dari beberapa pesan keluar terakhir ke nasabah yang sama. */
+export function varyOpener(body: string, name: string, previous: string[]): string {
+  const first = `Halo ${name}, `;
+  if (!name || !body.startsWith(first)) return body;
+  const used = new Set(previous.map((p) => OPENERS(name).find((o) => p.startsWith(o)) ?? "").filter(Boolean));
+  const list = OPENERS(name);
+  const start = previous.length % list.length;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[(start + i) % list.length];
+    if (!used.has(c)) return c + body.slice(first.length);
+  }
+  return body;
+}

@@ -104,8 +104,9 @@ export class BaileysTransport implements WhatsAppTransport {
       let file: Inbound["document"];
       if (doc && Number(doc.fileLength || 0) <= 10 * 1024 * 1024)
         try { file = { bytes: new Uint8Array(await this.lib.downloadMediaMessage(m, "buffer", {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage })), mime: doc.mimetype || "application/octet-stream", name: String(doc.fileName || "dokumen").slice(0, 120) }; } catch {}
-      if (!text && !media && !file) continue;
-      await this.handler?.({ from: digits(jid), text, wa_id: m.key.id, image: media, document: file });
+      const audio = !!m.message.audioMessage;
+      if (!text && !media && !file && !audio) continue;
+      await this.handler?.({ from: digits(jid), text, wa_id: m.key.id, image: media, document: file, ...(audio ? { audio: true } : {}) });
     }
   }
 
@@ -117,6 +118,15 @@ export class BaileysTransport implements WhatsAppTransport {
     return String(sent.key.id);
   }
   sendText(to: string, text: string) { return this.send(to, { text }); }
+  async typing(to: string, ms: number) {
+    if (this.state.state !== "connected") return;
+    const jid = `${to}@s.whatsapp.net`;
+    try {
+      await this.sock.sendPresenceUpdate("composing", jid);
+      await new Promise((r) => setTimeout(r, ms));
+      await this.sock.sendPresenceUpdate("paused", jid);
+    } catch {}
+  }
   sendDocument(to: string, bytes: Uint8Array, fileName: string, mime: string, caption?: string) { return this.send(to, { document: Buffer.from(bytes), fileName, mimetype: mime, caption }); }
   onMessage(handler: (m: Inbound) => void | Promise<void>) { this.handler = handler; }
   onReceipt(handler: (id: string, status: "terkirim" | "dibaca") => void | Promise<void>) { this.receipt = handler; }

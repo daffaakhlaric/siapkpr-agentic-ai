@@ -8,6 +8,9 @@ import { recordPaymentProof } from "./validation";
 import { syncContacts } from "./contacts";
 import { nextActions } from "../companion/lifecycle";
 import { answerDocQuestion, routeInboundFile, type DocumentDeps } from "../companion/document-intake";
+import { splitBubbles, typingDelay, varyOpener } from "../companion/message-shape";
+import { runLevels } from "../companion/autonomy-admin";
+import { extractFacts, mergeFacts } from "../companion/memory";
 import { asksForHuman, asksIfBot } from "../companion/persona";
 import { handleOpeningReply, isPembukaan, openingFollowUps } from "../companion/opening";
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
@@ -34,6 +37,7 @@ export async function plan(store: AgentStore, now: Date) {
   await syncContacts(store, now);
   await autoResume(store, now);
   await openingFollowUps(store, now);
+  await runLevels(store, now).catch(() => {});
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.
   for (const a of (await store.actions()).filter((x) => x.status === "diusulkan")) {
     const next = autoApprove(a);
@@ -179,7 +183,22 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
     Object.assign(a, { status: "mengirim", attempts });
     let waId: string;
     try {
-      waId = file ? await wa.sendDocument(to, file.bytes, file.name, "application/pdf", a.body!) : await wa.sendText(to, a.body!);
+      if (file) waId = await wa.sendDocument(to, file.bytes, file.name, "application/pdf", a.body!);
+      else {
+        let text = a.body!;
+        if (settings.humanize && a.recipient === "customer" && !simulate) {
+          const cust = customers.find((c) => c.lead_id === a.lead_id);
+          text = varyOpener(text, firstName(cust?.name ?? ""), messages.filter((m) => m.lead_id === a.lead_id && m.direction === "out").sort((x, y) => y.at.localeCompare(x.at)).slice(0, 3).map((m) => m.body));
+        }
+        const bubbles = settings.humanize && a.recipient === "customer" && !simulate && wa.typing ? splitBubbles(text) : [text];
+        waId = "";
+        for (const [i, b] of bubbles.entries()) {
+          if (wa.typing && a.recipient === "customer" && !simulate) await wa.typing(to, typingDelay(b.length)).catch(() => {});
+          const id = await wa.sendText(to, b);
+          if (i === 0) waId = id;
+        }
+        a.body = text;
+      }
     } catch {
       await change(store, a, attempts > 3
         ? { status: "gagal", reason: "Gagal setelah tiga kali diulang, perlu manual." }
@@ -244,6 +263,16 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   const file = msg.document ?? msg.image;
   // Router dokumen (Fase 2): isi berkas dibaca lebih dulu. Bukti bayar dan surat bertanda tangan tetap diproses seperti semula.
   // Kejujuran Jennie (Fase 3D): minta bicara dengan orang selalu dipenuhi; ditanya bot atau manusia dijawab jujur. Tidak lewat model.
+  if (msg.audio && !msg.text && !shared) {
+    await queueReply(store, leadId, "reply_voice", { nama: firstName(customer?.name ?? "") || "Bapak/Ibu" }, `voice:${msg.wa_id}`, now);
+    await escalateToAdmin(store, { lead_id: leadId, key: `voice-admin:${msg.wa_id}`, reason: "Nasabah mengirim pesan suara. Belum ada transkripsi; dengarkan di Inbox lalu balas.", trigger: "Pesan suara" }, now);
+    return "answered" as const;
+  }
+  // Ingatan: fakta yang disebut nasabah sendiri. Gagal menyimpan (tabel belum ada) tidak boleh mengganggu balasan.
+  if (msg.text && !shared) {
+    const found = extractFacts(msg.text, now);
+    if (found.length) await store.memory(leadId).then((cur) => store.saveMemory(leadId, mergeFacts(cur, found))).catch(() => {});
+  }
   if (msg.text && !shared) {
     const nama = firstName(customer?.name ?? "") || "Bapak/Ibu";
     if (asksForHuman(msg.text)) {

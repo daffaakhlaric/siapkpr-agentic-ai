@@ -1,0 +1,143 @@
+"use client";
+// Kartu Fase 3D: persona berversi (Aturan), level otonomi dan audit sampel (Kinerja), ingatan per nasabah (percakapan).
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { agentApi } from "@/lib/v4/agent/client";
+import { factLabels, type Fact, type FactKind } from "@/lib/v4/companion/memory";
+import { levelLabels, type Level } from "@/lib/v4/companion/autonomy";
+import { useAgent } from "./agent-pages";
+import { Badge, Button, Card, Empty, Field, Fields, Input, Notice, QueryState } from "./ui";
+
+function useRun() {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false),
+    [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  async function run(input: Record<string, unknown>, done?: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await agentApi(input, "POST");
+      await qc.invalidateQueries({ queryKey: ["agent"] });
+      if (done) setMsg({ tone: "success", text: done });
+      return true;
+    } catch (e) {
+      setMsg({ tone: "error", text: e instanceof Error ? e.message : String(e) });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { run, busy, msg };
+}
+
+export function PersonaCard() {
+  const q = useAgent({ resource: "persona" });
+  const { run, busy, msg } = useRun();
+  const [text, setText] = useState<string | null>(null);
+  const d = q.data;
+  const value = text ?? (d?.draft || d?.active || "");
+  return (
+    <Card title="Persona Jennie" sub="Gaya bicara. Berversi: perubahan berlaku setelah disetujui. Aturan kejujuran (asisten digital, angka dari data) tidak bisa diubah di sini.">
+      <QueryState q={q} />
+      {d && (
+        <>
+          <p className="bk-sub">Versi berlaku: {d.isDefault ? "bawaan" : d.version}{d.draft ? " · ada draf menunggu persetujuan" : ""}</p>
+          <textarea className="bk-input" rows={8} maxLength={2000} value={value} onChange={(e) => setText(e.target.value)} />
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Button size="sm" variant="secondary" disabled={busy || value.trim().length < 20} onClick={() => void run({ action: "persona-draft", text: value }, "Draf tersimpan.")}>Simpan draf</Button>
+            <Button size="sm" disabled={busy || !d.draft} onClick={() => void run({ action: "persona-approve" }, "Persona disetujui dan berlaku.").then(() => setText(null))}>Setujui draf</Button>
+            <Button size="sm" variant="secondary" disabled={busy || !d.draft} onClick={() => void run({ action: "persona-discard" }).then(() => setText(null))}>Buang draf</Button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function LevelsCard() {
+  const q = useAgent({ resource: "levels" }, { refetchInterval: 120_000 });
+  const { run, busy, msg } = useRun();
+  const d = q.data;
+  return (
+    <Card title="Level otonomi per kemampuan" sub="Naik satu level setelah 50 kejadian dalam 14 hari dengan akurasi 95% tanpa pelanggaran atau keluhan; turun begitu ada pelanggaran, keluhan, atau akurasi sampel di bawah 90%. Pemilik bisa mengunci level maksimum.">
+      <QueryState q={q} />
+      {d && (
+        <>
+          <Notice>Level tercatat dan dihitung otomatis. Karena keputusan 10 Des (tanpa antrean persetujuan), level 0 dan 1 belum menahan pesan; yang berjalan: naik-turun, batas maksimum, audit sampel, dan pemberitahuan.</Notice>
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          <div className="bk-table-wrap">
+            <table className="bk-table">
+              <thead><tr><th>Kemampuan</th><th>Level</th><th>Maks.</th><th>Kejadian 14 hari</th><th>Akurasi</th><th>Kunci</th></tr></thead>
+              <tbody>
+                {d.rows.map((r: any) => (
+                  <tr key={r.kind}>
+                    <td>{r.label}</td>
+                    <td><Badge tone={r.level >= 2 ? "green" : r.level === 1 ? "amber" : "grey"} title={r.why}>{r.level} · {levelLabels[r.level as Level]}</Badge></td>
+                    <td>{r.cap}</td>
+                    <td>{r.events}</td>
+                    <td>{r.accuracy === null ? "—" : r.accuracy + "%"}</td>
+                    <td>
+                      <select className="bk-input" disabled={busy} value={r.lock ?? ""} onChange={(e) => void run({ action: "level-lock", kind: r.kind, lock: e.target.value === "" ? null : Number(e.target.value) })}>
+                        <option value="">Tanpa kunci</option>
+                        {[0, 1, 2, 3].filter((n) => n <= r.cap).map((n) => <option key={n} value={n}>Maks. {n}</option>)}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h4>Audit sampel</h4>
+          {!d.sample.length ? <Empty title="Tidak ada pesan yang perlu ditinjau" /> : (
+            <ul className="bk-doc-list">
+              {d.sample.map((s: any) => (
+                <li key={s.id} className="bk-doc-item">
+                  <p className="bk-sub">{s.kind}</p>
+                  <p>{s.body}</p>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run({ action: "audit-review", id: s.id, verdict: "ok" })}>Tepat</Button>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run({ action: "audit-review", id: s.id, verdict: "kurang_tepat" })}>Kurang tepat</Button>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run({ action: "audit-review", id: s.id, verdict: "pelanggaran" })}>Pelanggaran</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function MemoryCard({ id, facts, canWrite }: { id: string; facts: Fact[]; canWrite: boolean }) {
+  const { run, busy, msg } = useRun();
+  const [kind, setKind] = useState<FactKind>("nama_panggilan");
+  const [value, setValue] = useState("");
+  return (
+    <Card title="Ingatan Jennie" sub="Yang disebut nasabah sendiri. Dipakai untuk konteks, bukan sumber angka uang. Hal sensitif (kesehatan, agama, politik) tidak disimpan.">
+      {!facts.length ? <p className="bk-sub">Belum ada.</p> : (
+        <ul className="bk-doc-list">
+          {facts.map((f) => (
+            <li key={f.id} className="bk-doc-item" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+              <span><b>{factLabels[f.kind]}:</b> {f.value} <span className="bk-sub">({f.source})</span></span>
+              {canWrite && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run({ action: "memory-remove", lead_id: id, id: f.id })}>Hapus</Button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canWrite && (
+        <Fields>
+          <Field label="Jenis">
+            <select className="bk-input" value={kind} onChange={(e) => setKind(e.target.value as FactKind)}>
+              {(Object.keys(factLabels) as FactKind[]).map((k) => <option key={k} value={k}>{factLabels[k]}</option>)}
+            </select>
+          </Field>
+          <Field label="Isi"><Input value={value} maxLength={120} onChange={(e) => setValue(e.target.value)} /></Field>
+        </Fields>
+      )}
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      {canWrite && <div><Button size="sm" disabled={busy || !value.trim()} onClick={() => void run({ action: "memory-add", lead_id: id, kind, value }).then((ok) => ok && setValue(""))}>Tambah</Button></div>}
+    </Card>
+  );
+}

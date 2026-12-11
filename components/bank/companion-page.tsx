@@ -13,6 +13,7 @@ import { useState } from "react";
 import { AgentCapabilities, AgentHistory, AgentSwitch, AgentToday, AiCard, useAgent } from "./agent-pages";
 import { DocQueue } from "./doc-queue";
 import { KnowledgeCard } from "./knowledge-card";
+import { LevelsCard, PersonaCard } from "./jennie-cards";
 import { NumbersTab } from "./numbers-tab";
 import { Badge, Button, Card, Empty, Field, Fields, Grid, Input, Notice, PageHeader, Pills, QueryState, Sheet, Skeleton, Stat, TextLink, fmtNum } from "./ui";
 
@@ -208,6 +209,7 @@ function Body({ tab }: { tab: CompanionTab }) {
         <>
           <DocThresholds settings={o.settings} />
           <KnowledgeCard />
+          <PersonaCard />
           <AgentCapabilities d={o} />
           <AutomationGate state={automation}>{(data, send) => <AutomationRules data={data} send={send} />}</AutomationGate>
           {c?.agents && <Registry agents={c.agents} />}
@@ -230,6 +232,7 @@ function Body({ tab }: { tab: CompanionTab }) {
               </Grid>
             )}
           </AutomationGate>
+          <LevelsCard />
           <Notice>Akurasi pemetaan dokumen, ketepatan jawaban, corong prospek, dan biaya model per nasabah ditambahkan bersama kemampuan yang mengukurnya (fase berikutnya). Angka di atas dari log agen.</Notice>
         </>
       )}

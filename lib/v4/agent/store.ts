@@ -1,5 +1,6 @@
 // Antarmuka penyimpanan agen. MemoryStore untuk tes; versi database di supabase-store.ts.
 import { createHash } from "node:crypto";
+import type { Fact } from "../companion/memory";
 import type { KnowledgeVersion } from "../companion/knowledge";
 import { transition, type State } from "../engine";
 import { defaultSettings } from "./policy";
@@ -57,6 +58,9 @@ export interface AgentStore {
   updateRun(id: string, patch: Partial<Run>): Promise<void>;
   /** status inbox per percakapan (label, dibaca, waktu agen aktif lagi); [] bila tabel belum dimigrasi */
   /** versi basis pengetahuan; [] bila tabel belum dimigrasi */
+  /** ingatan per nasabah (Fase 3D); kosong bila tabel belum ada */
+  memory(leadId: string): Promise<Fact[]>;
+  saveMemory(leadId: string, facts: Fact[]): Promise<void>;
   knowledgeVersions(): Promise<KnowledgeVersion[]>;
   saveKnowledgeVersion(v: KnowledgeVersion): Promise<void>;
   deleteKnowledgeVersion(version: number): Promise<void>;
@@ -147,6 +151,9 @@ export class MemoryStore implements AgentStore {
   async audit(entry: AuditEntry) { this.auditRows.push(entry); }
   conversationRows: ConversationState[] = [];
   knowledgeRows: KnowledgeVersion[] = [];
+  memoryRows = new Map<string, Fact[]>();
+  async memory(leadId: string) { return structuredClone(this.memoryRows.get(leadId) ?? []); }
+  async saveMemory(leadId: string, facts: Fact[]) { this.memoryRows.set(leadId, structuredClone(facts)); }
   async knowledgeVersions() { return structuredClone(this.knowledgeRows); }
   async saveKnowledgeVersion(v: KnowledgeVersion) {
     this.knowledgeRows = [...this.knowledgeRows.filter((x) => x.version !== v.version), structuredClone(v)].sort((a, b) => a.version - b.version);

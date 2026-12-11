@@ -9,6 +9,7 @@ import type { Customer } from "../agent/types";
 import { runConversation, type ConversationModel, type ConversationResult } from "./conversation";
 import type { KnowledgeHit } from "./conversation-tools";
 import { knowledgeFor } from "./knowledge-admin";
+import { memoryForPrompt } from "./memory";
 
 export type ConversationDeps = {
   model: ConversationModel;
@@ -36,7 +37,7 @@ export async function converseInbound(store: AgentStore, customer: Customer, msg
     .map((m) => ({ author: m.author, body: m.body }));
   let result: ConversationResult;
   try {
-    result = await runConversation({ customer, today: wibDate(now), text: msg.text, history, model: deps.model, knowledge: deps.knowledge ?? knowledgeFor(store) });
+    result = await runConversation({ customer, today: wibDate(now), text: msg.text, history, model: deps.model, knowledge: deps.knowledge ?? knowledgeFor(store), memory: memoryForPrompt(await store.memory(leadId).catch(() => [])), persona: ((await store.settings()) as { personaText?: string }).personaText || undefined });
   } catch {
     result = { outcome: "fallback", why: "percakapan gagal dijalankan", tools: [], effects: [], rounds: 0 };
   }

@@ -1,6 +1,7 @@
 // AgentStore di atas database (service role). Dipakai API admin dan worker. Nomor, isi pesan, dan audit dienkripsi di sini.
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { decrypt, encrypt } from "../../v2/crypto";
+import type { Fact } from "../companion/memory";
 import { emptyState, transition, type State } from "../engine";
 import { upgradeRules } from "../rac";
 import { findProject, type PropertyProject } from "../projects";
@@ -203,6 +204,22 @@ export class SupabaseStore implements AgentStore {
     const { error } = await q;
     if (error?.code === "23505") throw new Error("Nama proyek sudah dipakai.");
     check(error, "property_project");
+  }
+  async memory(leadId: string): Promise<Fact[]> {
+    const { data, error } = await this.db.from("agent_memory").select("data").eq("organization_id", this.org).eq("lead_id", leadId).maybeSingle();
+    if (error) {
+      if (["42P01", "PGRST205"].includes(error.code)) return []; // ingatan mati sampai migrasi dijalankan
+      throw new Error("Data ingatan gagal dibaca.");
+    }
+    if (!data) return [];
+    try { return decrypt<Fact[]>(String((data as { data: string }).data)); } catch { return []; }
+  }
+  async saveMemory(leadId: string, facts: Fact[]) {
+    const { error } = await this.db.from("agent_memory").upsert({ organization_id: this.org, lead_id: leadId, data: encrypt(facts), updated_at: new Date().toISOString() }, { onConflict: "organization_id,lead_id" });
+    if (error) {
+      if (["42P01", "PGRST205"].includes(error.code)) throw new AgentNotMigratedError("Tabel ingatan belum ada. Terapkan migrasi 202612150001_agent_memory.sql.");
+      throw new Error("Data ingatan gagal disimpan.");
+    }
   }
   async knowledgeVersions(): Promise<KnowledgeVersion[]> {
     try {

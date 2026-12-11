@@ -12,6 +12,9 @@ import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
 import { companionBoard } from "@/lib/v4/companion/board";
 import { confirmIdentity, releaseWave, startOpening } from "@/lib/v4/companion/opening";
 import { importNumbers, numbersView } from "@/lib/v4/companion/numbers";
+import { approvePersona, discardPersonaDraft, personaView, savePersonaDraft } from "@/lib/v4/companion/persona-admin";
+import { factLabels, mergeFacts, type FactKind } from "@/lib/v4/companion/memory";
+import { levelsView, reviewSample, setLevelLock } from "@/lib/v4/companion/autonomy-admin";
 import { diagnose } from "@/lib/v4/companion/diagnose";
 import { traceView } from "@/lib/v4/companion/traces";
 import { nextActions } from "@/lib/v4/companion/lifecycle";
@@ -138,6 +141,8 @@ export async function GET(req: Request) {
         return ok({ migrated: true, items });
       }
       // Agen pendamping: papan nasabah per tahap siklus dan registri agen. Hanya membaca.
+      if (resource === "levels") return ok(await levelsView(store, new Date()));
+      if (resource === "persona") return ok(await personaView(store));
       if (resource === "numbers") return ok({ migrated: true, ...(await numbersView(store, new Date())) });
       if (resource === "companion") {
         const [settings, actions, messages, customers, consents] = await Promise.all([store.settings(), store.actions(), store.messages(), store.customers(), store.consents()]);
@@ -250,6 +255,7 @@ export async function GET(req: Request) {
           })(),
           // Berkas yang menunggu admin ada di Agen pendamping > Dokumen masuk, bukan di daftar pesan menunggu.
           traces: traceView(actions, id),
+          memory: await store.memory(id).catch(() => []),
           plan: customer ? diagnose(customer, wibDate(new Date()), { consent }) : null,
           pending: actions.filter((a) => a.lead_id === id && (a.kind as string) !== "doc_route" && ["diusulkan", "disetujui", "ditahan", "gagal"].includes(a.status)).map((a) => view(a, new Map([[id, customer?.name || ""]]))),
           next,
@@ -292,6 +298,13 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("number-set"), lead_id: z.uuid(), phone: z.string().max(30) }),
   z.object({ action: z.literal("numbers-import"), dry: z.boolean(), rows: z.array(z.object({ lead_id: z.uuid().or(z.string().max(60)), phone: z.string().max(30) })).min(1).max(500) }),
   z.object({ action: z.literal("wave-release") }),
+  z.object({ action: z.literal("persona-draft"), text: z.string().max(2000) }),
+  z.object({ action: z.literal("persona-approve") }),
+  z.object({ action: z.literal("level-lock"), kind: z.string().max(60), lock: z.number().int().min(0).max(3).nullable() }),
+  z.object({ action: z.literal("audit-review"), id: z.uuid(), verdict: z.enum(["ok", "kurang_tepat", "pelanggaran"]) }),
+  z.object({ action: z.literal("persona-discard") }),
+  z.object({ action: z.literal("memory-add"), lead_id: z.uuid(), kind: z.enum(Object.keys(factLabels) as [FactKind, ...FactKind[]]), value: z.string().trim().min(1).max(120) }),
+  z.object({ action: z.literal("memory-remove"), lead_id: z.uuid(), id: z.string().min(1).max(40) }),
   z.object({ action: z.literal("opening-confirm"), lead_id: z.uuid() }),
   z.object({ action: z.literal("optout"), lead_id: z.uuid() }),
   z.object({ action: z.literal("send"), lead_id: z.uuid(), text: z.string().min(1).max(1000) }),
@@ -343,6 +356,13 @@ async function act(c: Context, v: z.infer<typeof body>) {
     case "optin": return optIn(store, v.lead_id, v.phone, v.source, c.user, now);
     case "number-set": return void (await startOpening(store, v.lead_id, v.phone, c.user, now));
     case "numbers-import": return { result: await importNumbers(store, v.rows, { dry: v.dry }, c.user, now) };
+    case "persona-draft": return savePersonaDraft(store, v.text, c.user);
+    case "level-lock": return setLevelLock(store, v.kind, v.lock as 0 | 1 | 2 | 3 | null, c.user, now);
+    case "audit-review": return reviewSample(store, v.id, v.verdict, c.user);
+    case "persona-approve": return approvePersona(store, c.user);
+    case "persona-discard": return discardPersonaDraft(store);
+    case "memory-add": return store.saveMemory(v.lead_id, mergeFacts(await store.memory(v.lead_id), [{ kind: v.kind, value: v.value, at: now.toISOString(), source: "admin" }]));
+    case "memory-remove": return store.saveMemory(v.lead_id, (await store.memory(v.lead_id)).filter((f) => f.id !== v.id));
     case "wave-release": return { result: { released: await releaseWave(store, now, c.user) } };
     case "opening-confirm": return confirmIdentity(store, v.lead_id, c.user, now);
     case "optout": return optOut(store, v.lead_id, c.user, now);

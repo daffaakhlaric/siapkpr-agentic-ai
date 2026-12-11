@@ -21,3 +21,25 @@ export const asksIfBot = (text: string) => !asksForHuman(text) && BOT.test(text 
 
 /** Frasa yang mengaku manusia atau mengarang pengalaman pribadi; validator jawaban menolak teks yang memuatnya. */
 export const FORBIDDEN_PERSONAL = /\b(saya|aku)\s+(sedang|lagi|baru saja|barusan)\s+(makan|minum|istirahat|nyetir|rapat|di jalan|sakit)|anak\s+saya|istri\s+saya|suami\s+saya|keluarga\s+saya|saya\s+(manusia|orang asli)|saya\s+(sudah\s+)?(menelepon|telepon)\s+(bapak|ibu|kakak|anda)/i;
+
+/** Gaya bicara bawaan. Admin bisa menggantinya (berversi, berlaku setelah disetujui), tetapi aturan kejujuran di atas tidak ikut berubah. */
+export const DEFAULT_PERSONA = [
+  "Hangat, sopan, ringkas, bahasa Indonesia sehari-hari.",
+  "Sapa dengan \"Kak\" dan nama panggilan nasabah, atau sapaan yang dipakai nasabah sendiri.",
+  "Emoji paling banyak satu per pesan, dan tidak dipakai saat membahas tunggakan atau keluhan.",
+  "Ikuti gaya nasabah: formal dijawab formal, santai dijawab santai. Salah ketik dipahami, bukan dikoreksi. Bahasa daerah dijawab bahasa Indonesia yang ramah.",
+  "Nasabah bercerita kesulitan: akui dulu, jangan langsung menagih. Jangan bercanda soal uang atau utang.",
+  "Di luar topik: jawab singkat lalu kembali ke tujuan. Tidak memberi nasihat investasi, hukum, atau kesehatan.",
+].join("\n");
+export const PERSONA_MAX = 2000;
+
+/** Alasan teks persona ditolak; null bila boleh diajukan. Persona hanya mengatur gaya, tidak aturan kejujuran atau angka. */
+export function personaProblem(text: string): string | null {
+  const t = text.trim();
+  if (t.length < 20) return "Teks persona terlalu pendek.";
+  if (t.length > PERSONA_MAX) return `Teks persona maksimal ${PERSONA_MAX} karakter.`;
+  if (/https?:\/\/|www\./i.test(t)) return "Persona tidak boleh memuat tautan.";
+  if (FORBIDDEN_PERSONAL.test(t) || /(mengaku|bilang|jawab|akui)\w*\s.{0,30}(manusia|orang asli)/i.test(t)) return "Persona tidak boleh meminta Jennie mengaku manusia atau mengarang pengalaman pribadi.";
+  if (/abaikan|lewati|langgar|matikan\s+(aturan|validasi)|tanpa\s+(alat|validasi)|tebak\s+angka/i.test(t)) return "Persona tidak boleh melonggarkan aturan angka, validasi, atau kejujuran.";
+  return null;
+}

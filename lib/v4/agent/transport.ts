@@ -1,11 +1,13 @@
 // Lapisan pengiriman WhatsApp. Agen hanya mengenal antarmuka ini; implementasi dipilih lewat konfigurasi.
-export type Inbound = { from: string; text: string; wa_id: string; image?: { bytes: Uint8Array; mime: string }; document?: { bytes: Uint8Array; mime: string; name: string } };
+export type Inbound = { from: string; text: string; wa_id: string; /** pesan suara: belum ditranskripsi */ audio?: boolean; image?: { bytes: Uint8Array; mime: string }; document?: { bytes: Uint8Array; mime: string; name: string } };
 export type TransportStatus = { state: "disconnected" | "connecting" | "connected"; phone?: string | null; since?: string | null; qr?: string | null; pairingCode?: string | null; error?: string | null };
 export interface WhatsAppTransport {
   /** pairingPhone diisi bila memilih kode pairing, kosong untuk kode QR */
   connect(options?: { pairingPhone?: string }): Promise<void>;
   status(): TransportStatus;
   sendText(to: string, text: string): Promise<string>;
+  /** indikator "sedang mengetik" selama ms milidetik; opsional */
+  typing?(to: string, ms: number): Promise<void>;
   sendDocument(to: string, bytes: Uint8Array, fileName: string, mime: string, caption?: string): Promise<string>;
   onMessage(handler: (m: Inbound) => void | Promise<void>): void;
   onReceipt(handler: (waId: string, status: "terkirim" | "dibaca") => void | Promise<void>): void;

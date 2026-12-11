@@ -255,4 +255,17 @@ await db.exec(`reset role;set request.jwt.claim.sub='';set request.jwt.claim.rol
   await db.exec(`reset role;set request.jwt.claim.sub='';set request.jwt.claim.role='service_role';`);
   console.log('PASS basis pengetahuan: satu draf dan satu versi disetujui, hanya server');
 }
+// Ingatan Jennie: satu baris per nasabah, hanya server.
+{
+  const o='10000000-0000-4000-8000-000000000001';
+  const lead=(await db.query('select id from leads where organization_id=$1 limit 1',[o])).rows[0]?.id;
+  if (lead) {
+    await db.query(`insert into agent_memory(organization_id,lead_id,data) values($1,$2,'enc')`,[o,lead]);
+    await assert.rejects(()=>db.query(`insert into agent_memory(organization_id,lead_id,data) values($1,$2,'enc')`,[o,lead]),/duplicate key/);
+    await db.exec(`grant select on agent_memory to authenticated;set role authenticated;set request.jwt.claim.role='authenticated';set request.jwt.claim.sub='30000000-0000-4000-8000-000000000001'`);
+    assert.equal((await db.query('select * from agent_memory')).rows.length,0);
+    await db.exec(`reset role;set request.jwt.claim.sub='';set request.jwt.claim.role='service_role';`);
+    console.log('PASS ingatan: satu baris per nasabah, hanya server');
+  } else console.log('SKIP ingatan: tidak ada lead contoh');
+}
 await db.close();

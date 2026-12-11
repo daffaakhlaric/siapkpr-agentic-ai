@@ -48,6 +48,12 @@ export type Settings = {
   convAi: boolean;
   /** teks pembukaan nasabah eksisting sudah disetujui legal; selama false tidak ada gelombang yang bisa dilepas */
   openingApproved: boolean;
+  /** pesan panjang dipecah jadi gelembung pendek dengan indikator mengetik, dan pembuka divariasikan */
+  humanize: boolean;
+  /** gaya bicara Jennie yang berlaku (kosong = bawaan), draf yang menunggu persetujuan, dan nomor versinya */
+  personaText: string;
+  personaDraft: string;
+  personaVersion: number;
   /** jumlah pesan pembukaan yang boleh dilepas per hari */
   waveSize: number;
   /** poin minimum peringatan dini */
