@@ -262,3 +262,14 @@ Pemilik memutuskan: agen meminta KTP, nasabah mengirim, lalu BI Checking berjala
 - Route `GET /api/agent?resource=performance`; kartu `PerformanceCards` di tab Kinerja.
 - Belum terukur karena datanya belum dicatat: corong prospek, biaya model per nasabah, waktu dokumen sampai terpetakan, waktu sampai lulus. Gerbang mode hanya tampil, belum menegakkan. Narasi mingguan oleh model menunggu convAi.
 - Tes: `tests/companion-metrics.test.ts` (5). Total 734 lulus.
+
+## Fase 3B: menu Prospek, bagian pertama (11 Des 2026)
+- Migrasi lokal `202612160001_agent_prospect.sql` (tabel `agent_prospect`, isi terenkripsi). **Belum diterapkan ke produksi.** Tanpa migrasi, menu Prospek kosong dan pendaftaran gagal dengan pesan jelas.
+- Prospek = satu lead lokal (proyek dan perusahaan dari lead terbaru organisasi, belum ada panggilan ke SkorPintar) + kontak berstatus menunggu persetujuan + catatan di `lib/v4/companion/prospect.ts`.
+- Pendaftaran: centang "pemilik nomor sudah memberi nomor" dan sumber wajib; duplikat, nomor tidak sah, nomor sudah terdaftar, dan nomor pernah STOP ditolak dengan alasan.
+- Pesan pertama (templat `prospect_opening`, menyebut sumber) ditahan sampai pemilik menyalakan `prospectApproved` (legal, bawaan mati), dilepas paling banyak `coldPerDay` per hari. Balas YA membuka percakapan; tanpa balasan tindak lanjut H+1 dan H+3, H+4 tercatat tidak merespons; menolak atau STOP menghentikan.
+- KTP baru diminta setelah prospek membalas sesudah setuju (konsultasi awal dulu).
+- `recommend.ts`: `recommendPath` deterministik (Kol 3-5 aktif lalu pelunasan, riwayat tipis lalu menabung, ingin segera dan mampu lalu sewa, selain itu tim). Ambang riwayat tipis 12 bulan, sementara. `prospect-slik.ts` mengirim hasil SLIK pertama tanpa nominal, kreditur, atau Kol.
+- Tab Prospek di Agen pendamping: corong, tabel (Ambil alih, Jeda, Hentikan), pendaftaran tempel atau CSV, peringatan risiko pemblokiran Baileys. Corong prospek masuk ke tab Kinerja.
+- **Belum dikerjakan di 3B:** pembuatan draf SkorPintar saat KTP prospek diterima (runner belum membuat draf; jalur KTP akan gagal dan eskalasi ke admin), pengisian data lewat obrolan dan pemetaan 14 indikator, pesan lokasi dan koordinat proyek, surat otomatis dari prospek, simulator ujung ke ujung, jalur Cloud API, ambang di tab Aturan, biaya token per prospek, satu BI per NIK lintas lead.
+- Tes: `tests/companion-prospect.test.ts` (8). Total 742 lulus.

@@ -14,9 +14,11 @@ import { runLevels } from "../companion/autonomy-admin";
 import { extractFacts, mergeFacts } from "../companion/memory";
 import { asksForHuman, asksIfBot } from "../companion/persona";
 import { handleOpeningReply, isPembukaan, openingFollowUps } from "../companion/opening";
+import { handleProspectReply, isProspek, prospectFollowUps, releaseProspects, syncFunnel } from "../companion/prospect";
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
 import { claimsPayoff, openDebtTasks, receivePayoffProof } from "../companion/payoff";
 import { slikCycle } from "../companion/slik-cycle";
+import { prospectSlikCycle } from "../companion/prospect-slik";
 import type { BiRunner } from "../companion/bi-flow";
 import { askKtpCycle, handleKtpInbound, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
@@ -43,8 +45,12 @@ export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner }
   await syncContacts(store, now);
   await autoResume(store, now);
   await openingFollowUps(store, now);
+  await releaseProspects(store, now).catch(() => {});
+  await prospectFollowUps(store, now).catch(() => {});
+  await syncFunnel(store, now).catch(() => {});
   await runLevels(store, now).catch(() => {});
   await slikCycle(store, now, deps.bi).catch(() => {});
+  await prospectSlikCycle(store, now).catch(() => {});
   await askKtpCycle(store, now).catch(() => {});
   await ktpPipeline(store, now, deps.bi).catch(() => {});
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.
@@ -162,7 +168,7 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
         await change(store, a, { status: "dibatalkan", reason: "Identitas sudah terkonfirmasi." });
         continue;
       }
-      if (!optedIn(consent) && !(opening && isPembukaan(consent))) {
+      if (!optedIn(consent) && !(opening && (isPembukaan(consent) || isProspek(consent)))) {
         await change(store, a, { status: "ditahan", reason: "Nomor belum opt-in atau sudah berhenti." });
         continue;
       }
@@ -279,6 +285,8 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   }
   // Kontak pembukaan (nasabah eksisting): hanya konfirmasi identitas yang diproses, tidak ada jalur lain.
   if (isPembukaan(consent)) return handleOpeningReply(store, consent, msg.text ?? "", now);
+  // Prospek yang belum membalas YA: hanya persetujuan dihubungi yang diproses.
+  if (isProspek(consent)) return handleProspectReply(store, consent, msg.text ?? "", now);
   if (!optedIn(consent)) return "recorded" as const;
   const settings = await store.settings();
   const { enabled, mode } = settings;

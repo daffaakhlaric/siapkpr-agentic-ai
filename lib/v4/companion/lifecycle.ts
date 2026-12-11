@@ -34,6 +34,8 @@ export type StageContext = {
   stopped?: ReadonlySet<string>;
   /** lead_id yang kelulusannya sudah dikonfirmasi admin (Fase 5) */
   graduated?: ReadonlySet<string>;
+  /** lead_id prospek (Fase 3B) yang belum punya program berjalan */
+  prospects?: ReadonlySet<string>;
 };
 
 /** Surat program (Save to Own, pelunasan, Save to Own terpadu) yang belum selesai diverifikasi. */
@@ -51,6 +53,7 @@ export function stageOf(c: Customer, _today: string, ctx: StageContext = {}): St
   if (programs.length && programs.every((p) => p.status === "completed")) return ctx.graduated?.has(c.lead_id) ? "lulus" : "menuju_lulus";
   if (letterOpen(c)) return "surat";
   if (programs.some((p) => p.status === "active")) return "berjalan";
+  if (ctx.prospects?.has(c.lead_id)) return "prospek";
   return "onboarding";
 }
 

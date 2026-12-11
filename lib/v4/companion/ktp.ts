@@ -37,6 +37,9 @@ export async function askForKtp(store: AgentStore, c: Customer, now: Date) {
   if (!optedIn(consent) || consent!.paused) return false;
   if ((await store.slik(c.lead_id).catch(() => [])).length || c.bi_consent_expires) return false; // sudah pernah diperiksa
   if ((c.state?.programs ?? []).some((p) => p.status !== "draft")) return false;
+  // Prospek: konsultasi awal dulu. KTP baru diminta setelah prospek membalas sesudah menyatakan setuju.
+  const pr = (await store.prospects()).find((p) => p.lead_id === c.lead_id);
+  if (pr && !(await store.messages()).some((m) => m.lead_id === c.lead_id && m.direction === "in" && !!pr.funnel.consented_at && m.at > pr.funnel.consented_at)) return false;
   const draft = await draftMessage(store, "ktp_notice", { nama: firstName(c.name) });
   const row = await queueMessage(store, { lead_id: c.lead_id, kind: "ktp_notice" as NewAction["kind"], trigger: "Minta KTP untuk SLIK", dedupe_key: noticeKey(c.lead_id), status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: {}, recipient: "customer", reply: false, not_after: wibDate(new Date(now.getTime() + 3 * DAY)) }, now);
   return !!row;

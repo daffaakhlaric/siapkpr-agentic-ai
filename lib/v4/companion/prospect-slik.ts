@@ -1,0 +1,27 @@
+// Mengirim hasil SLIK pertama ke prospek (Fase 3B langkah 5). Hanya membaca hasil yang sudah ada; tidak pernah memicu pemeriksaan berbayar.
+import { wibDate } from "../agent/policy";
+import { draftMessage, queueMessage } from "../agent/queue";
+import type { AgentStore } from "../agent/store";
+import { firstName, optedIn } from "../agent/tools";
+import { PATH_LABEL, recommendPath, slikFacts, slikMessageVars } from "./recommend";
+
+export async function prospectSlikCycle(store: AgentStore, now: Date) {
+  const s = await store.settings();
+  if (!s.enabled) return 0;
+  const [prospects, customers] = await Promise.all([store.prospects(), store.customers()]);
+  let n = 0;
+  for (const p of prospects.filter((x) => x.status === "aktif" && !x.path)) {
+    const consent = await store.consent(p.lead_id);
+    if (!optedIn(consent) || consent!.paused) continue;
+    const latest = (await store.slik(p.lead_id).catch(() => []))[0];
+    if (!latest) continue;
+    const facts = slikFacts(latest.raw, wibDate(now));
+    const path = recommendPath(facts);
+    const c = customers.find((x) => x.lead_id === p.lead_id);
+    const draft = await draftMessage(store, "prospect_slik_result", { nama: firstName(p.nickname ?? c?.name ?? "") || "Kak", ...slikMessageVars(facts, path) });
+    const row = await queueMessage(store, { lead_id: p.lead_id, kind: "program_update", trigger: "Hasil SLIK prospek", dedupe_key: `prospect-slik:${p.lead_id}`, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: { prospect: true, path }, recipient: "customer", reply: false, not_after: wibDate(new Date(now.getTime() + 3 * 86_400_000)) }, now);
+    await store.saveProspect({ ...p, path: PATH_LABEL[path], funnel: { ...p.funnel, slik_at: p.funnel.slik_at ?? latest.at } });
+    if (row) n++;
+  }
+  return n;
+}

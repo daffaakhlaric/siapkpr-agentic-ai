@@ -6,6 +6,7 @@ import { emptyState, transition, type State } from "../engine";
 import { upgradeRules } from "../rac";
 import { findProject, type PropertyProject } from "../projects";
 import type { KnowledgeVersion } from "../companion/knowledge";
+import type { Prospect } from "../companion/prospect";
 import { normalizePhone } from "./inbound";
 import { defaultSettings } from "./policy";
 import { agentTransactions, type AgentStore } from "./store";
@@ -230,6 +231,30 @@ export class SupabaseStore implements AgentStore {
       if (["42P01", "PGRST205"].includes(error.code)) throw new AgentNotMigratedError("Tabel ingatan belum ada. Terapkan migrasi 202612150001_agent_memory.sql.");
       throw new Error("Data ingatan gagal disimpan.");
     }
+  }
+  async prospects(): Promise<Prospect[]> {
+    try {
+      return (await this.all("agent_prospect", "lead_id,data")).flatMap((r: any) => { try { return [{ ...decrypt<Prospect>(String(r.data)), lead_id: r.lead_id as string }]; } catch { return []; } });
+    } catch (e) {
+      if (e instanceof AgentNotMigratedError) return []; // menu Prospek mati sampai migrasi dijalankan
+      throw e;
+    }
+  }
+  async saveProspect(p: Prospect) {
+    const { error } = await this.db.from("agent_prospect").upsert({ organization_id: this.org, lead_id: p.lead_id, data: encrypt(p), updated_at: new Date().toISOString() }, { onConflict: "organization_id,lead_id" });
+    if (error) {
+      if (["42P01", "PGRST205"].includes(error.code)) throw new AgentNotMigratedError("Tabel prospek belum ada. Terapkan migrasi 202612160001_agent_prospect.sql.");
+      throw new Error("Data prospek gagal disimpan.");
+    }
+  }
+  /** Draf lead lokal memakai proyek dan perusahaan dari lead terbaru organisasi; belum ada panggilan ke SkorPintar. */
+  async createProspectLead(name: string): Promise<string> {
+    const { data: ref, error: e1 } = await this.db.from("leads").select("project_id,company_id").eq("organization_id", this.org).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    check(e1, "leads");
+    if (!ref) throw new Error("Belum ada lead di organisasi ini sebagai acuan proyek. Buat satu draf lead dulu.");
+    const { data, error } = await this.db.from("leads").insert({ organization_id: this.org, name, project_id: ref.project_id, company_id: ref.company_id }).select("id").single();
+    check(error, "leads");
+    return String((data as { id: string }).id);
   }
   async knowledgeVersions(): Promise<KnowledgeVersion[]> {
     try {

@@ -24,6 +24,7 @@ export function PerformanceCards() {
               <Stat label="Tingkat lulus" value={show(d.metrics.graduation.rate)} note={`${d.metrics.graduation.graduated} lulus dari ${d.metrics.graduation.completed} program selesai`} />
               <Stat label="Nomor eksisting" value={String(d.metrics.existing.total)} note={`${d.metrics.existing.optedIn} terkonfirmasi, ${d.metrics.existing.pending} menunggu konfirmasi, ${d.metrics.existing.stopped} berhenti`} />
             </Grid>
+            {d.funnel?.[0]?.count > 0 && <Notice>Corong prospek: {d.funnel.map((f: any) => f.label + " " + f.count).join(" → ")}. Biaya model per prospek belum dicatat.</Notice>}
             <Notice>Sebelum vs sesudah agen aktif memakai pesan keluar pertama agen sebagai batas per nasabah; ini perbandingan kasar, bukan uji sebab-akibat.</Notice>
             {d.metrics.unavailable.length > 0 && <Notice tone="warn">Belum bisa dihitung: {d.metrics.unavailable.join("; ")}.</Notice>}
           </Card>

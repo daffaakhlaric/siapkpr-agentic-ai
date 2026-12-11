@@ -16,6 +16,7 @@ import { createBiRunner } from "@/lib/v4/agent/bi-runner";
 import { executeBiCheck } from "@/lib/v4/companion/bi-flow";
 import { computeMetrics } from "@/lib/v4/companion/metrics";
 import { isPembukaan } from "@/lib/v4/companion/opening";
+import { SOURCES, funnelCounts, prospectStage, registerProspects } from "@/lib/v4/companion/prospect";
 import { customerNote } from "@/lib/v4/companion/notes";
 import { confirmGraduation, graduationList, slikOf } from "@/lib/v4/companion/slik-cycle";
 import { lettersForAdmin } from "@/lib/v4/companion/letters";
@@ -168,6 +169,16 @@ export async function GET(req: Request) {
         const board = companionBoard(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped, graduated: new Set(settings.graduated ?? []), risk: { medium: settings.riskMedium, high: settings.riskHigh } });
         return ok({ migrated: true, settings, ...board, planned, letters: lettersForAdmin(customers), graduation: await graduationList(store, customers, today), biWaiting: actions.filter((a) => (a.kind === ("ktp_job" as never) && (a.data.step === "ready_check")) || (a.dedupe_key.startsWith("slik-recheck:") && a.data.runnable === true && !a.data.done)).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id ?? "") ?? "Nasabah", kind: a.kind === ("ktp_job" as never) ? "ktp" : "recheck", why: a.reason ?? "" })), docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
       }
+      if (resource === "prospects") {
+        const [settings, prospects, consents, messages, customers, actions] = await Promise.all([store.settings(), store.prospects(), store.consents(), store.messages(), store.customers(), store.actions()]);
+        const rows = prospects.map((p) => {
+          const consent = consents.find((x) => x.lead_id === p.lead_id) ?? null;
+          const last = messages.filter((m) => m.lead_id === p.lead_id).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
+          const next = actions.filter((a) => a.lead_id === p.lead_id && a.recipient === "customer" && ["disetujui", "ditahan", "diusulkan"].includes(a.status)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
+          return { lead_id: p.lead_id, name: p.nickname ?? customers.find((x) => x.lead_id === p.lead_id)?.name ?? "Prospek", source: SOURCES[p.source]?.label ?? p.source, project: p.project, stage: prospectStage(p, consent), status: consent?.opted_out_at ? "berhenti" : p.status, paused: !!consent?.paused, path: p.path ?? null, registered_at: p.funnel.registered_at ?? null, last: last ? { at: last.at, direction: last.direction } : null, next: next ? { text: next.trigger, held: next.status === "ditahan" ? next.reason : null } : null };
+        });
+        return ok({ migrated: true, approved: settings.prospectApproved, coldPerDay: settings.coldPerDay, sources: Object.entries(SOURCES).map(([key, v]) => ({ key, label: v.label })), funnel: funnelCounts(prospects), rows: rows.sort((a, b) => String(b.registered_at).localeCompare(String(a.registered_at))).slice(0, 300) });
+      }
       if (resource === "performance") {
         const [settings, actions, messages, customers, consents] = await Promise.all([store.settings(), store.actions(), store.messages(), store.customers(), store.consents()]);
         const today = wibDate(new Date());
@@ -181,7 +192,7 @@ export async function GET(req: Request) {
           const n = customerNote(cu, today, { messages, actions, cmp: s.cmp, lastOut, lastIn, limit: { medium: settings.riskMedium, high: settings.riskHigh } });
           if (n) notes.push(n);
         }
-        return ok({ migrated: true, metrics: computeMetrics({ actions, messages, customers, consents, graduated, now: new Date(), isPembukaan }), notes: notes.slice(0, 100) });
+        return ok({ migrated: true, funnel: funnelCounts(await store.prospects()), metrics: computeMetrics({ actions, messages, customers, consents, graduated, now: new Date(), isPembukaan }), notes: notes.slice(0, 100) });
       }
       if (resource === "overview") {
         const [settings, policyRows, actions, messages, customers] = await Promise.all([store.settings(), store.policies(), store.actions(), store.messages(), store.customers()]);
@@ -295,7 +306,7 @@ export async function GET(req: Request) {
 }
 
 const body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("settings"), slikNoticeApproved: z.boolean().optional(), autoBi: z.object({ enabled: z.boolean(), perDay: z.number().int().min(0).max(200), perMonth: z.number().int().min(0).max(5000) }).optional(), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), reliefPolicy: z.object({ enabled: z.boolean(), maxDays: z.number().int().min(1).max(14), oncePerProgram: z.boolean() }).optional(), openingApproved: z.boolean().optional(), waveSize: z.number().int().min(1).max(200).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
+  z.object({ action: z.literal("settings"), prospectApproved: z.boolean().optional(), slikNoticeApproved: z.boolean().optional(), autoBi: z.object({ enabled: z.boolean(), perDay: z.number().int().min(0).max(200), perMonth: z.number().int().min(0).max(5000) }).optional(), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), reliefPolicy: z.object({ enabled: z.boolean(), maxDays: z.number().int().min(1).max(14), oncePerProgram: z.boolean() }).optional(), openingApproved: z.boolean().optional(), waveSize: z.number().int().min(1).max(200).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
   z.object({ action: z.literal("ai-save"), base_url: z.string().max(300), model: z.string().max(120), api_key: z.string().max(400).optional(), clear_key: z.boolean().optional() }),
   z.object({ action: z.literal("project-save"), project: projectSchema }),
   z.object({ action: z.literal("proof-validate"), id: z.uuid(), amount: z.number().int().positive(), date: z.iso.date() }),
@@ -318,6 +329,8 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("inbox-read"), lead_id: z.uuid() }),
   z.object({ action: z.literal("labels"), lead_id: z.uuid(), labels: z.array(z.string().max(60)).max(20) }),
   z.object({ action: z.literal("optin"), lead_id: z.uuid(), phone: z.string().max(30), source: z.string().min(3).max(200) }),
+  z.object({ action: z.literal("prospects-import"), dry: z.boolean(), attested: z.boolean(), rows: z.array(z.object({ phone: z.string().max(30), nickname: z.string().max(40).nullish(), source: z.string().max(40).nullish(), project: z.string().max(120).nullish() })).min(1).max(500) }),
+  z.object({ action: z.literal("prospect-pause"), lead_id: z.uuid(), pause: z.boolean() }),
   z.object({ action: z.literal("number-set"), lead_id: z.uuid(), phone: z.string().max(30) }),
   z.object({ action: z.literal("numbers-import"), dry: z.boolean(), rows: z.array(z.object({ lead_id: z.uuid().or(z.string().max(60)), phone: z.string().max(30) })).min(1).max(500) }),
   z.object({ action: z.literal("wave-release") }),
@@ -387,6 +400,12 @@ async function act(c: Context, v: z.infer<typeof body>) {
       return { labels };
     }
     case "optin": return optIn(store, v.lead_id, v.phone, v.source, c.user, now);
+    case "prospects-import": return { result: await registerProspects(store, v.rows, { attested: v.attested, dry: v.dry }, c.user, now) };
+    case "prospect-pause": {
+      const cur = await store.consent(v.lead_id);
+      if (!cur) throw new HttpError(404, "Prospek tidak ditemukan.");
+      return store.saveConsent({ ...cur, paused: v.pause, paused_reason: v.pause ? "Dijeda admin" : null });
+    }
     case "number-set": return void (await startOpening(store, v.lead_id, v.phone, c.user, now));
     case "numbers-import": return { result: await importNumbers(store, v.rows, { dry: v.dry }, c.user, now) };
     case "bi-run": {

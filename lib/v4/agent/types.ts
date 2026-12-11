@@ -48,6 +48,8 @@ export type Settings = {
   convAi: boolean;
   /** teks pembukaan nasabah eksisting sudah disetujui legal; selama false tidak ada gelombang yang bisa dilepas */
   openingApproved: boolean;
+  /** teks pembukaan prospek (menyebut sumber nomor) sudah disetujui legal; selama false pembukaan prospek tidak dilepas */
+  prospectApproved: boolean;
   /** pesan panjang dipecah jadi gelembung pendek dengan indikator mengetik, dan pembuka divariasikan */
   humanize: boolean;
   /** batas keringanan yang boleh ditawarkan Jennie: geser tanggal setor */

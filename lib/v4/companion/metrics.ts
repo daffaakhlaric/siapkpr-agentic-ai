@@ -74,6 +74,6 @@ export function computeMetrics(i: { actions: AgentAction[]; messages: Message[];
     graduation: { graduated, completed, rate: { value: pct(graduated, completed), n: completed } },
     existing: { total: i.consents.length, optedIn: i.consents.filter((c) => !!c.opted_in_at && !c.opted_out_at).length, pending: i.consents.filter((c) => i.isPembukaan(c)).length, stopped: i.consents.filter((c) => !!c.opted_out_at).length },
     gate: { pemetaan, jawaban: { status: "belum", reason: "Belum ada pencatatan persetujuan admin atas jawaban agen; ambang 90% belum bisa diukur." } },
-    unavailable: ["Waktu dokumen masuk sampai terpetakan (waktu pemetaan tidak dicatat)", "Waktu ke lulus (tanggal lulus tidak dicatat)", "Corong prospek (menu Prospek belum ada)", "Biaya model per nasabah (token model tidak dicatat)"],
+    unavailable: ["Waktu dokumen masuk sampai terpetakan (waktu pemetaan tidak dicatat)", "Waktu ke lulus (tanggal lulus tidak dicatat)", "Biaya model per nasabah (token model tidak dicatat)"],
   };
 }

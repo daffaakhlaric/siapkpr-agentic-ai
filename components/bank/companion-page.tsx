@@ -15,6 +15,7 @@ import { DocQueue } from "./doc-queue";
 import { KnowledgeCard } from "./knowledge-card";
 import { LevelsCard, PersonaCard, ReliefPolicyCard } from "./jennie-cards";
 import { NumbersTab } from "./numbers-tab";
+import { ProspectsTab } from "./prospects-tab";
 import { PerformanceCards } from "./performance-cards";
 import { Badge, Button, Card, Empty, Field, Fields, Grid, Input, Notice, PageHeader, Pills, QueryState, Sheet, Skeleton, Stat, TextLink, fmtNum } from "./ui";
 
@@ -22,6 +23,7 @@ export const companionTabs = [
   ["hari-ini", "Hari ini"],
   ["nasabah", "Nasabah dalam program"],
   ["dokumen", "Dokumen masuk"],
+  ["prospek", "Prospek"],
   ["nomor", "Nomor nasabah"],
   ["aturan", "Aturan"],
   ["kinerja", "Kinerja"],
@@ -327,6 +329,7 @@ function Body({ tab }: { tab: CompanionTab }) {
 
   if (tab === "nasabah") return <><QueryState q={companion} />{c?.columns && <Board board={c} />}</>;
   if (tab === "dokumen") return <DocQueue />;
+  if (tab === "prospek") return <ProspectsTab />;
   if (tab === "nomor") return <NumbersTab />;
 
   return (

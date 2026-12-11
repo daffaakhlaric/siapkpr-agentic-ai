@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import type { Fact } from "../companion/memory";
 import type { KnowledgeVersion } from "../companion/knowledge";
+import type { Prospect } from "../companion/prospect";
 import { transition, type State } from "../engine";
 import { defaultSettings } from "./policy";
 import type { NewRun, PlaybookRow, Run } from "./playbooks";
@@ -65,6 +66,11 @@ export interface AgentStore {
   /** waktu semua hasil BI Checking debitur, terlama dulu (tanpa membuka isinya) */
   slikTimes(leadId: string): Promise<string[]>;
   saveMemory(leadId: string, facts: Fact[]): Promise<void>;
+  /** prospek terdaftar (Fase 3B); kosong bila tabel belum dimigrasi */
+  prospects(): Promise<Prospect[]>;
+  saveProspect(p: Prospect): Promise<void>;
+  /** lead lokal untuk prospek (draf, belum ada di SkorPintar); mengembalikan lead_id */
+  createProspectLead(name: string): Promise<string>;
   knowledgeVersions(): Promise<KnowledgeVersion[]>;
   saveKnowledgeVersion(v: KnowledgeVersion): Promise<void>;
   deleteKnowledgeVersion(version: number): Promise<void>;
@@ -161,6 +167,17 @@ export class MemoryStore implements AgentStore {
   async slik(leadId: string) { return structuredClone(this.slikRows.get(leadId) ?? []).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 2); }
   async memory(leadId: string) { return structuredClone(this.memoryRows.get(leadId) ?? []); }
   async saveMemory(leadId: string, facts: Fact[]) { this.memoryRows.set(leadId, structuredClone(facts)); }
+  prospectRows: Prospect[] = [];
+  async prospects() { return structuredClone(this.prospectRows); }
+  async saveProspect(p: Prospect) {
+    const i = this.prospectRows.findIndex((x) => x.lead_id === p.lead_id);
+    if (i < 0) this.prospectRows.push(structuredClone(p)); else this.prospectRows[i] = structuredClone(p);
+  }
+  async createProspectLead(name: string) {
+    const lead_id = "p" + ++this.seq;
+    this.customerRows.push({ lead_id, name, state: null, accounts: [], bi_consent_expires: null } as never);
+    return lead_id;
+  }
   async knowledgeVersions() { return structuredClone(this.knowledgeRows); }
   async saveKnowledgeVersion(v: KnowledgeVersion) {
     this.knowledgeRows = [...this.knowledgeRows.filter((x) => x.version !== v.version), structuredClone(v)].sort((a, b) => a.version - b.version);
