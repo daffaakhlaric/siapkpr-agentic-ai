@@ -30,7 +30,7 @@ async function ready() {
   await prospectSlikCycle(store, at("2026-12-11T10:00:00"));
   await dispatch(store, t, at("2026-12-12T09:30:00")); // hasil SLIK baru boleh keluar 24 jam setelah pesan pembuka; pertanyaan profil menyusul besoknya
   // Jawaban program sudah ada (diuji terpisah): pertanyaan pertama kembali ke pendidikan.
-  { const p = (await store.prospects())[0]; await store.saveProspect({ ...p, program: { period: 3 } }); }
+  { const p = (await store.prospects())[0]; await store.saveProspect({ ...p, program: { period: 3, bank: "NOBU", developer: "Perumahan Contoh" } }); }
   await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { expenses: 3_000_000 }, co_borrower: {}, statements: [], property: { price: 600_000_000, target: 60_000_000 }, payment_inputs: {} } } as never);
   // Setelah hasil SLIK, prospek menyatakan setuju mengikuti program; baru profil ditanyakan.
   await handleInbound(store, reply("ya"), at("2026-12-12T09:40:00"));
@@ -248,15 +248,15 @@ test("rantai program: data lengkap, agen menyusun draf program dan SP termasuk u
   assert.ok(!r.t.sent.some((m) => /Pernyataan/i.test(m.text) && /tanda tangan/i.test(m.text)), "SP belum dikirim ke nasabah");
 });
 
-test("program tidak dibuat bila proyek belum dipastikan: masuk admin dengan alasan", async () => {
+test("program tidak dibuat bila bank atau perumahan belum diketahui: masuk admin dengan alasan", async () => {
   const r = await atPoints();
   r.store.snapshotRows.set(`${r.lead}:credits-borrower`, { credits: [] });
   await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
   await send(r.store, r.t, "keliling");
   const p = (await r.store.prospects())[0];
-  await r.store.saveProspect({ ...p, project: null });
+  await r.store.saveProspect({ ...p, project: null, program: { ...p.program, bank: undefined, developer: undefined } });
   await plan(r.store, at("2026-12-14T10:00:00"));
   const c = r.store.customerRows.find((x) => x.lead_id === r.lead)!;
   assert.equal(c.state!.programs.some((x) => x.kind === "sto"), false);
-  assert.match(r.store.actionRows.find((a) => a.dedupe_key.startsWith(`program-build:${r.lead}`))!.reason!, /Proyek incaran belum dipastikan/);
+  assert.match(r.store.actionRows.find((a) => a.dedupe_key.startsWith(`program-build:${r.lead}`))!.reason!, /Bank program atau nama perumahan belum diketahui/);
 });

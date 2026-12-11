@@ -53,7 +53,7 @@ const startDate = (months: number, today: string) => {
   return d.toISOString().slice(0, 10);
 };
 
-type Ctx = { prop: Person; prospect: Prospect | undefined };
+type Ctx = { prop: Person; prospect: Prospect | undefined; /** proyek incaran ada di master proyek lengkap dengan bank dan developer */ known: boolean };
 type Field = { key: string; ask: string; scope?: "property" | "prospect"; blank: (p: Person, x: Ctx) => boolean; parse: (text: string, today: string) => Patch | "unknown" | null; /** isian titik peta: dijawab dengan berbagi lokasi atau alamat teks */ point?: "home_point" | "office_point" };
 const EDU = ["S2 atau S3", "S1 atau D4", "SMA, SMK, atau D3", "SMP atau SD"], EDU_V = ["postgraduate", "bachelor", "highschool", "basic"];
 const MAR = ["Belum menikah", "Menikah", "Cerai atau janda/duda"], MAR_V = ["single", "married", "widowed"];
@@ -87,6 +87,14 @@ export const FIELDS: Field[] = [
   { key: "target", scope: "property", ask: "Berapa dana uang muka (DP) yang ingin Kakak siapkan? Misalnya 60 juta.", blank: (_p, x) => !has(x.prop.target), parse: (t) => {
     const n = parseBesar(t, 1_000_000, 5_000_000_000);
     return n === null ? null : { target: n };
+  } },
+  { key: "developer", scope: "prospect", ask: "Perumahan atau proyek mana yang Kakak incar? Tulis nama perumahannya saja.", blank: (_p, x) => !x.known && !has(x.prop.project) && !has(x.prospect?.project) && !has(x.prospect?.program?.developer), parse: (t) => {
+    const v = t.trim().replace(/\s+/g, " ");
+    return v.length >= 3 && v.length <= 120 && /[a-z]/i.test(v) ? { developer: v } : null;
+  } },
+  { key: "bank", scope: "prospect", ask: "Bank mana yang Kakak incar untuk KPR-nya? Misalnya BTN atau NOBU.", blank: (_p, x) => !x.known && !has(x.prospect?.program?.bank), parse: (t) => {
+    const v = t.trim().replace(/\s+/g, " ");
+    return v.length >= 2 && v.length <= 60 && /[a-z]/i.test(v) ? { bank: v.toUpperCase() } : null;
   } },
   { key: "education", ask: "Pendidikan terakhir Kakak yang mana?\n" + numbered(EDU) + "\nBalas dengan nomornya.", blank: (p) => !has(p.education), parse: (t) => {
     const i = pick(t, 4);
@@ -159,7 +167,10 @@ async function ctxFor(store: AgentStore, c: Customer): Promise<Ctx> {
   const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
   let prop: Person = {};
   try { prop = fresh.state ? (initialEnrichment(fresh.state).property as Person) : {}; } catch { prop = {}; }
-  return { prop, prospect: (await store.prospects()).find((x) => x.lead_id === c.lead_id) };
+  const prospect = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
+  const want = String(prop.project || prospect?.project || "").trim().toLowerCase();
+  const found = (await store.projects().catch(() => [])).find((x) => x.id === prop.master_id || (want && x.name.trim().toLowerCase() === want));
+  return { prop, prospect, known: !!(found?.bank_name?.trim() && found?.developer?.trim()) };
 }
 const today = (now: Date) => jakartaDate(now);
 

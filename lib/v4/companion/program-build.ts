@@ -38,8 +38,10 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const projects = await store.projects().catch(() => []);
   const want = String(e.property?.project || p.project || "").trim().toLowerCase();
   const project = projects.find((x) => x.id === e.property?.master_id) ?? (want ? projects.find((x) => x.name.trim().toLowerCase() === want) : undefined);
-  if (!project) return { ok: false, reason: "Proyek incaran belum dipastikan. Pilih proyeknya di detail lead (tab Properti) supaya bank dan developer di SP benar." };
-  if (!project.bank_name?.trim() || !project.developer?.trim()) return { ok: false, reason: `Master proyek "${project.name}" belum punya bank program atau developer.` };
+  // Master proyek tidak wajib (sama seperti wizard): tanpa master, bank dan perumahan dari jawaban nasabah.
+  const bank = (project?.bank_name?.trim() || p.program?.bank?.trim() || "");
+  const developer = (project?.developer?.trim() || p.program?.developer?.trim() || String(e.property?.project || p.project || "").trim());
+  if (!bank || !developer) return { ok: false, reason: "Bank program atau nama perumahan belum diketahui. Lengkapi di tab Program Save to Own." };
   // Utang dari SLIK: debitur dan pasangan (utang pasangan ikut masuk SP).
   for (const owner of ["borrower", "co_borrower"] as const) {
     const snap = (await store.snapshot(lead, `credits-${owner}`)) as { credits?: unknown[] } | null;
@@ -55,8 +57,8 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const profile = state.profiles.find((x) => x.owner === "borrower") ?? { salary: Number(b.salary) || 0, additional: Number(b.additional) || 0, expenses: Number(b.expenses) || 0 };
   const budget = stoBudget(profile, open.reduce((a, o) => a + (o.monthly || 0), 0));
   const month = firstMonth(DEPOSIT_DAY, today);
-  const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: price, budget, bank: project.bank_name, debts: prioritizeDebts(debts) });
-  const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: price, bank: project.bank_name, developer: project.developer, rows: plan.rows });
+  const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: price, budget, bank, debts: prioritizeDebts(debts) });
+  const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: price, bank, developer, rows: plan.rows });
   const programId = [...saved.state.programs].reverse().find((x) => x.kind === "sto" && x.status === "draft")?.id;
   if (!programId) return { ok: false, reason: "Program tidak terbaca setelah disimpan." };
   // SP: isian dari KTP (OCR SkorPintar) dan profil, sama dengan "buat SP otomatis" di layar program.
