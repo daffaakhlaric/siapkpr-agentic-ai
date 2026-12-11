@@ -1,5 +1,6 @@
 // Langkah intake SkorPintar (upload KTP, OCR, BI Checking berbayar, finalisasi) yang dipakai route admin DAN agen pendamping.
 // Dipindahkan apa adanya dari app/api/v2/route.ts supaya pagar token, idempotensi, otorisasi ulang, dan audit hanya ada di satu tempat.
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { encrypt, decrypt } from "@/lib/v2/crypto";
 import { ProviderError } from "@/lib/v2/skorpintar";
@@ -385,4 +386,29 @@ export async function runIntake(c: Context, id: string, l: Awaited<ReturnType<ty
           return { result, lead_id: id };
         }
       }
+}
+
+/** Kunci permintaan tetap per lead (bentuk UUID) supaya pembuatan draf prospek aman diulang tanpa membuat draf ganda. */
+export function draftKey(leadId: string) {
+  const h = createHash("sha256").update(`prospect-draft:${leadId}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/**
+ * Membuat draf SkorPintar untuk lead lokal yang belum punya `external_id` (prospek dari WhatsApp). Gratis; token baru dipotong saat BI Checking.
+ * Sama dengan "create-draft" di route v2 kecuali lead-nya sudah ada. Idempoten lewat draftKey. Mengembalikan lead yang sudah terhubung.
+ */
+export async function ensureDraft(c: Context, leadId: string, api: Api) {
+  const l = await lead(c, leadId);
+  if (l.external_id) return l;
+  const profile = await api.profile();
+  const p = z.object({ company_id: z.string(), project_ids: z.array(z.string()) }).parse(profile.data);
+  if (p.company_id !== l.company_id || !p.project_ids.includes(l.project_id)) throw new HttpError(403, "Proyek atau perusahaan prospek tidak termasuk akses koneksi SkorPintar.");
+  await operation(c, leadId, "create-draft", draftKey(leadId), async () => {
+    const r = await api.draft(l.project_id, l.company_id);
+    await snapshot(c, leadId, "detail", r.data.lead);
+    await update(c, "leads", leadId, { external_id: r.data.lead.lead_id, intake_status: r.data.lead.lifecycle_status || "draft", next_action: r.data.lead.pipeline?.next_action || null });
+    return { id: leadId };
+  });
+  return lead(c, leadId);
 }

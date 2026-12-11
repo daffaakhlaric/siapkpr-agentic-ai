@@ -1,8 +1,8 @@
 // Pelaksana SkorPintar nyata untuk agen: memakai runIntake yang sama dengan route admin (pagar token, idempotensi, audit),
 // atas nama akun agen (WA_AGENT_USER_ID). Tidak dipakai di tes; tes memakai BiRunner tiruan.
 import { encrypt } from "@/lib/v2/crypto";
-import { runIntake } from "@/lib/v2/intake";
-import { HttpError, audit, connector, insert, lead, snapshot, type Context } from "@/lib/v2/server";
+import { ensureDraft, runIntake } from "@/lib/v2/intake";
+import { HttpError, audit, connector, insert, lead, snapshot, update, type Context } from "@/lib/v2/server";
 import { ProviderError } from "@/lib/v2/skorpintar";
 import type { BiRunner } from "../companion/bi-flow";
 
@@ -15,6 +15,8 @@ export function createBiRunner(db: unknown, org: string, userId: string, role = 
   };
   return {
     async upload(leadId, path, key) {
+      // Prospek dari WhatsApp baru punya lead lokal: draf SkorPintar (gratis) dibuat saat KTP pertama diterima.
+      await ensureDraft(c, leadId, await connector(c));
       const { l, api } = await ctx(leadId);
       await runIntake(c, leadId, l, "upload-ktp", "borrower", { path, request_key: key }, api);
       const runs = (await api.ocrRuns(l.external_id!)).data.ocr_runs as { id: string; scope?: string; extracted_fields?: Record<string, unknown> }[];
@@ -26,6 +28,12 @@ export function createBiRunner(db: unknown, org: string, userId: string, role = 
     async confirm(leadId, runId, key) {
       const { l, api } = await ctx(leadId);
       await runIntake(c, leadId, l, "ocr-confirm", "borrower", { ocr_run_id: runId, corrections: {}, request_key: key }, api);
+      // Nama lead pengganti sementara ("Prospek ····1234") diganti nama di KTP yang sudah dikonfirmasi nasabah sendiri.
+      if (/^Prospek ····/.test(l.name)) {
+        const run = ((await api.ocrRuns(l.external_id!)).data.ocr_runs as { id: string; extracted_fields?: Record<string, unknown> }[]).find((r) => r.id === runId);
+        const name = String(run?.extracted_fields?.name ?? run?.extracted_fields?.nama ?? "").trim();
+        if (name) await update(c, "leads", leadId, { name: name.slice(0, 120) });
+      }
     },
     async check(leadId, o) {
       const { l, api } = await ctx(leadId);
