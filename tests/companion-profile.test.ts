@@ -86,14 +86,14 @@ test("tanya satu per satu, simpan sebagai draf, tidak menimpa isian yang sudah a
   // isian yang sudah ada tidak ditanya dan tidak ditimpa
   await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { education: "basic", expenses: 3_000_000 }, co_borrower: {}, statements: [], property: { price: 600_000_000, target: 60_000_000 }, payment_inputs: {} } } as never).catch(() => null);
   await flush(store, t, "2026-12-13T10:30:00");
-  assert.ok(t.sent.some((m) => /Status pernikahan|Pendidikan terakhir/.test(m.text)), "pertanyaan pertama terkirim: " + t.sent.map((m) => m.text.slice(0, 60)).join(" | "));
+  assert.ok(t.sent.some((m) => /Status pekerjaan/.test(m.text)), "pertanyaan pertama terkirim: " + t.sent.map((m) => m.text.slice(0, 60)).join(" | "));
   const answers = ["1", "2", "kontrak", "2", "3 tahun", "PT Maju Jaya", "Jl. Merdeka No. 10, Gambir, Jakarta Pusat", "8 juta"];
   const first = t.sent.at(-1)!.text;
   const asked: string[] = [first];
-  // pendidikan sudah diisi "basic" oleh admin: urutan mulai dari status pernikahan
-  assert.match(first, /Status pernikahan/);
+  // pendidikan sudah diisi "basic" oleh admin; urutan dimulai dari pekerjaan
+  assert.match(first, /Status pekerjaan/);
   const out: string[] = [];
-  for (const a of ["2", "1", "kontrak", "2", "3 tahun", "PT Maju Jaya", "Jl. Merdeka No. 10, Gambir, Jakarta Pusat", "8 juta"]) out.push(await send(store, t, a));
+  for (const a of ["kontrak", "2", "3 tahun", "PT Maju Jaya", "Jl. Merdeka No. 10, Gambir, Jakarta Pusat", "8 juta", "2", "1"]) out.push(await send(store, t, a));
   out.push(await send(store, t, "", { location: { lat: -6.2, lng: 106.8, name: "Rumah" } }));
   assert.deepEqual(borrower(store, lead).home_point, { lat: -6.2, lng: 106.8, label: "Rumah" }, "lokasi yang dibagikan disimpan langsung");
   out.push(await send(store, t, "keliling"));
@@ -118,15 +118,15 @@ test("jawaban tidak terbaca: ditanya ulang, setelah 3 kali dilewati dan masuk ad
   const { store, t, lead } = await ready();
   await flush(store, t, "2026-12-13T10:30:00");
   const q1 = t.sent.at(-1)!.text;
-  assert.match(q1, /Pendidikan terakhir/);
-  assert.match(await send(store, t, "mungkin"), /belum menangkap jawabannya[\s\S]*Pendidikan terakhir/);
+  assert.match(q1, /Status pekerjaan/);
+  assert.match(await send(store, t, "mungkin"), /belum menangkap jawabannya[\s\S]*Status pekerjaan/);
   assert.match(await send(store, t, "entahlah"), /belum menangkap/);
-  assert.match(await send(store, t, "apa ya"), /Status pernikahan/, "setelah 3 kali pendidikan dilewati");
-  assert.ok(store.actionRows.some((a) => a.dedupe_key === `profile-skip:${lead}:education`));
+  assert.match(await send(store, t, "apa ya"), /Perusahaan atau usaha/, "setelah 3 kali status pekerjaan dilewati");
+  assert.ok(store.actionRows.some((a) => a.dedupe_key === `profile-skip:${lead}:employee_type`));
   const before = t.sent.length;
-  await handleInbound(store, reply("kenapa perlu tahu status pernikahan?"), at("2026-12-13T20:00:00"));
+  await handleInbound(store, reply("kenapa perlu tahu bidang usaha?"), at("2026-12-13T20:00:00"));
   const row = store.actionRows.find((a) => a.dedupe_key === `profile-ask:${lead}`)!;
-  assert.equal((row.data as any).field, "marital", "pertanyaan profil tetap menunggu");
+  assert.equal((row.data as any).field, "business_category", "pertanyaan profil tetap menunggu");
   void before;
 });
 
@@ -135,15 +135,15 @@ test("nanti: diingatkan sekali setelah 2 hari, lalu masuk admin bila tetap diam"
   await flush(store, t, "2026-12-13T10:30:00");
   assert.match(await send(store, t, "nanti dulu ya"), /ingatkan lagi dua hari/);
   await flush(store, t, "2026-12-14T12:00:00");
-  assert.equal(t.sent.filter((m) => /Pendidikan terakhir/.test(m.text)).length, 1, "belum 2 hari");
+  assert.equal(t.sent.filter((m) => /Status pekerjaan/.test(m.text)).length, 1, "belum 2 hari");
   await flush(store, t, "2026-12-15T12:00:00");
-  assert.equal(t.sent.filter((m) => /Pendidikan terakhir/.test(m.text)).length, 2, "pengingat H+2");
+  assert.equal(t.sent.filter((m) => /Status pekerjaan/.test(m.text)).length, 2, "pengingat H+2");
   await flush(store, t, "2026-12-16T12:00:00");
   assert.equal(store.actionRows.some((a) => a.dedupe_key === `profile-stalled:${lead}`), false);
   await flush(store, t, "2026-12-17T13:00:00");
   assert.equal(store.actionRows.some((a) => a.dedupe_key === `profile-stalled:${lead}`), true);
   await flush(store, t, "2026-12-18T13:00:00");
-  assert.equal(t.sent.filter((m) => /Pendidikan terakhir/.test(m.text)).length, 2, "tidak diingatkan lagi");
+  assert.equal(t.sent.filter((m) => /Status pekerjaan/.test(m.text)).length, 2, "tidak diingatkan lagi");
 });
 
 test("profil yang sudah diajukan tidak disentuh agen", async () => {
@@ -257,4 +257,19 @@ test("program tidak dibuat bila bank atau perumahan belum diketahui: masuk admin
   const c = r.store.customerRows.find((x) => x.lead_id === r.lead)!;
   assert.equal(c.state!.programs.some((x) => x.kind === "sto"), false);
   assert.match(r.store.actionRows.find((a) => a.dedupe_key.startsWith(`program-build:${r.lead}`))!.reason!, /Bank program belum ditentukan/);
+});
+
+test("jawaban bebas mengisi beberapa isian sekaligus dan dikonfirmasi singkat; isian itu tidak ditanya lagi", async () => {
+  const { store, t, lead } = await ready();
+  await flush(store, t, "2026-12-13T10:30:00");
+  assert.match(t.sent.at(-1)!.text, /Status pekerjaan/);
+  const r = await send(store, t, "karyawan kontrak, 3 tahun, menikah anak 2");
+  assert.match(r, /^Siap, Kak: .*karyawan kontrak.*menikah.*pasangan \+ 2 anak/i);
+  assert.match(r, /balas koreksinya/);
+  const b = borrower(store, lead);
+  assert.equal(b.employee_type, "contract");
+  assert.equal(b.marital, "married");
+  assert.equal(b.dependent_category, "spouse2");
+  assert.match(String(b.tenure), /3 tahun/);
+  assert.match(r, /Perusahaan atau usaha/, "pertanyaan berikutnya melompati yang sudah terisi, mulai dari bidang usaha");
 });

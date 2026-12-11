@@ -106,6 +106,7 @@ export const defaultTemplates = {
   prospect_slik_result: "Kak {nama}, hasil pemeriksaannya sudah keluar.\n\nKondisi umum {status}. Pinjaman aktif {aktif}, yang bermasalah {bermasalah}. {arti}\n\nJalur yang paling cocok untuk Kakak: {jalur}. Ringkasannya saya lampirkan dalam PDF; rincian per pemberi pinjaman nanti disampaikan tim kami langsung.\n\nSupaya tim bisa menyusun rencananya, saya perlu beberapa data lagi. Saya tanya satu per satu ya, Kak.",
   profile_start: "{pertanyaan}",
   reply_profile_question: "Siap, Kak, sudah saya catat. {pertanyaan}",
+  reply_profile_noted: "Siap, Kak: {rangkuman}. Kalau ada yang keliru, balas koreksinya ya. {pertanyaan}",
   reply_profile_retry: "Maaf, Kak, saya belum menangkap jawabannya. {pertanyaan}",
   reply_profile_confirm: "Saya menemukan lokasi: {tempat}. Apakah ini lokasinya? Balas YA atau TIDAK. Kalau tidak, kirim lokasi Kakak lewat WhatsApp atau tuliskan alamat yang lebih lengkap.",
   reply_profile_later: "Baik, tidak apa-apa. Saya ingatkan lagi dua hari lagi ya.",

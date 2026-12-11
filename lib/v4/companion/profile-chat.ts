@@ -74,48 +74,6 @@ const PERIODS = [3, 6, 12] as const;
 
 /** Urutan tanya: yang dibutuhkan skor profil lebih dulu, lalu data pekerjaan. */
 export const FIELDS: Field[] = [
-  { key: "period", scope: "prospect", ask: "Program menabung bisa diikuti selama 3, 6, atau 12 bulan. Setoran bulanan sama dengan target DP dibagi lama program. Kakak pilih yang mana?\n" + numbered(["3 bulan", "6 bulan", "12 bulan"]) + "\nBalas dengan nomornya.", blank: (_p, x) => !x.prospect?.program?.period, parse: (t) => {
-    const i = pick(t, 3);
-    if (i !== null) return { period: PERIODS[i] };
-    const m = t.match(/\b(3|6|12)\s*(?:bulan|bln)?\b/i);
-    return m ? { period: +m[1] } : null;
-  } },
-  { key: "price", scope: "property", ask: "Berapa kira-kira harga rumah yang Kakak incar? Misalnya 600 juta.", blank: (_p, x) => !has(x.prop.price), parse: (t) => {
-    const n = parseBesar(t, 50_000_000, 20_000_000_000);
-    return n === null ? null : { price: n };
-  } },
-  { key: "target", scope: "property", ask: "Berapa dana uang muka (DP) yang ingin Kakak siapkan? Misalnya 60 juta.", blank: (_p, x) => !has(x.prop.target), parse: (t) => {
-    const n = parseBesar(t, 1_000_000, 5_000_000_000);
-    return n === null ? null : { target: n };
-  } },
-  { key: "developer", scope: "prospect", ask: "Perumahan atau proyek mana yang Kakak incar? Tulis nama perumahannya saja.", blank: (_p, x) => !x.known && !has(x.prop.project) && !has(x.prospect?.project) && !has(x.prospect?.program?.developer), parse: (t) => {
-    const v = t.trim().replace(/\s+/g, " ");
-    return v.length >= 3 && v.length <= 120 && /[a-z]/i.test(v) ? { developer: v } : null;
-  } },
-  { key: "education", ask: "Pendidikan terakhir Kakak yang mana?\n" + numbered(EDU) + "\nBalas dengan nomornya.", blank: (p) => !has(p.education), parse: (t) => {
-    const i = pick(t, 4);
-    if (i !== null) return { education: EDU_V[i] };
-    const s = t.toLowerCase();
-    if (/\bs[23]\b|magister|doktor|pascasarjana/.test(s)) return { education: "postgraduate" };
-    if (/\bs1\b|\bd4\b|sarjana/.test(s)) return { education: "bachelor" };
-    if (/\bsma\b|\bsmk\b|\bsltas?\b|\bd3\b|diploma|\bma\b/.test(s)) return { education: "highschool" };
-    if (/\bsmp\b|\bsd\b|\bslta?p\b|tidak\s+sekolah/.test(s)) return { education: "basic" };
-    return null;
-  } },
-  { key: "marital", ask: "Status pernikahan Kakak?\n" + numbered(MAR) + "\nBalas dengan nomornya.", blank: (p) => !has(p.marital), parse: (t) => {
-    const i = pick(t, 3);
-    if (i !== null) return { marital: MAR_V[i] };
-    const s = t.toLowerCase();
-    if (/belum\s+(menikah|nikah|kawin)|lajang|\bsingle\b/.test(s)) return { marital: "single" };
-    if (/cerai|janda|duda/.test(s)) return { marital: "widowed" };
-    if (/menikah|sudah\s+nikah|kawin/.test(s)) return { marital: "married" };
-    return null;
-  } },
-  { key: "dependents", ask: "Berapa tanggungan Kakak?\n" + numbered(DEP) + "\nBalas dengan nomornya.", blank: (p) => !has(p.dependent_category), parse: (t) => {
-    const i = pick(t, 5);
-    if (i === null) return /^\s*(tidak\s+ada|nol|belum\s+ada)\s*$/i.test(t) ? { dependent_category: "none", dependents: 0 } : null;
-    return { dependent_category: DEP_V[i], ...(DEP_N[i] === null ? {} : { dependents: DEP_N[i] }) };
-  } },
   { key: "employee_type", ask: "Status pekerjaan Kakak?\n" + numbered(EMP) + "\nBalas dengan nomornya.", blank: (p) => !has(p.employee_type), parse: (t) => {
     let i = pick(t, 3);
     const s = t.toLowerCase();
@@ -147,8 +105,57 @@ export const FIELDS: Field[] = [
     const n = parseRupiah(t);
     return n === null ? null : { expenses: n };
   } },
+  { key: "marital", ask: "Status pernikahan Kakak?\n" + numbered(MAR) + "\nBalas dengan nomornya.", blank: (p) => !has(p.marital), parse: (t) => {
+    const i = pick(t, 3);
+    if (i !== null) return { marital: MAR_V[i] };
+    const s = t.toLowerCase();
+    if (/belum\s+(menikah|nikah|kawin)|lajang|\bsingle\b/.test(s)) return { marital: "single" };
+    if (/cerai|janda|duda/.test(s)) return { marital: "widowed" };
+    if (/menikah|sudah\s+nikah|kawin/.test(s)) return { marital: "married" };
+    return null;
+  } },
+  { key: "dependents", ask: "Berapa tanggungan Kakak?\n" + numbered(DEP) + "\nBalas dengan nomornya.", blank: (p) => !has(p.dependent_category), parse: (t) => {
+    const i = pick(t, 5);
+    if (i === null) {
+      if (/^\s*(tidak\s+ada|nol|belum\s+ada)\s*$/i.test(t) || /(tidak|belum|nggak|gak)\s+(ada|punya)\s+(anak|tanggungan)|tanpa\s+(anak|tanggungan)/i.test(t)) return { dependent_category: "none", dependents: 0 };
+      const n = t.match(/(\d+)\s*anak|anak\s*(\d+)/i);
+      if (!n) return null;
+      const k = +(n[1] ?? n[2]);
+      if (k < 1 || k > 10) return null;
+      return k <= 3 ? { dependent_category: DEP_V[k], dependents: DEP_N[k] } : { dependent_category: "other" };
+    }
+    return { dependent_category: DEP_V[i], ...(DEP_N[i] === null ? {} : { dependents: DEP_N[i] }) };
+  } },
+  { key: "education", ask: "Pendidikan terakhir Kakak yang mana?\n" + numbered(EDU) + "\nBalas dengan nomornya.", blank: (p) => !has(p.education), parse: (t) => {
+    const i = pick(t, 4);
+    if (i !== null) return { education: EDU_V[i] };
+    const s = t.toLowerCase();
+    if (/\bs[23]\b|magister|doktor|pascasarjana/.test(s)) return { education: "postgraduate" };
+    if (/\bs1\b|\bd4\b|sarjana/.test(s)) return { education: "bachelor" };
+    if (/\bsma\b|\bsmk\b|\bsltas?\b|\bd3\b|diploma|\bma\b/.test(s)) return { education: "highschool" };
+    if (/\bsmp\b|\bsd\b|\bslta?p\b|tidak\s+sekolah/.test(s)) return { education: "basic" };
+    return null;
+  } },
   { key: "home_point", point: "home_point", ask: "Untuk memverifikasi alamat, mohon kirim lokasi rumah Kakak lewat WhatsApp saat Kakak sedang di rumah (ikon klip, lalu Lokasi, lalu Kirim lokasi saat ini). Kalau tidak bisa, tuliskan alamat lengkap rumah, atau balas SAMA kalau sama dengan alamat KTP.", blank: (p) => !p.home_point, parse: () => null },
   { key: "office_point", point: "office_point", ask: "Kalau Kakak sedang di kantor atau tempat usaha, kirim lokasinya lewat WhatsApp. Kalau tidak, balas CARI dan saya carikan dari alamat kantor tadi. Pekerjaan keliling atau lokasi kerja tidak tetap? Balas KELILING.", blank: (p) => !p.office_point, parse: () => null },
+  { key: "developer", scope: "prospect", ask: "Perumahan atau proyek mana yang Kakak incar? Tulis nama perumahannya saja.", blank: (_p, x) => !x.known && !has(x.prop.project) && !has(x.prospect?.project) && !has(x.prospect?.program?.developer), parse: (t) => {
+    const v = t.trim().replace(/\s+/g, " ");
+    return v.length >= 3 && v.length <= 120 && /[a-z]/i.test(v) ? { developer: v } : null;
+  } },
+  { key: "period", scope: "prospect", ask: "Program menabung bisa diikuti selama 3, 6, atau 12 bulan. Setoran bulanan sama dengan target DP dibagi lama program. Kakak pilih yang mana?\n" + numbered(["3 bulan", "6 bulan", "12 bulan"]) + "\nBalas dengan nomornya.", blank: (_p, x) => !x.prospect?.program?.period, parse: (t) => {
+    const i = pick(t, 3);
+    if (i !== null) return { period: PERIODS[i] };
+    const m = t.match(/\b(3|6|12)\s*(?:bulan|bln)?\b/i);
+    return m ? { period: +m[1] } : null;
+  } },
+  { key: "price", scope: "property", ask: "Berapa kira-kira harga rumah yang Kakak incar? Misalnya 600 juta.", blank: (_p, x) => !has(x.prop.price), parse: (t) => {
+    const n = parseBesar(t, 50_000_000, 20_000_000_000);
+    return n === null ? null : { price: n };
+  } },
+  { key: "target", scope: "property", ask: "Berapa dana uang muka (DP) yang ingin Kakak siapkan? Misalnya 60 juta.", blank: (_p, x) => !has(x.prop.target), parse: (t) => {
+    const n = parseBesar(t, 1_000_000, 5_000_000_000);
+    return n === null ? null : { target: n };
+  } },
 ];
 
 type Confirm = { key: "home_point" | "office_point"; lat: number; lng: number; label: string; approx: boolean; address?: string };
@@ -201,11 +208,12 @@ async function saveAnswer(store: AgentStore, c: Customer, patch: Patch, scope: "
   }
 }
 
-async function ask(store: AgentStore, c: Customer, row: AgentAction, f: Field, now: Date, how: "reply" | "start" | "nudge") {
+async function ask(store: AgentStore, c: Customer, row: AgentAction, f: Field, now: Date, how: "reply" | "start" | "nudge", noted = "") {
   await setRow(store, row, { field: f.key, tries: 0, asked_at: now.toISOString() });
   const nama = firstName(c.name) || "Kak";
   const key = `profile-q:${c.lead_id}:${f.key}:${how}`;
-  if (how === "reply") await say(store, c.lead_id, "reply_profile_question", { pertanyaan: f.ask }, key, now, true);
+  if (how === "reply" && noted) await say(store, c.lead_id, "reply_profile_noted", { rangkuman: noted, pertanyaan: f.ask }, key, now, true);
+  else if (how === "reply") await say(store, c.lead_id, "reply_profile_question", { pertanyaan: f.ask }, key, now, true);
   else await say(store, c.lead_id, "profile_start", { nama, pertanyaan: f.ask }, key, now, false);
 }
 
@@ -378,15 +386,50 @@ export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: I
     await setRow(store, a, { skipped: [...row.skipped, f.key], tries: 0 });
     return next(store, c, a, now, live);
   }
-  return next(store, c, a, now, live);
+  const noted = await captureExtras(store, c, f, parsed, msg.text, now);
+  return next(store, c, a, now, live, noted);
 }
 
-async function next(store: AgentStore, c: Customer, a: AgentAction, now: Date, live: boolean): Promise<"answered"> {
+/** Jawaban bebas ("karyawan kontrak, 3 tahun, menikah anak 2") boleh mengisi beberapa isian sekaligus. Mengembalikan rangkuman untuk dikonfirmasi, atau "" bila hanya satu isian. */
+const GATES: Record<string, RegExp> = {
+  employee_type: /karyawan|pns|asn|bumn|kontrak|\btetap\b|wiraswasta|pengusaha|usaha\s+sendiri/i,
+  tenure: /\d+\s*(tahun|thn|bulan|bln)/i,
+  marital: /nikah|menikah|kawin|lajang|\bsingle\b|cerai|janda|duda/i,
+  dependents: /\banak\b|tanggungan/i,
+  education: /\b(sd|smp|sma|smk|s1|s2|s3|d3|d4|sarjana|diploma|magister)\b/i,
+};
+const label = (k: string, patch: Patch): string => {
+  if (k === "employee_type") return EMP[EMP_V.indexOf(String(patch.employee_type))]?.toLowerCase() ?? "";
+  if (k === "marital") return MAR[MAR_V.indexOf(String(patch.marital))]?.toLowerCase() ?? "";
+  if (k === "dependents") return DEP[DEP_V.indexOf(String(patch.dependent_category))]?.toLowerCase() ?? "";
+  if (k === "education") return "pendidikan " + (EDU[EDU_V.indexOf(String(patch.education))] ?? "");
+  if (k === "tenure") return String(patch.tenure ?? "");
+  return "";
+};
+async function captureExtras(store: AgentStore, c: Customer, current: Field, currentPatch: Patch, text: string, now: Date): Promise<string> {
+  if (/^\s*\d+\s*$/.test(text) || text.trim().length < 6) return "";
+  const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
+  const person = borrowerOf(fresh), ctx = await ctxFor(store, fresh);
+  const done: string[] = [label(current.key, currentPatch)].filter(Boolean);
+  let extra = 0;
+  for (const f of FIELDS) {
+    const gate = GATES[f.key];
+    if (!gate || f.key === current.key || f.scope || !f.blank(person, ctx) || !gate.test(text)) continue;
+    const patch = f.parse(text, today(now));
+    if (!patch || patch === "unknown") continue;
+    if (!(await saveAnswer(store, c, patch, "borrower"))) continue;
+    const l = label(f.key, patch);
+    if (l) { done.push(l); extra++; }
+  }
+  return extra ? done.join(", ") : "";
+}
+
+async function next(store: AgentStore, c: Customer, a: AgentAction, now: Date, live: boolean, noted = ""): Promise<"answered"> {
   const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
   const row = data((await askRow(store, c.lead_id)) ?? a);
   const f = nextField(borrowerOf(fresh), row.skipped, await ctxFor(store, fresh));
   const cur = (await askRow(store, c.lead_id)) ?? a;
-  if (f) { if (live) await ask(store, fresh, cur, f, now, "reply"); }
+  if (f) { if (live) await ask(store, fresh, cur, f, now, "reply", noted); }
   else await finish(store, fresh, cur, now, live ? "reply" : "none");
   return "answered";
 }
