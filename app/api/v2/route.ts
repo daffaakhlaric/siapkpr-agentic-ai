@@ -1,4 +1,5 @@
 import {SkorPintarAuthError} from "@/lib/v2/skorpintar-auth";
+import { slikSummary } from "@/lib/v2/slik-summary";
 import { findDuplicateLead, importProviderLead, ownedExternal } from "@/lib/v2/duplicate-lead";
 import { emptyState, State } from "@/lib/v4/engine";
 import { completeness, initialEnrichment } from "@/lib/v4/enrichment";
@@ -631,7 +632,7 @@ export async function POST(req: Request) {
       throw new HttpError(413, "Payload JSON terlalu besar.");
     const b = JSON.parse(raw) as Json;
     const action = z.string().parse(b.action);
-    if (action !== "document-url") write(c);
+    if (action !== "document-url" && action !== "slik-summary") write(c);
     if (action === "connection") {
       admin(c);
       const v = z
@@ -1069,6 +1070,10 @@ export async function POST(req: Request) {
       });
       await audit(c, "milestone:proposed", id, row.id);
       return ok(row);
+    }
+    if (action === "slik-summary") {
+      const sid = z.uuid().parse(b.lead_id);
+      return ok(await slikSummary(c, sid, await lead(c, sid)));
     }
     if (action === "document-url") {
       await evidence(c, id, z.string().parse(b.path));

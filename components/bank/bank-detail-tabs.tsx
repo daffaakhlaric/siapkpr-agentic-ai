@@ -358,6 +358,19 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
   const spouseSeen = !!sp && (Number(sp.total_pinjaman_aktif) > 0 || !!sp.kolektabilitas || !!sp.historical_worst_kol);
   const synced = !!q.data?.value;
   const v = useMemo(() => slikView(credits, summary, today()), [credits, summary]);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  /** Ringkasan Hasil SLIK (PDF SiapKPR): dibuat sekali per nomor cek lalu dipakai ulang. */
+  async function downloadSummary() {
+    setPdfBusy(true); setErr("");
+    try {
+      const r = await api<{ url?: string; base64?: string; name: string }>({ action: "slik-summary", lead_id: id }, "POST");
+      if (r.url) window.open(r.url, "_blank", "noopener");
+      else if (r.base64) {
+        const blob = new Blob([Uint8Array.from(atob(r.base64), (ch) => ch.charCodeAt(0))], { type: "application/pdf" });
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = r.name; a.click(); URL.revokeObjectURL(a.href);
+      }
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setPdfBusy(false); }
+  }
   async function sync() {
     setBusy(true); setErr("");
     try { await api({ action: "fetch-results", lead_id: id, subject_type: party }, "POST"); if (spouseSeen && party === "borrower") await api({ action: "fetch-results", lead_id: id, subject_type: "co_borrower" }, "POST").catch(() => null); await qc.invalidateQueries({ queryKey: ["v2", "snapshot", id] }); }
@@ -373,7 +386,10 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
     <div style={{ display: "grid", gap: 16 }}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
         {joint || spouseSeen ? <Pills items={[{ key: "borrower", label: "Debitur" }, { key: "co_borrower", label: "Pasangan" }]} value={party} onChange={setParty} /> : <span className="bk-sub">Data BI Checking SkorPintar. Membaca halaman ini tidak menjalankan pemeriksaan baru.</span>}
-        {canWrite && <Button variant="secondary" size="sm" disabled={busy} onClick={sync}><RefreshCw size={14} /> {busy ? "Menyinkronkan…" : "Sinkronkan hasil"}</Button>}
+        <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {synced && party === "borrower" && <Button variant="secondary" size="sm" disabled={pdfBusy} onClick={downloadSummary}>{pdfBusy ? "Menyiapkan…" : "Unduh ringkasan SLIK"}</Button>}
+          {canWrite && <Button variant="secondary" size="sm" disabled={busy} onClick={sync}><RefreshCw size={14} /> {busy ? "Menyinkronkan…" : "Sinkronkan hasil"}</Button>}
+        </span>
       </div>
       {err && <Notice tone="error">{err}</Notice>}
       {!joint && spouseSeen && party === "borrower" && !v.list.length && (
