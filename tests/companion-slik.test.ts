@@ -96,7 +96,8 @@ test("siklus SLIK: hasil baru dikabari tanpa kreditur, fasilitas baru dieskalasi
   const esc = store.actionRows.filter((a) => a.dedupe_key.startsWith("slik-result:") && !a.dedupe_key.endsWith(":msg"));
   assert.equal(esc.length, 1, "idempoten");
   assert.match(esc[0].reason!, /1 fasilitas baru/);
-  assert.match(esc[0].reason!, /1 dari 2 pinjaman target lunas/);
+  assert.match(esc[0].reason!, /1 dari 2 pinjaman target lunas \(Kredivo\)/);
+  assert.match(esc[0].reason!, /Konfirmasi lunas/);
   await dispatch(store, t, new Date(now.getTime() + 30_000));
   assert.match(t.sent[0].text, /1 dari 2 pinjaman yang perlu diselesaikan sudah tercatat lunas di SLIK/);
   assert.ok(!/Kredivo|Neo|kol/i.test(t.sent[0].text));

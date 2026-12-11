@@ -27,7 +27,7 @@ export function targetFacilities(c: Customer): string[] {
   return [...ids];
 }
 
-export type SlikComparison = { checkedAt: string; targets: number; settled: number; pending: string[]; newFacilities: string[] };
+export type SlikComparison = { checkedAt: string; targets: number; settled: number; settledIds: string[]; pending: string[]; newFacilities: string[] };
 
 /** Bandingkan SLIK terbaru dengan sebelumnya. Fasilitas baru = muncul sesudah pemeriksaan lama dan tidak dikenal program. */
 export function compareSlik(prev: SlikSnapshot | null, latest: SlikSnapshot, c: Customer): SlikComparison {
@@ -36,7 +36,7 @@ export function compareSlik(prev: SlikSnapshot | null, latest: SlikSnapshot, c: 
   // Tidak ada di SLIK terbaru berarti sudah hilang dari daftar aktif: dihitung lunas hanya bila memang tercatat tidak aktif.
   const settled = targets.filter((id) => byId.get(id) && !byId.get(id)!.active);
   const known = new Set([...(prev?.facilities.map((f) => f.id) ?? []), ...targets, ...(c.state?.obligations ?? []).filter((o) => o.owner === "borrower").map((o) => String(o.id))]);
-  return { checkedAt: latest.at, targets: targets.length, settled: settled.length, pending: targets.filter((id) => !settled.includes(id)), newFacilities: latest.facilities.filter((f) => !known.has(f.id)).map((f) => f.id) };
+  return { checkedAt: latest.at, targets: targets.length, settled: settled.length, settledIds: settled, pending: targets.filter((id) => !settled.includes(id)), newFacilities: latest.facilities.filter((f) => !known.has(f.id)).map((f) => f.id) };
 }
 
 /** Ringkasan untuk nasabah: tanpa nama kreditur, nominal, atau Kol. */

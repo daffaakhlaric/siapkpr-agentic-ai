@@ -36,7 +36,7 @@ export async function slikCycle(store: AgentStore, now: Date, bi?: BiRunner) {
         const cmp: SlikComparison = s.cmp;
         const parts = [
           cmp.newFacilities.length ? `Ada ${cmp.newFacilities.length} fasilitas baru di SLIK: periksa, ini melanggar janji tidak menambah utang.` : "",
-          cmp.settled > 0 ? `SLIK menunjukkan ${cmp.settled} dari ${cmp.targets} pinjaman target lunas. Konfirmasi ke kreditur lalu catat penutupannya.` : "",
+          cmp.settled > 0 ? `SLIK per ${cmp.checkedAt.slice(0, 10)} menunjukkan ${cmp.settled} dari ${cmp.targets} pinjaman target lunas (${cmp.settledIds.map((id) => (c.state?.obligations ?? []).find((o) => o.owner === "borrower" && String(o.id) === id)?.lender ?? id).join(", ")}). Buka Konfirmasi lunas di detail nasabah, lampirkan SLIK ini sebagai bukti, lalu konfirmasi; pinjaman baru dianggap lunas setelah itu.` : "",
         ].filter(Boolean);
         await escalateToAdmin(store, { lead_id: c.lead_id, key, reason: parts.join(" ") || "Hasil SLIK baru dicatat; tidak ada perubahan pada pinjaman target.", trigger: cmp.newFacilities.length ? "Fasilitas baru di SLIK" : "Hasil SLIK baru" }, now);
         if (cmp.targets > 0 && optedIn(consent) && !consent!.paused) {
