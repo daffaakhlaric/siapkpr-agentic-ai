@@ -34,6 +34,7 @@ import { flagProof, retryProof, reverseProof, validateProof } from "@/lib/v4/age
 import { openRows } from "@/lib/v4/agent/proof";
 import { findProject, projectSchema } from "@/lib/v4/projects";
 import { capabilities, resolvePolicies, wibDate } from "@/lib/v4/agent/policy";
+import { queueSlikPdf } from "@/lib/v4/companion/slik-pdf-send";
 import { AgentNotMigratedError, SupabaseStore } from "@/lib/v4/agent/supabase-store";
 import { defaultTemplates, render } from "@/lib/v4/agent/text";
 import { listDueActions, optedIn } from "@/lib/v4/agent/tools";
@@ -306,7 +307,7 @@ export async function GET(req: Request) {
 }
 
 const body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("settings"), prospectApproved: z.boolean().optional(), slikNoticeApproved: z.boolean().optional(), autoBi: z.object({ enabled: z.boolean(), perDay: z.number().int().min(0).max(200), perMonth: z.number().int().min(0).max(5000) }).optional(), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), reliefPolicy: z.object({ enabled: z.boolean(), maxDays: z.number().int().min(1).max(14), oncePerProgram: z.boolean() }).optional(), openingApproved: z.boolean().optional(), waveSize: z.number().int().min(1).max(200).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
+  z.object({ action: z.literal("settings"), prospectApproved: z.boolean().optional(), slikNoticeApproved: z.boolean().optional(), slikPdfApproved: z.boolean().optional(), autoBi: z.object({ enabled: z.boolean(), perDay: z.number().int().min(0).max(200), perMonth: z.number().int().min(0).max(5000) }).optional(), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), reliefPolicy: z.object({ enabled: z.boolean(), maxDays: z.number().int().min(1).max(14), oncePerProgram: z.boolean() }).optional(), openingApproved: z.boolean().optional(), waveSize: z.number().int().min(1).max(200).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
   z.object({ action: z.literal("ai-save"), base_url: z.string().max(300), model: z.string().max(120), api_key: z.string().max(400).optional(), clear_key: z.boolean().optional() }),
   z.object({ action: z.literal("project-save"), project: projectSchema }),
   z.object({ action: z.literal("proof-validate"), id: z.uuid(), amount: z.number().int().positive(), date: z.iso.date() }),
@@ -325,6 +326,7 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("knowledge-discard"), version: z.number().int().positive() }),
   z.object({ action: z.literal("knowledge-sync") }),
   z.object({ action: z.literal("takeover"), lead_id: z.uuid() }),
+  z.object({ action: z.literal("slik-pdf-send"), lead_id: z.uuid() }),
   z.object({ action: z.literal("release"), lead_id: z.uuid() }),
   z.object({ action: z.literal("inbox-read"), lead_id: z.uuid() }),
   z.object({ action: z.literal("labels"), lead_id: z.uuid(), labels: z.array(z.string().max(60)).max(20) }),
@@ -390,6 +392,11 @@ async function act(c: Context, v: z.infer<typeof body>) {
     case "knowledge-approve": return approveKnowledge(store, v.version, c.user, now);
     case "knowledge-discard": return discardKnowledge(store, v.version);
     case "knowledge-sync": return void (await syncKnowledgeFromSite(store, fetch, c.user, now));
+    case "slik-pdf-send": {
+      const out = await queueSlikPdf(store, v.lead_id, c.user, now);
+      if (!out.ok) throw new HttpError(422, out.reason);
+      return out;
+    }
     case "takeover": return takeover(store, v.lead_id, c.user);
     case "release": return release(store, v.lead_id, c.user);
     case "inbox-read": return store.saveConversation(v.lead_id, { read_at: now.toISOString() });

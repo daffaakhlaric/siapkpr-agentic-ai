@@ -74,16 +74,16 @@ function BiWaiting({ rows }: { rows: any[] }) {
 }
 
 /** Dua sakelar mati bawaan: tanpa keduanya jalur KTP dan BI Checking otomatis tidak berjalan. */
-function SlikAutoCard({ settings }: { settings: { slikNoticeApproved: boolean; autoBi: { enabled: boolean; perDay: number; perMonth: number } } }) {
+function SlikAutoCard({ settings }: { settings: { slikNoticeApproved: boolean; slikPdfApproved?: boolean; autoBi: { enabled: boolean; perDay: number; perMonth: number } } }) {
   const qc = useQueryClient();
-  const [v, setV] = useState({ approved: settings.slikNoticeApproved, enabled: settings.autoBi.enabled, perDay: String(settings.autoBi.perDay), perMonth: String(settings.autoBi.perMonth) });
+  const [v, setV] = useState({ pdf: !!settings.slikPdfApproved, approved: settings.slikNoticeApproved, enabled: settings.autoBi.enabled, perDay: String(settings.autoBi.perDay), perMonth: String(settings.autoBi.perMonth) });
   const [busy, setBusy] = useState(false),
     [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   async function save() {
     setBusy(true);
     setMsg(null);
     try {
-      await agentApi({ action: "settings", slikNoticeApproved: v.approved, autoBi: { enabled: v.enabled, perDay: Number(v.perDay), perMonth: Number(v.perMonth) } }, "POST");
+      await agentApi({ action: "settings", slikNoticeApproved: v.approved, slikPdfApproved: v.pdf, autoBi: { enabled: v.enabled, perDay: Number(v.perDay), perMonth: Number(v.perMonth) } }, "POST");
       await qc.invalidateQueries({ queryKey: ["agent"] });
       setMsg({ tone: "success", text: "Tersimpan." });
     } catch (e) {
@@ -101,6 +101,10 @@ function SlikAutoCard({ settings }: { settings: { slikNoticeApproved: boolean; a
       <label className="bk-auto-check">
         <input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} />
         Jalankan BI Checking (berbayar) otomatis setelah KTP dikonfirmasi nasabah. Mati: agen menunggu satu klik Anda di Hari ini.
+      </label>
+      <label className="bk-auto-check">
+        <input type="checkbox" checked={v.pdf} onChange={(e) => setV({ ...v, pdf: e.target.checked })} />
+        Admin boleh mengirim PDF ringkasan SLIK lengkap ke nasabah lewat tombol "Kirim PDF ke nasabah" di tab BI Checking. PDF ini memuat nama kreditur dan nominal, jadi nyalakan hanya setelah disetujui legal. Mati bawaan. Pesan otomatis ke nasabah tetap resume teks tanpa nama kreditur, nominal, atau Kol.
       </label>
       <Fields>
         <Field label="Batas per hari"><Input type="number" min={0} max={200} value={v.perDay} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></Field>
@@ -385,7 +389,7 @@ function Body({ tab }: { tab: CompanionTab }) {
           <AgentSwitch d={o} />
           <AiCard />
           <ConversationAi settings={o.settings} />
-          <SlikAutoCard key={JSON.stringify([o.settings.slikNoticeApproved, o.settings.autoBi])} settings={o.settings} />
+          <SlikAutoCard key={JSON.stringify([o.settings.slikNoticeApproved, o.settings.slikPdfApproved, o.settings.autoBi])} settings={o.settings} />
           <AutomationGate state={automation}>{(data, send) => <Guardrails key={JSON.stringify(data.settings)} data={data} send={send} />}</AutomationGate>
         </>
       )}

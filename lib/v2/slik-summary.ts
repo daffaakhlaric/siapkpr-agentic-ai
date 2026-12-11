@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { HttpError, audit, insert, latestSnapshot, type Context } from "@/lib/v2/server";
 import { normalizeDob, jakartaDate } from "@/lib/v4/birth-date";
-import { buildSlikReport } from "@/lib/v4/slik-report";
+import { buildSlikReport, slikCheckNo } from "@/lib/v4/slik-report";
 import { slikReportPdf } from "@/lib/v4/slik-report-pdf";
 
 const PLACEHOLDER = /^(draf|draft|prospek\b|nama belum tersedia)/i;
@@ -16,8 +16,8 @@ export async function slikSummary(c: Context, id: string, l: { name: string }): 
   const value = snap?.value as { credits?: unknown[]; bi_check_run_id?: string } | undefined;
   if (!snap || !value || !Array.isArray(value.credits)) throw new HttpError(404, "Belum ada hasil BI Checking untuk nasabah ini.");
   const checkDate = jakartaDate(new Date(snap.created_at));
-  const checkNo = `SLIK-${checkDate.replaceAll("-", "")}-${String(value.bi_check_run_id ?? snap.created_at).replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase()}`;
-  const fileName = `Ringkasan-SLIK-${checkNo}.pdf`;
+  const checkNo = slikCheckNo(snap.created_at, value.bi_check_run_id);
+  const fileName = `Ringkasan-${checkNo}.pdf`;
 
   const canStore = c.role !== "auditor";
   const sign = async (path: string) => {

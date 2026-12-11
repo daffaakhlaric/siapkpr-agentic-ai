@@ -24,6 +24,7 @@ import { prospectSlikCycle } from "../companion/prospect-slik";
 import { programCycle } from "../companion/program-build";
 import { docsCycle } from "../companion/docs-step";
 import type { BiRunner } from "../companion/bi-flow";
+import { slikPdfAttachment } from "../companion/slik-pdf-send";
 import { askKtpCycle, handleKtpInbound, ktpFile, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
@@ -213,6 +214,13 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
       const cust = customers.find((c) => c.lead_id === a.lead_id);
       file = cust ? await resumePdf(cust, wibDate(now)).then((bytes) => ({ bytes, name: `Resume-${wibDate(now).slice(0, 7)}.pdf` })).catch(() => null) : null;
       // Resume gagal dibuat: pesan teks tetap terkirim tanpa lampiran.
+    } else if (a.data.slik_report && a.lead_id) {
+      // PDF ringkasan SLIK lengkap, hanya untuk tindakan admin yang sudah melewati sakelar legal (slikPdfApproved).
+      file = await slikPdfAttachment(store, a.lead_id, wibDate(now)).catch(() => null);
+      if (!file) {
+        await change(store, a, { status: "ditahan", reason: "PDF ringkasan SLIK tidak bisa dibuat." });
+        continue;
+      }
     } else if (a.data.attach) {
       file = await declarationCopy(customers.find((c) => c.lead_id === a.lead_id), String(a.data.declarationId)).catch(() => null);
       if (!file) {

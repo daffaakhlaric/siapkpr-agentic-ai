@@ -24,6 +24,7 @@ import { statementRows, statementIndicators, transactionCategories } from "@/lib
 import { crossChecks, employmentRows, identityRows, salaryRows, statementSummaries, type Owner } from "@/lib/v4/document-readout";
 import { indicativeStatementScores, type IndicativeKey } from "@/lib/v4/indicative-statement";
 import { facilities as slikFacilities, annuity, cashMonths, cashSummary, creditScore, maxPlafon, profileScore, recurring, scoreLabel, slikView, type affordability } from "@/lib/v4/bank-detail";
+import { agentApi } from "@/lib/v4/agent/client";
 import { useVendorChecks, ServiceChecklist, VendorRunButton } from "./bank-verify";
 import { PackageFieldInputs } from "./bank-package";
 import { yearsText } from "@/lib/v4/vendor/phone-text";
@@ -358,7 +359,7 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
   const spouseSeen = !!sp && (Number(sp.total_pinjaman_aktif) > 0 || !!sp.kolektabilitas || !!sp.historical_worst_kol);
   const synced = !!q.data?.value;
   const v = useMemo(() => slikView(credits, summary, today()), [credits, summary]);
-  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false), [sendBusy, setSendBusy] = useState(false), [sendMsg, setSendMsg] = useState("");
   /** Ringkasan Hasil SLIK (PDF SiapKPR): dibuat sekali per nomor cek lalu dipakai ulang. */
   async function downloadSummary() {
     setPdfBusy(true); setErr("");
@@ -370,6 +371,15 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
         const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = r.name; a.click(); URL.revokeObjectURL(a.href);
       }
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setPdfBusy(false); }
+  }
+  /** Kirim PDF ke nasabah: satu klik admin; server menolak bila belum disetujui legal (sakelar di Pengaturan agen). */
+  async function sendSummary() {
+    if (!window.confirm("Kirim PDF ringkasan SLIK lengkap (memuat nama kreditur dan nominal) ke nasabah lewat WhatsApp?")) return;
+    setSendBusy(true); setErr(""); setSendMsg("");
+    try {
+      const r = await agentApi<{ queued: boolean }>({ action: "slik-pdf-send", lead_id: id }, "POST");
+      setSendMsg(r.queued ? "PDF masuk antrean pengiriman WhatsApp." : "PDF untuk hasil cek ini sudah pernah diantrekan.");
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setSendBusy(false); }
   }
   async function sync() {
     setBusy(true); setErr("");
@@ -388,10 +398,12 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
         {joint || spouseSeen ? <Pills items={[{ key: "borrower", label: "Debitur" }, { key: "co_borrower", label: "Pasangan" }]} value={party} onChange={setParty} /> : <span className="bk-sub">Data BI Checking SkorPintar. Membaca halaman ini tidak menjalankan pemeriksaan baru.</span>}
         <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {synced && party === "borrower" && <Button variant="secondary" size="sm" disabled={pdfBusy} onClick={downloadSummary}>{pdfBusy ? "Menyiapkan…" : "Unduh ringkasan SLIK"}</Button>}
+          {synced && party === "borrower" && canWrite && <Button variant="secondary" size="sm" disabled={sendBusy} onClick={sendSummary}>{sendBusy ? "Mengantrekan…" : "Kirim PDF ke nasabah"}</Button>}
           {canWrite && <Button variant="secondary" size="sm" disabled={busy} onClick={sync}><RefreshCw size={14} /> {busy ? "Menyinkronkan…" : "Sinkronkan hasil"}</Button>}
         </span>
       </div>
       {err && <Notice tone="error">{err}</Notice>}
+      {sendMsg && <Notice tone="success">{sendMsg}</Notice>}
       {!joint && spouseSeen && party === "borrower" && !v.list.length && (
         <Notice tone="info">Hasil BI Checking di SkorPintar yang Anda lihat adalah gabungan debitur dan pasangan. Debitur utama sendiri tidak punya fasilitas kredit; pinjaman aktif tercatat pada pasangan. Untuk melihat hasil pasangan, buka tab Pasangan lalu tekan Sinkronkan hasil.</Notice>
       )}

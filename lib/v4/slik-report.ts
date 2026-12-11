@@ -14,6 +14,12 @@ const days = (a: string, b: string) => Math.round((Date.parse(b.slice(0, 10)) - 
 const list = (xs: (string | number)[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} dan ${xs.at(-1)}`);
 const listAnd = (xs: (string | number)[]) => (xs.length < 3 ? list(xs) : `${xs.slice(0, -1).join(", ")}, dan ${xs.at(-1)}`);
 
+/** Nomor cek: tanggal cek (WIB) dan 8 karakter id pemeriksaan; sama untuk PDF unduhan dan PDF yang dikirim ke nasabah. */
+export const slikCheckNo = (createdAt: string, runId?: string | null) => {
+  const wib = new Date(new Date(createdAt).getTime() + 7 * 3_600_000).toISOString().slice(0, 10).replaceAll("-", "");
+  return `SLIK-${wib}-${String(runId ?? createdAt).replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase()}`;
+};
+
 export type Lender = "bank" | "fintech" | "multifinance" | "lainnya";
 export type StatusKey = "lunas" | "hapus_buku" | "aktif" | "lain";
 export type ReportFacility = {

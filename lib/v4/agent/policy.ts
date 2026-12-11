@@ -44,7 +44,7 @@ export const defaultSettings: Settings = {
   jitterMax: 25,
   quietStart: "20:00",
   quietEnd: "07:00",
-  summaryDay: 1, proofThreshold: 90, docAuto: 90, docAsk: 60, docAi: false, convAi: false, openingApproved: false, prospectApproved: false, humanize: true, reliefPolicy: { enabled: false, maxDays: 7, oncePerProgram: true }, personaText: "", personaDraft: "", personaVersion: 0, graduated: [], slikNoticeApproved: false, autoBi: { enabled: false, perDay: 10, perMonth: 300 }, personaExamples: [], personaExamplesDraft: null, waveSize: 20, riskMedium: 2, riskHigh: 4, manualMinutes: 5, mode: "normal", smartSend: true, payday: 0, holidays: [],
+  summaryDay: 1, proofThreshold: 90, docAuto: 90, docAsk: 60, docAi: false, convAi: false, openingApproved: false, prospectApproved: false, humanize: true, reliefPolicy: { enabled: false, maxDays: 7, oncePerProgram: true }, personaText: "", personaDraft: "", personaVersion: 0, graduated: [], slikNoticeApproved: false, slikPdfApproved: false, autoBi: { enabled: false, perDay: 10, perMonth: 300 }, personaExamples: [], personaExamplesDraft: null, waveSize: 20, riskMedium: 2, riskHigh: 4, manualMinutes: 5, mode: "normal", smartSend: true, payday: 0, holidays: [],
 };
 
 const wib = (now: Date) => new Date(now.getTime() + 7 * 3_600_000).toISOString();

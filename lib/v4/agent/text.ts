@@ -105,6 +105,7 @@ export const defaultTemplates = {
   reply_prospect_agreed: "Terima kasih, Kak {nama}. Kami siapkan surat pernyataan untuk program {jalur}. Sambil menunggu, saya tanya beberapa data untuk melengkapi berkasnya ya.",
   reply_prospect_declined: "Baik, Kak {nama}, terima kasih sudah mempertimbangkan. Kami tidak melanjutkan program untuk saat ini. Kalau berubah pikiran, kabari saya kapan saja.",
   reply_prospect_info: "{jawaban} {langkah}",
+  slik_pdf_cover: "Kak {nama}, ini ringkasan lengkap hasil pemeriksaan SLIK Kakak dalam bentuk PDF. Tim kami akan membahas langkah berikutnya bersama Kakak. Kalau ada yang ingin ditanyakan, balas saja di sini.",
   prospect_slik_result: "*Resume hasil pemeriksaan SLIK*\n{nama_lengkap} - disusun {tgl} oleh SiapKPR\n\n*Kondisi umum*\n- Status: {status}\n- Pinjaman aktif: {aktif}\n- Pinjaman bermasalah: {bermasalah}\n- Lama riwayat kredit: {riwayat}\n\n*Artinya untuk KPR Kakak*\n- {arti}\n\n*Jalur yang kami sarankan*\n- {jalur}\n\n*Langkah berikutnya*\n- Saya lanjut menanyakan beberapa data Kakak satu per satu lewat WhatsApp, lalu meminta dokumen pendukungnya.\n- Setelah semuanya lengkap, tim kami menyiapkan surat pernyataan programnya.\n- Rincian per pemberi pinjaman disampaikan tim kami langsung kepada Kakak.\n\nResume ini ringkasan, bukan keputusan bank. Persetujuan KPR sepenuhnya wewenang bank.",
   profile_start: "{pertanyaan}",
   reply_profile_question: "Siap, Kak, sudah saya catat. {pertanyaan}",

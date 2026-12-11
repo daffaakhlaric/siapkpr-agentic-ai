@@ -61,6 +61,8 @@ export type Settings = {
   /** lead_id yang kelulusannya sudah dikonfirmasi admin; tahap `lulus`, pesan otomatis berhenti */
   graduated: string[];
   /** teks pemberitahuan SLIK/KTP sudah disetujui legal; mati = jalur KTP otomatis tidak berjalan sama sekali */
+  /** PDF ringkasan SLIK lengkap (memuat nama kreditur dan nominal) boleh dikirim ke nasabah; persetujuan legal, bawaan mati */
+  slikPdfApproved: boolean;
   slikNoticeApproved: boolean;
   /** BI Checking (berbayar) otomatis oleh agen. Mati = agen menyiapkan semuanya lalu menunggu satu klik admin. */
   autoBi: { enabled: boolean; perDay: number; perMonth: number };
