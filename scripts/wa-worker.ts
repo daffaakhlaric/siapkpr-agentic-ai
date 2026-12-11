@@ -13,6 +13,11 @@ import { tick } from "../lib/v4/agent/playbook-engine";
 import { intents, normalizePhone } from "../lib/v4/agent/inbound";
 import { emptyReading, parseProof } from "../lib/v4/agent/proof";
 import { tesseractOcr } from "../lib/v4/agent/ocr";
+import { llmChat } from "../lib/llm";
+import type { ConversationDeps } from "../lib/v4/companion/conversation-intake";
+import { readEvidence } from "../lib/v4/companion/document-evidence";
+import type { DocumentDeps } from "../lib/v4/companion/document-intake";
+import { ocrAllPages } from "../lib/v4/statement-ocr";
 import { wibDate } from "../lib/v4/agent/policy";
 import { SupabaseStore } from "../lib/v4/agent/supabase-store";
 import { SimSession } from "../lib/v4/agent/sim-session";
@@ -70,6 +75,18 @@ async function readProof(image: { bytes: Uint8Array; mime: string }, leadId: str
 let transport: WhatsAppTransport = new MockTransport();
 let transportName: TransportName = "mock";
 let inbox: Promise<unknown> = Promise.resolve();
+// Router dokumen: isi berkas dibaca dengan teks PDF, OCR foto, dan OCR PDF pindaian. Model hanya bila docAi menyala (document-intake memeriksanya).
+const documentDeps: DocumentDeps = {
+  evidence: (bytes, mime, name) => readEvidence(bytes, mime, name, { ocr: tesseractOcr, ocrPdf: (b) => ocrAllPages(b) }),
+  llmKind: async (masked) => classifyText(masked, ["statement", "salary", "employment", "ktp", "kk", "nib", "other"] as const, await aiSettings()),
+};
+// Percakapan Jennie dengan alat (Fase 3). Hanya Claude; tanpa kunci atau penyedia lain llmChat tidak memanggil apa pun dan templat lama berjalan.
+const conversationDeps: ConversationDeps = {
+  model: async (req) => {
+    const r = await llmChat(await aiSettings(), { system: req.system, messages: req.messages, tools: req.tools, maxTokens: 700 });
+    return r.ok ? { blocks: r.blocks, stop: r.stop } : null;
+  },
+};
 const classify = async (text: string) => (await classifyText(text, intents.filter((i) => i !== "stop"), await aiSettings())) ?? "other";
 // Simulasi lewat WhatsApp: nomor admin berperan sebagai nasabah karangan. Tidak menulis database (lihat sim-session.ts).
 const simSession = new SimSession({
@@ -106,7 +123,7 @@ async function use(name: TransportName) {
       void simSession.receive(m).catch(() => console.error("Pesan simulasi gagal diproses."));
       return;
     }
-    inbox = inbox.then(async (): Promise<unknown> => handleInbound(store, m, new Date(), { llm: classify, readProof })).catch(() => console.error("Pesan masuk gagal diproses."));
+    inbox = inbox.then(async (): Promise<unknown> => handleInbound(store, m, new Date(), { llm: classify, readProof, document: documentDeps, conversation: conversationDeps })).catch(() => console.error("Pesan masuk gagal diproses."));
   });
   transport.onReceipt((id, status) => store.updateMessageStatus(id, status).catch(() => {}));
   if (name === "baileys" && (await session.load())) await transport.connect(); // pulihkan sesi setelah restart

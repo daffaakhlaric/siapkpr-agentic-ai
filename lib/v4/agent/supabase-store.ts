@@ -4,6 +4,7 @@ import { decrypt, encrypt } from "../../v2/crypto";
 import { emptyState, transition, type State } from "../engine";
 import { upgradeRules } from "../rac";
 import { findProject, type PropertyProject } from "../projects";
+import type { KnowledgeVersion } from "../companion/knowledge";
 import { normalizePhone } from "./inbound";
 import { defaultSettings } from "./policy";
 import { agentTransactions, type AgentStore } from "./store";
@@ -12,6 +13,12 @@ import type { Actor, AgentAction, AuditEntry, Consent, Customer, Message, NewAct
 
 import { AgentNotMigratedError } from "./errors";
 export { AgentNotMigratedError };
+/** Tabel basis pengetahuan punya migrasi sendiri; pesannya harus menyebut yang benar. */
+const checkKnowledge = (error: any) => {
+  if (!error) return;
+  if (["42P01", "PGRST205"].includes(error.code)) throw new AgentNotMigratedError("Tabel basis pengetahuan belum ada. Terapkan migrasi 202612140001_agent_knowledge.sql.");
+  throw new Error("Data basis pengetahuan gagal diproses.");
+};
 const check = (error: any, what: string) => {
   if (!error) return;
   if (["42P01", "PGRST205"].includes(error.code)) throw new AgentNotMigratedError();
@@ -92,6 +99,16 @@ export class SupabaseStore implements AgentStore {
       throw new Error("Berkas gagal didaftarkan.");
     }
     return { path };
+  }
+  async documentHashes(leadId: string) {
+    const { data, error } = await this.db.from("v2_documents").select("sha256").eq("organization_id", this.org).eq("lead_id", leadId);
+    check(error, "v2_documents");
+    return (data ?? []).map((d: { sha256: string | null }) => d.sha256).filter((h: string | null): h is string => !!h);
+  }
+  async readFile(path: string) {
+    const { data, error } = await this.db.storage.from("lead-documents").download(path);
+    if (error || !data) return null;
+    return new Uint8Array(await data.arrayBuffer());
   }
   hashPhone(phone: string) {
     const key = process.env.INTEGRATION_ENCRYPTION_KEY;
@@ -186,6 +203,22 @@ export class SupabaseStore implements AgentStore {
     const { error } = await q;
     if (error?.code === "23505") throw new Error("Nama proyek sudah dipakai.");
     check(error, "property_project");
+  }
+  async knowledgeVersions(): Promise<KnowledgeVersion[]> {
+    try {
+      return (await this.all("agent_knowledge", "version,status,items,source,created_by,created_at,approved_by,approved_at")).map((r: any) => ({ ...r, approved_by: r.approved_by ?? undefined, approved_at: r.approved_at ?? undefined })) as KnowledgeVersion[];
+    } catch (e) {
+      if (e instanceof AgentNotMigratedError) return []; // agen memakai templat tanpa basis pengetahuan sampai migrasi dijalankan
+      throw e;
+    }
+  }
+  async saveKnowledgeVersion(v: KnowledgeVersion) {
+    const { error } = await this.db.from("agent_knowledge").upsert({ organization_id: this.org, version: v.version, status: v.status, items: v.items, source: v.source, created_by: v.created_by, created_at: v.created_at, approved_by: v.approved_by ?? null, approved_at: v.approved_at ?? null }, { onConflict: "organization_id,version" });
+    checkKnowledge(error);
+  }
+  async deleteKnowledgeVersion(version: number) {
+    const { error } = await this.db.from("agent_knowledge").delete().eq("organization_id", this.org).eq("version", version);
+    checkKnowledge(error);
   }
   async conversations(): Promise<ConversationState[]> {
     try {

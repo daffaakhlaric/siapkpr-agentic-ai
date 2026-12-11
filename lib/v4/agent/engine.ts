@@ -6,7 +6,10 @@ import { hasSensitiveNumber, rupiah, tanggal, type TemplateCode, type Vars } fro
 import { autoApprove, change, draftMessage, escalateToAdmin, queueMessage } from "./queue";
 import { recordPaymentProof } from "./validation";
 import { syncContacts } from "./contacts";
-import { declarationCopy, journeyDue, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
+import { nextActions } from "../companion/lifecycle";
+import { answerDocQuestion, routeInboundFile, type DocumentDeps } from "../companion/document-intake";
+import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
+import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
 import { DOC_WORDS, nextSteps, numbered, pendingDocuments } from "./next-steps";
 import { RESUME_MS, TAKEOVER_REASON } from "./inbox";
 import { AgentNotMigratedError } from "./errors";
@@ -16,7 +19,7 @@ import { resolvePlaybooks, type Playbook } from "./playbooks";
 import { sendAt } from "./send-time";
 import { correctionReasons, type Correction } from "./corrections";
 import type { ProofReading } from "./proof";
-import { firstName, getSavingsSummary, listDueActions, nextPayment, optedIn, stillRelevant, type Due } from "./tools";
+import { firstName, getSavingsSummary, nextPayment, optedIn, stillRelevant, type Due } from "./tools";
 import type { AgentStore } from "./store";
 import type { Inbound, WhatsAppTransport } from "./transport";
 import type { ActionKind, AgentAction, Consent, Customer, NewAction } from "./types";
@@ -46,9 +49,8 @@ export async function plan(store: AgentStore, now: Date) {
       const map = m.direction === "out" ? lastOut : lastIn;
       if (!map[m.lead_id] || map[m.lead_id] < m.at) map[m.lead_id] = m.at;
     }
-    const journey = journeyDue(customers, today, await store.actions());
-    // Urutan antrean: kabar program, lalu pengingat bayar (berbatas waktu), baru urusan surat (bisa menyusul besok).
-    const dues: Due[] = [...journey.filter((d) => d.capability === "program_update"), ...listDueActions(customers, today, { lastOut, lastIn }, settings.summaryDay), ...journey.filter((d) => d.capability !== "program_update")];
+    // Satu siklus pendamping: urutan antrean tetap (kabar program, lalu pengingat bayar berbatas waktu, baru urusan surat).
+    const dues: Due[] = nextActions(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions: await store.actions() });
     // Pengaturan playbook hanya berlaku setelah tabelnya ada; tanpa itu jadwal pengingat tetap seperti semula.
     const books: Playbook[] = await store.playbooks().then((rows) => resolvePlaybooks(rows), () => []);
     const sentRows = books.length ? await store.actions() : [];
@@ -181,6 +183,10 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
 }
 
 export type InboundDeps = {
+  /** router dokumen (Fase 2): membaca isi berkas yang masuk; bawaan membaca teks PDF tanpa OCR */
+  document?: DocumentDeps;
+  /** percakapan Jennie dengan alat (Fase 3): model dan basis pengetahuan; tanpa ini templat lama berjalan */
+  conversation?: ConversationDeps;
   /** mengelompokkan balasan yang tidak dikenali aturan; tidak menulis teks apa pun */
   llm?: (text: string) => Promise<Intent>;
   readProof?: (image: NonNullable<Inbound["image"]>, leadId: string) => Promise<ProofReading>;
@@ -211,7 +217,8 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     return "stopped" as const;
   }
   if (!optedIn(consent)) return "recorded" as const;
-  const { enabled, mode } = await store.settings();
+  const settings = await store.settings();
+  const { enabled, mode } = settings;
   const policies = resolvePolicies(await store.policies());
   // Satu nomor milik beberapa nasabah: jangan menjawab atau memvalidasi, datanya bisa milik orang lain.
   const shared = matches.filter(optedIn).length > 1;
@@ -221,6 +228,12 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   const saysLetter = /surat|\bttd\b|tanda ?tangan|pernyataan/i.test(msg.text),
     saysProof = /bukti|transfer|bayar|setor|\btf\b|struk/i.test(msg.text);
   const file = msg.document ?? msg.image;
+  // Router dokumen (Fase 2): isi berkas dibaca lebih dulu. Bukti bayar dan surat bertanda tangan tetap diproses seperti semula.
+  const docSay = (template: TemplateCode, vars: Vars, key: string) => queueReply(store, leadId, template, { nama: firstName(customer?.name ?? ""), ...vars }, key, now);
+  if (file && customer && !shared && !saysProof && (mode === "normal" || mode === "bayangan")) {
+    const outcome = await routeInboundFile(store, customer, msg, now, { live: enabled && !consent.paused && mode === "normal", shadow: mode === "bayangan", waiting, say: docSay }, deps.document);
+    if (outcome !== "skipped") return outcome;
+  }
   if (file && waiting && !saysProof && (msg.document || saysLetter)) {
     const signed = await receiveSigned(store, customer!, msg, file, { live: enabled && !consent.paused && mode === "normal" }, now);
     return signed;
@@ -247,6 +260,11 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     await escalateToAdmin(store, { lead_id: leadId, key: `esc:${msg.wa_id}`, reason: "Pesan masuk saat agen dimatikan.", trigger: "Pesan masuk" }, now);
     return "escalated" as const;
   }
+  // Jawaban atas pertanyaan periode dokumen ("1 untuk Juni, 2 untuk Juli").
+  if (customer && !shared && mode === "normal") {
+    const answered = await answerDocQuestion(store, customer, msg, now, docSay);
+    if (answered) return answered;
+  }
   // "ya/mau/setuju" dibaca sebagai persetujuan hanya bila ada pertanyaan agen yang masih terbuka; "terima kasih" tidak.
   const yes = YES.test(msg.text.trim()) && !!(await lastQuestion(store, leadId, now));
   if (intent === "other" && !yes && deps.llm) intent = await deps.llm(msg.text).catch(() => "other" as const);
@@ -267,6 +285,12 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   }
   // Promo: SiapKPR tidak punya promo. Jawab jujur dan alihkan.
   if (canAnswer && intent !== "complaint" && intent !== "relief" && PROMO.test(msg.text)) return say("reply_no_promo");
+  // Percakapan Jennie dengan alat (Fase 3), hanya bila diizinkan (convAi) dan ada model. Keluhan, keringanan, sapaan, ack, STOP,
+  // nomor bersama, dan permintaan surat yang ditunggu sudah ditangani sebelum atau di luar ini. Gagal: alur templat di bawah berjalan.
+  if (canAnswer && deps.conversation && settings.convAi && CONVERSATION_INTENTS.has(intent) && !(intent === "ask_document" && pendingDeclarations(customer).length)) {
+    const done = await converseInbound(store, customer!, msg, now, { shadow: mode === "bayangan", say: docSay }, deps.conversation);
+    if (done) return done;
+  }
   if (canAnswer) {
     if (intent === "greeting") return say("reply_greeting");
     if (intent === "promise") return say("reply_promise");

@@ -19,7 +19,7 @@ export type Capability =
   | "score_explain"
   | "program_update"
   | "signature_request";
-export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test";
+export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test" | "doc_route" | "conversation";
 export type Autonomy = "otomatis" | "usulan" | "mati";
 /** "disetujui" = siap dikirim worker; "mengirim" = sedang dikirim; "ditahan" = menunggu admin. */
 export type ActionStatus = "diusulkan" | "disetujui" | "mengirim" | "terkirim" | "ditahan" | "gagal" | "ditolak" | "dibatalkan" | "selesai";
@@ -39,6 +39,13 @@ export type Settings = {
   summaryDay: number;
   /** ambang keyakinan baca untuk validasi otomatis, 0-100 */
   proofThreshold: number;
+  /** pemetaan dokumen otomatis: keyakinan minimum untuk simpan tanpa bertanya (0-100) dan untuk bertanya ke nasabah; di bawahnya masuk antrean admin */
+  docAuto: number;
+  docAsk: number;
+  /** boleh meminta model memilih jenis dokumen dari teks yang sudah disamarkan; bawaan mati sampai pemilik memutuskan soal model eksternal */
+  docAi: boolean;
+  /** boleh memakai model (Claude, alat baca saja) untuk menyusun jawaban percakapan; bawaan mati sampai pemilik memutuskan soal model eksternal. Gagal atau mati: templat lama. */
+  convAi: boolean;
   /** poin minimum peringatan dini */
   riskMedium: number;
   riskHigh: number;

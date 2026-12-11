@@ -372,3 +372,19 @@
 .bk-app.portal-siapkpr .bk-sto-remove:hover { color: var(--ds-brand); }
 .bk-app.portal-siapkpr .bk-sto-add { display: flex; gap: 6px; }
 .bk-app.portal-siapkpr .bk-sto-add .bk-input { min-height: 32px; font-size: 13px; }
+
+/* Agen pendamping: papan nasabah per tahap siklus */
+.bk-app.portal-siapkpr .bk-companion-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(270px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.bk-app.portal-siapkpr .bk-companion-col { border: 1px solid var(--ds-line); border-radius: var(--ds-radius-md); background: var(--ds-sunken); padding: 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.bk-app.portal-siapkpr .bk-companion-col header { display: flex; justify-content: space-between; align-items: baseline; }
+.bk-app.portal-siapkpr .bk-companion-col > p { margin: 0; }
+.bk-app.portal-siapkpr .bk-companion-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 70vh; overflow-y: auto; }
+.bk-app.portal-siapkpr .bk-companion-card { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-md); padding: 10px 12px; display: grid; gap: 4px; }
+.bk-app.portal-siapkpr .bk-companion-card p { margin: 0; }
+.bk-app.portal-siapkpr .bk-companion-empty { color: var(--ds-ink-2); font-size: 13px; padding: 8px 2px; }
+
+/* Agen pendamping: antrean Dokumen masuk */
+.bk-app.portal-siapkpr .bk-doc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.bk-app.portal-siapkpr .bk-doc-item { border: 1px solid var(--ds-line); border-radius: var(--ds-radius-md); padding: 14px 16px; display: grid; gap: 8px; background: var(--ds-surface); }
+.bk-app.portal-siapkpr .bk-doc-item p { margin: 0; }
+.bk-app.portal-siapkpr .bk-doc-evidence { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--ds-ink-2); }

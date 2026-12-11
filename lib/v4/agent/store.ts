@@ -1,4 +1,6 @@
 // Antarmuka penyimpanan agen. MemoryStore untuk tes; versi database di supabase-store.ts.
+import { createHash } from "node:crypto";
+import type { KnowledgeVersion } from "../companion/knowledge";
 import { transition, type State } from "../engine";
 import { defaultSettings } from "./policy";
 import type { NewRun, PlaybookRow, Run } from "./playbooks";
@@ -6,11 +8,16 @@ import { activeRun } from "./playbooks";
 import type { Actor, AgentAction, AuditEntry, Consent, Customer, Message, NewAction, Proof, Settings, ConversationState } from "./types";
 
 /** Satu-satunya aksi mesin V4 yang boleh dijalankan atas nama agen. Review, verifikasi surat, dan aktivasi tetap manusia. */
-export const agentTransactions = ["payment-save", "payment-submit", "payment-verify", "declaration-signed"];
+// Dokumen: agen hanya menyimpan sebagai "uploaded" dan membaca isinya; verifikasi, penolakan, dan penggantian tetap petugas.
+export const agentTransactions = ["payment-save", "payment-submit", "payment-verify", "declaration-signed", "financial-document-save", "statement-extracted"];
 
 export interface AgentStore {
   /** menyimpan berkas kiriman nasabah ke dokumen nasabah */
   saveFile(leadId: string, bytes: Uint8Array, mime: string, name: string, category: string): Promise<{ path: string }>;
+  /** sha256 semua berkas nasabah, untuk mendeteksi kiriman ganda */
+  documentHashes(leadId: string): Promise<string[]>;
+  /** isi berkas yang tersimpan; null bila tidak ada */
+  readFile(path: string): Promise<Uint8Array | null>;
   /** nomor tujuan ringkasan harian dan pesan uji (env WA_ADMIN_NUMBER) */
   adminPhone: string | null;
   hashPhone(phone: string): string;
@@ -49,6 +56,10 @@ export interface AgentStore {
   insertRun(run: NewRun): Promise<Run | null>;
   updateRun(id: string, patch: Partial<Run>): Promise<void>;
   /** status inbox per percakapan (label, dibaca, waktu agen aktif lagi); [] bila tabel belum dimigrasi */
+  /** versi basis pengetahuan; [] bila tabel belum dimigrasi */
+  knowledgeVersions(): Promise<KnowledgeVersion[]>;
+  saveKnowledgeVersion(v: KnowledgeVersion): Promise<void>;
+  deleteKnowledgeVersion(version: number): Promise<void>;
   conversations(): Promise<ConversationState[]>;
   saveConversation(leadId: string, patch: Partial<Omit<ConversationState, "lead_id">>): Promise<void>;
 }
@@ -67,12 +78,14 @@ export class MemoryStore implements AgentStore {
   proofRows: Proof[] = [];
   /** jam yang dipakai mesin V4; simulator menggantinya */
   clock = () => new Date();
-  files: { leadId: string; path: string; name: string; category: string }[] = [];
-  async saveFile(leadId: string, _bytes: Uint8Array, _mime: string, name: string, category: string) {
+  files: { leadId: string; path: string; name: string; category: string; bytes?: Uint8Array; hash?: string }[] = [];
+  async saveFile(leadId: string, bytes: Uint8Array, _mime: string, name: string, category: string) {
     const path = `memori/${leadId}/${++this.seq}`;
-    this.files.push({ leadId, path, name, category });
+    this.files.push({ leadId, path, name, category, bytes, hash: createHash("sha256").update(bytes).digest("hex") });
     return { path };
   }
+  async documentHashes(leadId: string) { return this.files.filter((f) => f.leadId === leadId && f.hash).map((f) => f.hash!); }
+  async readFile(path: string) { return this.files.find((f) => f.path === path)?.bytes ?? null; }
   async consents() { return this.consentRows.map((c) => ({ ...c })); }
   async transact(leadId: string, actor: Actor, action: string, data: Record<string, unknown>) {
     if (actor.id === this.agentActor?.id && !agentTransactions.includes(action)) throw new Error("Aksi ini tidak diizinkan untuk agen.");
@@ -133,6 +146,12 @@ export class MemoryStore implements AgentStore {
   }
   async audit(entry: AuditEntry) { this.auditRows.push(entry); }
   conversationRows: ConversationState[] = [];
+  knowledgeRows: KnowledgeVersion[] = [];
+  async knowledgeVersions() { return structuredClone(this.knowledgeRows); }
+  async saveKnowledgeVersion(v: KnowledgeVersion) {
+    this.knowledgeRows = [...this.knowledgeRows.filter((x) => x.version !== v.version), structuredClone(v)].sort((a, b) => a.version - b.version);
+  }
+  async deleteKnowledgeVersion(version: number) { this.knowledgeRows = this.knowledgeRows.filter((x) => x.version !== version); }
   async conversations() { return this.conversationRows.map((c) => ({ ...c, labels: [...c.labels] })); }
   async saveConversation(leadId: string, patch: Partial<Omit<ConversationState, "lead_id">>) {
     const cur = this.conversationRows.find((c) => c.lead_id === leadId);

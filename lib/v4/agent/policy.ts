@@ -44,7 +44,7 @@ export const defaultSettings: Settings = {
   jitterMax: 25,
   quietStart: "20:00",
   quietEnd: "07:00",
-  summaryDay: 1, proofThreshold: 90, riskMedium: 2, riskHigh: 4, manualMinutes: 5, mode: "normal", smartSend: true, payday: 0, holidays: [],
+  summaryDay: 1, proofThreshold: 90, docAuto: 90, docAsk: 60, docAi: false, convAi: false, riskMedium: 2, riskHigh: 4, manualMinutes: 5, mode: "normal", smartSend: true, payday: 0, holidays: [],
 };
 
 const wib = (now: Date) => new Date(now.getTime() + 7 * 3_600_000).toISOString();

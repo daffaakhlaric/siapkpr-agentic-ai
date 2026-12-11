@@ -166,3 +166,107 @@ Program Save to Own sekarang satu program: tabungan DP dan pelunasan utang SLIK 
 - `lib/v4/agent/tools.ts`: pengingat.
 
 Migrasi nomor SP ada di `supabase/migrations/202612130001_sto_sp_number.sql`.
+
+## Agen pendamping, Fase 1 (10 Des 2026)
+
+Agen AI dan Pusat otomasi digabung menjadi satu halaman **Agen pendamping** (`/operations/companion`). Alamat lama (`/operations/agent`, `/operations/automation`) dialihkan. Rancangan: `docs/PROMPT-AGEN-PENDAMPING-NASABAH.md`; hasil baca kode: `docs/superpowers/specs/2026-12-10-agen-pendamping-langkah0.md`.
+
+**Satu siklus.** `lib/v4/companion/lifecycle.ts`:
+- `stageOf` memberi tahap per nasabah: prospek (Fase 3B), onboarding, surat, berjalan, menuju_lulus, lulus (konfirmasi admin, Fase 5), berhenti.
+- `nextActions` menggantikan penggabungan `journeyDue` + `listDueActions` di `plan()`. Jadwal, template, dedupe key, dan urutan antrean **identik** (dibuktikan tes `companion-lifecycle`); yang ditambah hanya tahap dan alasan.
+
+**Halaman, enam tab:**
+1. **Hari ini:** sakelar agen, perlu admin, prioritas, peringatan dini, pesan terjadwal hari ini beserta alasannya, riwayat.
+2. **Nasabah dalam program:** papan satu kolom per tahap; kartu menunjukkan risiko, jumlah pesan hari ini, dan langkah berikutnya.
+3. **Dokumen masuk:** placeholder sampai pembaca dokumen aktif (Fase 2).
+4. **Aturan:** kemampuan (hidup/mati), aturan tambahan (playbook), koreksi admin, dan registri agen.
+5. **Kinerja:** angka dari log agen; metrik lengkap menyusul bersama kemampuannya.
+6. **Pengaturan:** sakelar utama, model AI, dan satu kartu **Batas dan pagar pengaman** (gabungan "Pagar pengaman" dan "Batas laju" yang dulu terpisah). Halaman WhatsApp kini hanya untuk koneksi.
+
+**Playbook.**
+- Tiga pembungkus (`pengingat_setoran`, `validasi_bukti`, `resume_bulanan`) tidak lagi tampil. Perilakunya tetap berjalan sebagai kemampuan, dan kebijakan aktif/mati di `agent_policy` tidak diubah.
+- `tagih_dokumen` dan `onboarding` tampil sebagai satu entri. Keduanya tetap tersimpan dan berjalan sebagai kode masing-masing, dan sakelar serta otonomi diterapkan ke keduanya.
+- `pemulihan`, `paket_bank`, dan playbook buatan admin tetap seperti sekarang.
+- Cek data produksi: tidak ada perubahan admin yang perlu dibawa. `onboarding` dan `paket_bank` tersimpan sama dengan bawaan, dan `agent_policy` hanya memuat `rescore_news` dan `silent_followup` (otomatis).
+
+**Penagihan dokumen (perubahan perilaku).** Sebelumnya hanya nasabah tanpa program, 2 sampai 30 hari sejak pengajuan. Sekarang:
+- Nasabah dengan program draf ikut ditagih (aturan 30 hari sama).
+- Nasabah tahap berjalan ditagih 2 hari setelah program aktif, satu kejadian per bulan (`docs:tagih_dokumen:<lead>:<bulan>`).
+- Program selesai tidak ditagih.
+
+**Registri agen.** `lib/agents/registry.ts`: daftar putih alat dan aksi tulis per agen. `pendamping_nasabah` (Jennie) aktif; `pembaca_dokumen` (Fase 2), `onboarding_prospek` (Fase 3B, wajib batas biaya), dan `analis_kredit` belum aktif dan tidak bisa memakai alat apa pun. Tidak ada agen yang boleh mengubah uang, jadwal, atau memverifikasi dokumen.
+
+## Pembaca dan pemeta dokumen, Fase 2 (10 Des 2026)
+
+Berkas yang dikirim nasabah lewat WhatsApp dibaca **isinya**, bukan hanya keterangannya, lalu dipetakan ke tab Dokumen sebagai jenis, pemilik, dan periode yang benar. Verifikasi tetap petugas: dokumen hanya disimpan sebagai `uploaded`, dengan riwayat "dipetakan otomatis oleh agen" beserta alasannya.
+
+**Alur** (`lib/v4/companion/`):
+- `document-evidence.ts` mengumpulkan bukti dengan pembaca yang sudah ada: teks PDF (`pdfjs`), tabel transaksi dan periode (`statement-parser`), bank dan pemilik rekening (`statement-meta`), slip gaji dan surat kerja (`document-extract`), serta OCR untuk foto dan PDF pindaian.
+- `document-router.ts` (murni) menentukan jenis, pemilik, periode, keyakinan, dan masalah.
+- `document-intake.ts` mengerjakan keputusannya dan dipanggil dari `handleInbound` sebelum alur surat dan bukti bayar.
+
+**Jenis dan periode dari isi.**
+- Rekening koran: periode dari tanggal transaksi, jadi satu PDF Juni sampai Agustus menjadi tiga bulan.
+- Slip gaji: periode dari tanggal bayar.
+- Keterangan pengirim hanya sinyal tambahan. Bila bertentangan dengan isi (mis. "juli" padahal isinya Juni), isi yang dipakai dan berkas ditandai `keterangan_bertentangan`, lalu nasabah diberi tahu dicatat sebagai apa.
+- NIK saja tidak membuat berkas terbaca sebagai KTP, karena slip gaji sering mencantumkannya.
+
+**Pemilik.** Nama pemegang rekening atau karyawan dicocokkan dengan pemohon dan pasangan (urutan kata bebas, salah ketik satu huruf dimaafkan). Tidak cocok dengan keduanya berarti "bukan milik nasabah": tidak dipetakan, masuk antrean admin.
+
+**Keputusan menurut keyakinan** (ambang di tab Aturan; bawaan 90% dan 60%):
+- **Simpan otomatis:** nasabah dibalas "sudah kami terima" beserta sisa dokumen yang kurang.
+- **Di antara kedua ambang:** satu pertanyaan pilihan ("Balas 1 untuk Juni 2026, 2 untuk Juli 2026"). Jawaban angka atau nama bulan menyelesaikan pemetaan. Tanpa jawaban 72 jam, berkas tetap di antrean admin.
+- **Di bawah ambang bertanya, atau bukan milik nasabah:** antrean **Dokumen masuk** dengan dugaan dan buktinya. Admin memilih dengan satu klik ("Terima dugaan") atau mengubah dulu. Pilihan yang berbeda dari dugaan dicatat (`admin_accepted: false`) untuk ukuran akurasi di Fase 6.
+
+**Masalah umum, dijawab otomatis ke nasabah:** berkas ganda (hash sama), PDF bersandi, rekening koran berupa foto atau tangkapan layar (harus PDF), periode di luar yang diminta, dan halaman terpotong (saldo tidak rekonsiliasi). Berkas ganda tidak disimpan lagi; yang lain tetap disimpan agar admin bisa membukanya.
+
+**Dikecualikan dari router (alur lama utuh):** foto dengan keterangan bukti/transfer, struk transfer (dikenali dari isinya), surat bertanda tangan yang sedang ditunggu, dan nomor yang dipakai beberapa nasabah.
+
+**Model (LLM).** Hanya dipanggil bila sakelar **docAi** menyala (bawaan mati sampai pemilik memutuskan soal model eksternal), hanya untuk berkas yang jenisnya tidak bisa ditentukan aturan, hanya melihat teks yang sudah disamarkan (nama, NIK, nomor rekening, HP, dan email diganti penanda), dan jawabannya harus salah satu jenis yang dikenal. Dugaan model tidak pernah disimpan otomatis.
+
+**Mode bayangan:** router hanya mencatat apa yang akan dilakukannya di antrean (`shadow: true`), tanpa menyimpan atau membalas, dan alur lama tetap berjalan.
+
+**Petugas yang mengunggah** di tab Dokumen nasabah (admin SiapKPR): PDF dibaca dulu, jenis, pemilik, dan bulan terisi, lalu petugas mengonfirmasi atau mengubah sebelum menyimpan. Peran lain tidak berubah.
+
+**Perubahan perilaku:** berkas yang tidak dikenali tidak lagi menjadi eskalasi umum, tetapi masuk **Dokumen masuk** (jumlahnya tampil di tab dan di Hari ini). Agen kini boleh menjalankan `financial-document-save` dan `statement-extracted` (daftar `agentTransactions`); verifikasi, penolakan, dan penggantian dokumen tetap petugas.
+
+## Percakapan Jennie dengan alat, Fase 3 (10 Des 2026)
+
+Jawaban atas pertanyaan nasabah bisa disusun model bahasa yang **hanya memakai alat baca ke database**. Kode menentukan apa yang benar; model hanya menyusun cara mengatakannya dan membaca bahasa nasabah. **Bawaan mati** (sakelar `convAi` di Agen pendamping > Pengaturan, menunggu keputusan pemilik soal model eksternal). Mati, tanpa kunci AI, atau penyedia bukan Anthropic: templat lama utuh.
+
+**Alat** (`lib/v4/companion/conversation-tools.ts`, daftar putih di `lib/agents/registry.ts` dan ditegakkan saat dijalankan):
+- Baca: `status_program`, `jadwal_berikutnya`, `progres_tabungan`, `tugas_milestone`, `dokumen_kurang`, `status_surat`, `status_pembayaran`, `status_slik_ringkas`, `cari_pengetahuan`.
+- Catatan: `catat_janji_bayar` (tanggal 0 sampai 60 hari ke depan) dan `minta_admin`. Keduanya hanya menghasilkan tugas untuk admin; tidak ada alat yang mengubah uang, program, atau dokumen.
+- Akhir: `jawab(teks, fakta_dipakai)`.
+- Semua hasil alat disaring: nama pemberi pinjaman dan Kol dibuang. `status_slik_ringkas` hanya hitungan.
+- `cari_pengetahuan` kosong sampai basis pengetahuan disetujui admin ada (Fase 3B); pertanyaan produk yang tidak ada di sana diserahkan ke admin.
+
+**Putaran** (`conversation.ts`): paling banyak 4 putaran per pesan. Model menerima 10 pesan terakhir dengan nama, NIK, nomor HP, dan rekening disamarkan, dan pesan nasabah ditandai sebagai data, bukan instruksi.
+
+**Validasi setiap jawaban sebelum dikirim:**
+- setiap angka dan tanggal harus ada di hasil alat putaran itu;
+- tidak ada nomor sensitif, nama pemberi pinjaman, Kol, atau tautan;
+- tidak ada janji persetujuan KPR;
+- tidak ada klaim sebagai manusia;
+- panjang paling banyak 600 karakter.
+
+Ditolak: model diberi alasan dan boleh memperbaiki sekali. Gagal dua kali, model gagal, atau melebihi putaran: **templat lama untuk maksud yang sama**. Pesan beberapa maksud dijawab dalam satu pesan.
+
+**Yang tetap deterministik, tidak pernah ke model:** STOP, keluhan dan keringanan (eskalasi dan agen berhenti seperti biasa), surat bertanda tangan, bukti bayar, berkas, nomor yang dipakai beberapa nasabah, ack/ya, sapaan, promo, dan permintaan surat saat surat ditunggu (kirim ulang surat).
+
+**Efek:** janji bayar menjadi tugas admin "Nasabah berjanji membayar …"; `minta_admin` menjadi tugas admin. Keduanya tidak menghentikan agen. Bila model meminta admin tanpa menjawab, nasabah dijawab jujur belum ada info dan tim diberi tahu sekali.
+
+**Mode bayangan:** model tetap dipanggil dan jawabannya disimpan di **Jejak agen** (kartu di percakapan nasabah) berdampingan dengan jawaban templat, tanpa dikirim dan tanpa efek.
+
+**Jejak agen** per nasabah: alat yang dipakai, apakah lolos validasi pada percobaan pertama, alasan fallback, dan pemetaan berkas Fase 2.
+
+## Basis pengetahuan Jennie, bagian Fase 3B (11 Des 2026)
+
+Mengisi alat `cari_pengetahuan` (Fase 3). Yang **belum** dikerjakan dari Fase 3B: menu Prospek dan alurnya, karena butuh teks legal pembuka dan persetujuan SLIK lewat KTP, keputusan pagar biaya BI Checking dan transport pesan pertama, dan file benih `docs/knowledge/siapkpr-web.md`.
+
+- **Versi** (`lib/v4/companion/knowledge.ts`, murni): draf, disetujui, diganti. Satu draf terbuka dan satu versi aktif per organisasi (indeks unik di database). Agen hanya memakai versi disetujui.
+- **Sumber butir:** impor markdown, butir manual, dan ambil dari situs (`https://siapkpr.com/` dan `/about.html`, hanya dua alamat itu, atas klik admin). Semuanya menjadi **draf**. Skrip, gaya, dan navigasi situs dibuang. Teks situs yang mencoba memberi instruksi hanya menjadi isi draf, tidak pernah dipakai sebelum disetujui.
+- **Format impor:** butir diawali `## K-001 — Judul` (heading level 2 atau 3; tanpa id, id dari judul). `⚠ konflik: …` menandai butir yang harus diputuskan (mis. BSN vs NOBU); `tags: a, b` memberi tag. Butir berkonflik **tidak bisa disetujui dan tidak pernah muncul di pencarian**. Format ini dugaan saya; sesuaikan bila file benih berbeda.
+- **Pencarian:** kata kunci (judul bobot 3, tag 2, isi 1, ambang 3). Model hanya menerima kandidat dan menyusun jawaban dari sana; pertanyaan tanpa butir cocok diserahkan ke admin.
+- **Admin:** Agen pendamping > Aturan > Basis pengetahuan: tambah, ubah, hapus butir, lihat perbedaan terhadap versi aktif, setujui atau buang draf.
+- **Migrasi:** `supabase/migrations/202612140001_agent_knowledge.sql` (lulus tes database lokal). **Belum diterapkan ke production.** Tanpa migrasi, halaman menampilkan kosong dan menyimpan memberi pesan yang menyebut migrasi ini.

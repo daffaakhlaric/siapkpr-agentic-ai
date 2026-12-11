@@ -9,6 +9,12 @@ import { WA_FILE_CATEGORIES, matchMessageFiles } from "@/lib/v4/agent/files";
 import { buildInbox, normalizeLabels } from "@/lib/v4/agent/inbox";
 import { declarationCopy } from "@/lib/v4/agent/journey";
 import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
+import { companionBoard } from "@/lib/v4/companion/board";
+import { traceView } from "@/lib/v4/companion/traces";
+import { nextActions } from "@/lib/v4/companion/lifecycle";
+import { adminMapDocument, dismissDocRoute } from "@/lib/v4/companion/document-intake";
+import { approveKnowledge, discardKnowledge, importKnowledge, knowledgeView, removeKnowledgeItem, saveKnowledgeItem, syncKnowledgeFromSite } from "@/lib/v4/companion/knowledge-admin";
+import { AGENTS } from "@/lib/agents/registry";
 import { flagProof, retryProof, reverseProof, validateProof } from "@/lib/v4/agent/validation";
 import { openRows } from "@/lib/v4/agent/proof";
 import { findProject, projectSchema } from "@/lib/v4/projects";
@@ -37,6 +43,15 @@ async function internal(req: Request) {
 
 // Data contoh untuk pratinjau templat.
 const sample = { nama: "Contoh", ke: "3", nominal: "Rp 8.333.333", tanggal: "18 Des 2026", total: "Rp 16.666.666", persen: "33%", target: "Rp 50.000.000", sisa: "Rp 33.333.334", berikutnya: "Rp 8.333.333 pada 18 Des 2026", selesai: "5", jumlah: "9", tersisa: "4", bulan: "2", arah: "membaik", usulan: "3", eskalasi: "2", ditahan: "1", gagal: "0", prioritas: "Contoh Satu, Contoh Dua" };
+
+/** Berkas WhatsApp yang menunggu admin: jenis tidak yakin, bukan milik nasabah, atau pertanyaan belum dijawab. */
+const docQueue = (actions: AgentAction[], customers: { lead_id: string; state: { financial_documents?: { path: string; status: string }[] } | null }[]) => {
+  const by = new Map(customers.map((x) => [x.lead_id, x]));
+  return actions
+    .filter((a) => a.kind === ("doc_route" as AgentAction["kind"]) && a.status === "ditahan" && ["antrean", "menunggu_jawaban"].includes(String(a.data.state)))
+    // Sudah dipetakan manual lewat tab Dokumen: tidak perlu lagi di antrean.
+    .filter((a) => !(by.get(a.lead_id ?? "")?.state?.financial_documents ?? []).some((d) => d.path === a.data.path && d.status !== "superseded"));
+};
 
 const view = (a: AgentAction, names: Map<string, string>) => ({ id: a.id, lead_id: a.lead_id, name: a.lead_id ? names.get(a.lead_id) || "Nasabah" : "Admin", kind: a.kind, trigger: a.trigger, status: a.status, reason: a.reason, body: a.body, recipient: a.recipient, created_at: a.created_at, sent_at: a.sent_at, attachment: !!a.data.attach });
 
@@ -106,6 +121,35 @@ export async function GET(req: Request) {
           recent: proofs.filter((p) => ["otomatis", "manual", "dibatalkan"].includes(p.status)).reverse().slice(0, 20).map(row),
           queue,
         });
+      }
+      // Basis pengetahuan: draf, versi disetujui, perbedaan, dan riwayat. Hanya membaca.
+      if (resource === "knowledge") return ok({ migrated: true, ...(await knowledgeView(store)) });
+      // Dokumen masuk: berkas WhatsApp yang menunggu admin (jenis tidak yakin, bukan milik nasabah, atau pertanyaan belum dijawab).
+      if (resource === "docs") {
+        const [actions, customers] = await Promise.all([store.actions(), store.customers()]);
+        const by = new Map(customers.map((x) => [x.lead_id, x]));
+        const items = docQueue(actions, customers)
+          .reverse()
+          .slice(0, 100)
+          .map((a) => ({ id: a.id, lead_id: a.lead_id, name: by.get(a.lead_id ?? "")?.name ?? "Nasabah", created_at: a.created_at, state: a.data.state, file: a.data.name, has_file: !!a.data.path, path: a.data.path ?? null, kind: a.data.kind ?? null, owner: a.data.owner ?? null, periods: a.data.periods ?? [], confidence: a.data.confidence ?? 0, evidence: a.data.evidence ?? [], problem: a.data.problem ?? null, flags: a.data.flags ?? [], candidates: a.data.candidates ?? [], joint: !!by.get(a.lead_id ?? "")?.state?.enrichment?.data?.co_borrower?.name }));
+        return ok({ migrated: true, items });
+      }
+      // Agen pendamping: papan nasabah per tahap siklus dan registri agen. Hanya membaca.
+      if (resource === "companion") {
+        const [settings, actions, messages, customers, consents] = await Promise.all([store.settings(), store.actions(), store.messages(), store.customers(), store.consents()]);
+        const lastOut: Record<string, string> = {},
+          lastIn: Record<string, string> = {};
+        for (const m of messages) {
+          const map = m.direction === "out" ? lastOut : lastIn;
+          if (!map[m.lead_id] || map[m.lead_id] < m.at) map[m.lead_id] = m.at;
+        }
+        const stopped = new Set(consents.filter((x) => !!x.opted_out_at).map((x) => x.lead_id));
+        const today = wibDate(new Date());
+        const names = new Map(customers.map((x) => [x.lead_id, x.name]));
+        // Pesan yang terjadwal hari ini beserta alasannya (sebelum diperiksa opt-in dan jam tenang saat dikirim).
+        const planned = nextActions(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped }).filter((a) => a.template).slice(0, 100).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id) ?? "Nasabah", capability: a.capability, template: a.template, why: a.why, stage: a.stage }));
+        const board = companionBoard(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped, risk: { medium: settings.riskMedium, high: settings.riskHigh } });
+        return ok({ migrated: true, settings, ...board, planned, docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
       }
       if (resource === "overview") {
         const [settings, policyRows, actions, messages, customers] = await Promise.all([store.settings(), store.policies(), store.actions(), store.messages(), store.customers()]);
@@ -200,7 +244,9 @@ export async function GET(req: Request) {
             const linked = matchMessageFiles(messages, files);
             return messages.map(({ id: mid, direction, author, body, status, at }) => ({ id: mid, direction, author, body, status, at, file: linked[mid] ?? null }));
           })(),
-          pending: actions.filter((a) => a.lead_id === id && ["diusulkan", "disetujui", "ditahan", "gagal"].includes(a.status)).map((a) => view(a, new Map([[id, customer?.name || ""]]))),
+          // Berkas yang menunggu admin ada di Agen pendamping > Dokumen masuk, bukan di daftar pesan menunggu.
+          traces: traceView(actions, id),
+          pending: actions.filter((a) => a.lead_id === id && (a.kind as string) !== "doc_route" && ["diusulkan", "disetujui", "ditahan", "gagal"].includes(a.status)).map((a) => view(a, new Map([[id, customer?.name || ""]]))),
           next,
         });
       }
@@ -215,7 +261,7 @@ export async function GET(req: Request) {
 }
 
 const body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("settings"), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
+  z.object({ action: z.literal("settings"), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
   z.object({ action: z.literal("ai-save"), base_url: z.string().max(300), model: z.string().max(120), api_key: z.string().max(400).optional(), clear_key: z.boolean().optional() }),
   z.object({ action: z.literal("project-save"), project: projectSchema }),
   z.object({ action: z.literal("proof-validate"), id: z.uuid(), amount: z.number().int().positive(), date: z.iso.date() }),
@@ -225,6 +271,14 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("policy"), kind: z.string(), active: z.boolean(), autonomy: z.enum(["otomatis", "usulan", "mati"]) }),
   z.object({ action: z.literal("approve"), id: z.uuid(), body: z.string().max(1000).optional(), correction: z.enum(["libur", "sudah_dihubungi", "isi", "cek", "lain"]).optional() }),
   z.object({ action: z.literal("reject"), id: z.uuid(), correction: z.enum(["libur", "sudah_dihubungi", "isi", "cek", "lain"]).optional() }),
+  z.object({ action: z.literal("doc-map"), id: z.uuid(), kind: z.enum(["statement", "salary", "employment", "ktp", "kk", "nib", "other"]), owner: z.enum(["borrower", "co_borrower"]), periods: z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)).max(12) }),
+  z.object({ action: z.literal("doc-dismiss"), id: z.uuid() }),
+  z.object({ action: z.literal("knowledge-import"), markdown: z.string().min(10).max(100_000) }),
+  z.object({ action: z.literal("knowledge-item"), item: z.object({ id: z.string().trim().min(1).max(60), title: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(1500), tags: z.array(z.string().max(40)).max(10).optional(), conflict: z.string().max(300).nullable().optional(), source: z.enum(["situs", "manual", "impor"]).default("manual") }) }),
+  z.object({ action: z.literal("knowledge-remove"), id: z.string().min(1).max(60) }),
+  z.object({ action: z.literal("knowledge-approve"), version: z.number().int().positive() }),
+  z.object({ action: z.literal("knowledge-discard"), version: z.number().int().positive() }),
+  z.object({ action: z.literal("knowledge-sync") }),
   z.object({ action: z.literal("takeover"), lead_id: z.uuid() }),
   z.object({ action: z.literal("release"), lead_id: z.uuid() }),
   z.object({ action: z.literal("inbox-read"), lead_id: z.uuid() }),
@@ -244,6 +298,9 @@ async function act(c: Context, v: z.infer<typeof body>) {
   switch (v.action) {
     case "settings": {
       const { action, ...patch } = v;
+      // Ambang bertanya harus di bawah ambang simpan otomatis, kalau tidak pertanyaan tidak pernah dipakai.
+      const cur = await store.settings();
+      if ((patch.docAsk ?? cur.docAsk) >= (patch.docAuto ?? cur.docAuto)) throw new HttpError(422, "Ambang bertanya ke nasabah harus lebih rendah dari ambang simpan otomatis.");
       return store.saveSettings(patch);
     }
     case "ai-save": {
@@ -255,6 +312,14 @@ async function act(c: Context, v: z.infer<typeof body>) {
       return store.savePolicy(v.kind, v.active, v.autonomy);
     case "approve": return approve(store, v.id, c.user, v.body, v.correction);
     case "reject": return reject(store, v.id, c.user, v.correction);
+    case "doc-map": return void (await adminMapDocument(store, v.id, { id: c.user, role: c.role }, { kind: v.kind, owner: v.owner, periods: v.periods }, now));
+    case "doc-dismiss": return dismissDocRoute(store, v.id, c.user, now);
+    case "knowledge-import": return void (await importKnowledge(store, v.markdown, c.user, now));
+    case "knowledge-item": return void (await saveKnowledgeItem(store, v.item, c.user, now));
+    case "knowledge-remove": return void (await removeKnowledgeItem(store, v.id, c.user, now));
+    case "knowledge-approve": return approveKnowledge(store, v.version, c.user, now);
+    case "knowledge-discard": return discardKnowledge(store, v.version);
+    case "knowledge-sync": return void (await syncKnowledgeFromSite(store, fetch, c.user, now));
     case "takeover": return takeover(store, v.lead_id, c.user);
     case "release": return release(store, v.lead_id, c.user);
     case "inbox-read": return store.saveConversation(v.lead_id, { read_at: now.toISOString() });

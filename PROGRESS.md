@@ -163,3 +163,33 @@ TIDAK dikerjakan: membuat 4 lead sintetis lewat form sampai BI Checking. Alasann
 - Verifikasi alamat tersambung (dummy; siap live) sesuai dokumen vendor: nomor HP + latitude/longitude, hasil pita jarak A–G untuk rumah dan kantor. Titik diambil dari peta OpenStreetMap: domisili sama dengan KTP otomatis dicari dari alamat KTP; kantor dicari/dipilih di peta. Tab Lokasi menampilkan pita per titik, jarak, skor geolokasi. Rincian: `docs/VENDOR-VERIFICATION.md`.
 - Keputusan: geokode lewat proksi server (bukan langsung dari browser) agar kebijakan Nominatim dipatuhi (1 permintaan/detik, cache, User-Agent umum); alamat yang dicari dikirim ke OpenStreetMap sesuai permintaan pemilik. Peta tanpa pustaka tambahan (ubin OSM).
 - Wizard (prompt `docs/PROMPT-WIZARD-LAYOUT.md`): stepper horizontal di atas (tautan per langkah, `aria-current="step"`, centang hijau, nama hanya di langkah aktif), kelengkapan data di kanan, konten lebar penuh (isian 2–3 kolom), 4 kartu paket satu baris, persetujuan dan unggah KTP berdampingan, satu bilah aksi lengket di bawah (Kembali/Batal, Simpan draf | ringkasan token yang ikut berubah | tombol maju), kotak total token terpisah dihapus, langkah 8 dua kolom dengan kartu "Paket dan token" lengket, teks KYB langkah 4 diganti. Logika paket, token, validasi tidak berubah. Screenshot `docs/ui-check/wizard/` (sebelum/sesudah).
+
+## Agen pendamping (Jennie), Fase 1 selesai lokal, belum di-deploy (10 Des 2026)
+- Satu siklus nasabah (`lib/v4/companion/lifecycle.ts`), `nextActions` menggantikan penggabungan jadwal di `plan()` dengan hasil identik (tes pembanding).
+- Halaman **Agen pendamping** menggantikan Agen AI dan Pusat otomasi (6 tab); kartu Pagar pengaman dan Batas laju digabung di tab Pengaturan.
+- Playbook: tiga pembungkus disembunyikan, `tagih_dokumen` digabung dengan `onboarding` di tampilan. Tidak ada perubahan admin tersimpan yang perlu dibawa (dicek di produksi).
+- **Perubahan perilaku yang perlu persetujuan sebelum deploy:** penagihan dokumen kini juga untuk nasabah tahap berjalan dan program draf. Lihat `docs/AGEN-WA.md`.
+- Registri agen `lib/agents/registry.ts`; `analis_kredit` terdaftar, belum aktif.
+- Belum ada: pembaca dokumen (Fase 2), percakapan berbasis alat (Fase 3), Prospek (3B), nasabah eksisting (3C), persona Jennie (3D), siklus surat dan SLIK berkala (4 dan 5), metrik (6).
+- Pengujian: 514 tes lulus, `tests/database.mjs` lulus, typecheck dan build bersih.
+
+## Agen pendamping, Fase 2 selesai lokal, belum di-deploy (10 Des 2026)
+- Router dokumen: jenis, pemilik, dan periode dari isi berkas (PDF teks, OCR foto dan PDF pindaian). Satu PDF banyak bulan menjadi banyak periode.
+- Keputusan menurut ambang: simpan otomatis, satu pertanyaan pilihan ke nasabah, atau antrean **Dokumen masuk**. Masalah umum (ganda, bersandi, foto rekening koran, periode salah, halaman terpotong, bukan milik nasabah) dijawab otomatis.
+- Verifikasi tetap petugas; dokumen disimpan `uploaded` dengan riwayat alasan. Pilihan admin yang berbeda dari dugaan dicatat untuk metrik akurasi (Fase 6).
+- Petugas yang mengunggah di tab Dokumen mendapat isian otomatis dari isi berkas.
+- Model eksternal untuk jenis dokumen bawaan **mati** (sakelar `docAi`); teks yang dikirim sudah disamarkan.
+- **Perlu keputusan pemilik sebelum deploy:** perilaku baru berkas tidak dikenali (antrean Dokumen masuk menggantikan eskalasi umum) dan izin agen menyimpan dokumen. Kuota dan model eksternal (keputusan 3) belum dijawab.
+
+## Agen pendamping, Fase 3 selesai lokal, belum di-deploy (10 Des 2026)
+- Percakapan Jennie dengan alat (Claude, API Messages dengan tool use): sembilan alat baca, dua alat catatan, jawaban divalidasi (angka dari hasil alat, tanpa nomor sensitif, kreditur, Kol, tautan, janji KPR, atau klaim manusia). Maksimal 4 putaran.
+- **Bawaan mati** (`convAi`). Mati, tanpa kunci, atau penyedia non-Anthropic: templat lama utuh. Gagal validasi dua kali: templat lama.
+- Keluhan, keringanan, STOP, nomor bersama, berkas, bukti bayar, dan surat tidak pernah ke model. Mode bayangan mencatat jawaban model di Jejak agen tanpa mengirim.
+- Registri agen kini ditegakkan saat alat dijalankan.
+- **Belum ada:** basis pengetahuan (Fase 3B), batas biaya model per hari, persona dan balasan natural (3D). Biaya: satu pesan bisa memakai sampai 4 panggilan model.
+- Menunggu keputusan pemilik: model eksternal untuk percakapan nasabah, kuota biaya, dan ambang gerbang bayangan ke normal.
+
+## Basis pengetahuan (bagian Fase 3B), selesai lokal (11 Des 2026)
+- Versi draf/disetujui/diganti, impor markdown, butir manual, ambil dari situs (draf), persetujuan admin, konflik menahan persetujuan. `cari_pengetahuan` kini memakai versi disetujui.
+- Migrasi `202612140001_agent_knowledge.sql` **belum diterapkan ke production** (perlu izin).
+- **Belum:** menu Prospek dan alurnya. Menunggu: teks legal pembuka dan persetujuan SLIK lewat KTP, pagar biaya BI Checking, transport pesan pertama, file `docs/knowledge/siapkpr-web.md`.
