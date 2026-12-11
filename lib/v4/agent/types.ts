@@ -56,6 +56,8 @@ export type Settings = {
   personaText: string;
   personaDraft: string;
   personaVersion: number;
+  personaExamples: { customer: string; jennie: string }[];
+  personaExamplesDraft: { customer: string; jennie: string }[] | null;
   /** jumlah pesan pembukaan yang boleh dilepas per hari */
   waveSize: number;
   /** poin minimum peringatan dini */

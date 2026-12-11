@@ -34,8 +34,12 @@ export function PersonaCard() {
   const q = useAgent({ resource: "persona" });
   const { run, busy, msg } = useRun();
   const [text, setText] = useState<string | null>(null);
+  const [ex, setEx] = useState<{ customer: string; jennie: string }[] | null>(null);
   const d = q.data;
   const value = text ?? (d?.draft || d?.active || "");
+  const examples: { customer: string; jennie: string }[] = ex ?? d?.examplesDraft ?? d?.examples ?? [];
+  const edit = (i: number, k: "customer" | "jennie", v: string) => setEx(examples.map((e, j) => (j === i ? { ...e, [k]: v } : e)));
+  const reset = () => { setText(null); setEx(null); };
   return (
     <Card title="Persona Jennie" sub="Gaya bicara. Berversi: perubahan berlaku setelah disetujui. Aturan kejujuran (asisten digital, angka dari data) tidak bisa diubah di sini.">
       <QueryState q={q} />
@@ -43,11 +47,20 @@ export function PersonaCard() {
         <>
           <p className="bk-sub">Versi berlaku: {d.isDefault ? "bawaan" : d.version}{d.draft ? " · ada draf menunggu persetujuan" : ""}</p>
           <textarea className="bk-input" rows={8} maxLength={2000} value={value} onChange={(e) => setText(e.target.value)} />
+          <p className="bk-sub" style={{ marginTop: 12 }}>Contoh percakapan (maksimal 5). Hanya untuk meniru nada dan panjang; tanpa nominal, nomor, atau tautan.</p>
+          {examples.map((e, i) => (
+            <div key={i} style={{ display: "grid", gap: 6, marginBottom: 8 }}>
+              <Input placeholder="Pesan nasabah" maxLength={300} value={e.customer} onChange={(ev) => edit(i, "customer", ev.target.value)} />
+              <Input placeholder="Balasan Jennie" maxLength={400} value={e.jennie} onChange={(ev) => edit(i, "jennie", ev.target.value)} />
+              <div><Button size="sm" variant="secondary" onClick={() => setEx(examples.filter((_, j) => j !== i))}>Hapus contoh</Button></div>
+            </div>
+          ))}
+          {examples.length < 5 && <Button size="sm" variant="secondary" onClick={() => setEx([...examples, { customer: "", jennie: "" }])}>Tambah contoh</Button>}
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Button size="sm" variant="secondary" disabled={busy || value.trim().length < 20} onClick={() => void run({ action: "persona-draft", text: value }, "Draf tersimpan.")}>Simpan draf</Button>
-            <Button size="sm" disabled={busy || !d.draft} onClick={() => void run({ action: "persona-approve" }, "Persona disetujui dan berlaku.").then(() => setText(null))}>Setujui draf</Button>
-            <Button size="sm" variant="secondary" disabled={busy || !d.draft} onClick={() => void run({ action: "persona-discard" }).then(() => setText(null))}>Buang draf</Button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <Button size="sm" variant="secondary" disabled={busy || value.trim().length < 20} onClick={() => void run({ action: "persona-draft", text: value, examples }, "Draf tersimpan.")}>Simpan draf</Button>
+            <Button size="sm" disabled={busy || !d.draft} onClick={() => void run({ action: "persona-approve" }, "Persona disetujui dan berlaku.").then(reset)}>Setujui draf</Button>
+            <Button size="sm" variant="secondary" disabled={busy || !d.draft} onClick={() => void run({ action: "persona-discard" }).then(reset)}>Buang draf</Button>
           </div>
         </>
       )}

@@ -33,6 +33,34 @@ export const DEFAULT_PERSONA = [
 ].join("\n");
 export const PERSONA_MAX = 2000;
 
+/** Contoh percakapan (few-shot) untuk gaya bicara. Hanya gaya: tanpa angka uang, tautan, atau klaim pribadi. */
+export type PersonaExample = { customer: string; jennie: string };
+export const EXAMPLES_MAX = 5;
+export const EXAMPLE_CUSTOMER_MAX = 300;
+export const EXAMPLE_JENNIE_MAX = 400;
+
+export function examplesProblem(list: PersonaExample[]): string | null {
+  if (list.length > EXAMPLES_MAX) return `Contoh percakapan maksimal ${EXAMPLES_MAX}.`;
+  for (const [i, e] of list.entries()) {
+    const c = e.customer.trim(), j = e.jennie.trim(), n = i + 1;
+    if (!c || !j) return `Contoh ${n}: pesan nasabah dan balasan Jennie harus diisi.`;
+    if (c.length > EXAMPLE_CUSTOMER_MAX || j.length > EXAMPLE_JENNIE_MAX) return `Contoh ${n}: terlalu panjang.`;
+    for (const t of [c, j]) {
+      if (/https?:\/\/|www\./i.test(t)) return `Contoh ${n}: tidak boleh memuat tautan.`;
+      if (/\brp\.?\s*\d|\d{1,3}([.,]\d{3}){1,}|\b\d{5,}\b/i.test(t)) return `Contoh ${n}: tidak boleh memuat nominal atau nomor; angka selalu dari data nasabah.`;
+    }
+    if (FORBIDDEN_PERSONAL.test(j) || /\b(saya|aku)\s+(adalah\s+)?(manusia|orang asli)\b/i.test(j)) return `Contoh ${n}: balasan tidak boleh mengaku manusia atau mengarang pengalaman pribadi.`;
+  }
+  return null;
+}
+
+/** Blok contoh untuk perintah model; kosong bila tidak ada contoh. */
+export function examplesForPrompt(list: PersonaExample[] | undefined): string {
+  const l = (list ?? []).filter((e) => e.customer.trim() && e.jennie.trim()).slice(0, EXAMPLES_MAX);
+  if (!l.length) return "";
+  return "Contoh gaya (tiruan nada dan panjang saja; jangan salin isi, nama, atau angka):\n" + l.map((e, i) => `${i + 1}. Nasabah: ${e.customer.trim()}\n   Jennie: ${e.jennie.trim()}`).join("\n");
+}
+
 /** Alasan teks persona ditolak; null bila boleh diajukan. Persona hanya mengatur gaya, tidak aturan kejujuran atau angka. */
 export function personaProblem(text: string): string | null {
   const t = text.trim();

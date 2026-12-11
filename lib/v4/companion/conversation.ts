@@ -24,6 +24,8 @@ export type ConversationInput = {
   memory?: string;
   /** gaya bicara yang disetujui admin; tidak bisa melonggarkan aturan lain */
   persona?: string;
+  /** contoh percakapan gaya dari admin (sudah diformat oleh examplesForPrompt) */
+  examples?: string;
 };
 export type ConversationResult =
   | { outcome: "answer"; text: string; facts: string[]; tools: string[]; effects: ToolEffect[]; rounds: number; /** lolos validator pada jawaban pertama */ firstPass: boolean }
@@ -96,7 +98,7 @@ export async function runConversation(input: ConversationInput): Promise<Convers
     rounds++;
     let reply: Awaited<ReturnType<ConversationModel>>;
     try {
-      reply = await input.model({ system: input.persona ? `${SYSTEM_PROMPT}\n\nGaya bicara (dari admin; tidak boleh melanggar aturan di atas):\n${input.persona.slice(0, 2000)}` : SYSTEM_PROMPT, messages, tools: toolDefs });
+      reply = await input.model({ system: input.persona || input.examples ? `${SYSTEM_PROMPT}\n\nGaya bicara (dari admin; tidak boleh melanggar aturan di atas):\n${(input.persona ?? "").slice(0, 2000)}${input.examples ? `\n\n${input.examples.slice(0, 3000)}` : ""}` : SYSTEM_PROMPT, messages, tools: toolDefs });
     } catch {
       return fallback("model gagal dipanggil");
     }

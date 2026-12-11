@@ -299,7 +299,7 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("number-set"), lead_id: z.uuid(), phone: z.string().max(30) }),
   z.object({ action: z.literal("numbers-import"), dry: z.boolean(), rows: z.array(z.object({ lead_id: z.uuid().or(z.string().max(60)), phone: z.string().max(30) })).min(1).max(500) }),
   z.object({ action: z.literal("wave-release") }),
-  z.object({ action: z.literal("persona-draft"), text: z.string().max(2000) }),
+  z.object({ action: z.literal("persona-draft"), text: z.string().max(2000), examples: z.array(z.object({ customer: z.string().max(300), jennie: z.string().max(400) })).max(5).optional() }),
   z.object({ action: z.literal("persona-approve") }),
   z.object({ action: z.literal("level-lock"), kind: z.string().max(60), lock: z.number().int().min(0).max(3).nullable() }),
   z.object({ action: z.literal("audit-review"), id: z.uuid(), verdict: z.enum(["ok", "kurang_tepat", "pelanggaran"]) }),
@@ -365,7 +365,7 @@ async function act(c: Context, v: z.infer<typeof body>) {
     case "optin": return optIn(store, v.lead_id, v.phone, v.source, c.user, now);
     case "number-set": return void (await startOpening(store, v.lead_id, v.phone, c.user, now));
     case "numbers-import": return { result: await importNumbers(store, v.rows, { dry: v.dry }, c.user, now) };
-    case "persona-draft": return savePersonaDraft(store, v.text, c.user);
+    case "persona-draft": return savePersonaDraft(store, v.text, c.user, v.examples);
     case "level-lock": return setLevelLock(store, v.kind, v.lock as 0 | 1 | 2 | 3 | null, c.user, now);
     case "audit-review": return reviewSample(store, v.id, v.verdict, c.user);
     case "persona-approve": return approvePersona(store, c.user);

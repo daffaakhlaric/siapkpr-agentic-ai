@@ -70,3 +70,33 @@ test("validator menolak klaim pengalaman pribadi", () => {
   for (const t of ["Maaf kak, saya lagi makan", "anak saya sakit jadi telat", "saya manusia kok"]) assert.match(t, FORBIDDEN_PERSONAL);
   assert.doesNotMatch("Saya Jennie, asisten digital SiapKPR.", FORBIDDEN_PERSONAL);
 });
+
+import { approvePersona, personaView, savePersonaDraft } from "../lib/v4/companion/persona-admin";
+import { examplesForPrompt, examplesProblem } from "../lib/v4/companion/persona";
+import { runConversation } from "../lib/v4/companion/conversation";
+
+test("contoh percakapan: validasi menolak nominal, tautan, dan klaim pribadi", () => {
+  assert.equal(examplesProblem([{ customer: "kak telat ya", jennie: "Tidak apa-apa kak, kita cek jadwalnya bareng ya." }]), null);
+  assert.match(examplesProblem([{ customer: "berapa?", jennie: "Rp 1.500.000 kak" }])!, /nominal/);
+  assert.match(examplesProblem([{ customer: "hai", jennie: "cek https://x.id" }])!, /tautan/);
+  assert.match(examplesProblem([{ customer: "hai", jennie: "Maaf kak, saya lagi makan" }])!, /pengalaman pribadi/);
+  assert.match(examplesProblem([{ customer: "", jennie: "halo" }])!, /diisi/);
+  assert.match(examplesProblem(Array.from({ length: 6 }, () => ({ customer: "a", jennie: "b" })))!, /maksimal/);
+});
+
+test("contoh berversi bersama persona: draf belum berlaku, setelah disetujui masuk ke prompt model", async () => {
+  const store = new MemoryStore([cust()]);
+  const ex = [{ customer: "kak minggu depan ya", jennie: "Baik kak, saya catat. Kabari kalau sudah transfer ya." }];
+  await savePersonaDraft(store, "Hangat dan ringkas, bahasa sehari-hari.", "admin", ex);
+  let v = await personaView(store);
+  assert.deepEqual(v.examples, []);
+  assert.equal(v.examplesDraft?.length, 1);
+  await approvePersona(store, "admin");
+  v = await personaView(store);
+  assert.equal(v.examples.length, 1);
+  assert.equal(v.examplesDraft, null);
+  let system = "";
+  await runConversation({ customer: cust(), today: "2026-12-11", text: "halo", history: [], examples: examplesForPrompt(v.examples), model: async (r) => { system = r.system; return { text: "Halo kak." } as never; } });
+  assert.match(system, /Contoh gaya/);
+  assert.match(system, /kak minggu depan ya/);
+});
