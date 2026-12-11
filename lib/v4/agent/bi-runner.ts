@@ -21,6 +21,12 @@ export function createBiRunner(db: unknown, org: string, userId: string, role = 
     if (!l.external_id) throw new HttpError(422, "Nasabah belum terhubung ke SkorPintar (buat draf lead dulu).");
     return { l, api: await connector(c) };
   };
+  /** Sinkronisasi dari SkorPintar menimpa nama lead dengan "Draft" (nama bawaan draf). Nama prospek dari WhatsApp dikembalikan. */
+  const keepName = async (leadId: string, name: string) => {
+    try {
+      if (name && (await lead(c, leadId)).name !== name) await update(c, "leads", leadId, { name });
+    } catch { /* nama hanya tampilan; jangan menggagalkan pemeriksaan */ }
+  };
   /** Cek ulang di lead lama (NIK ganda). Hasil segar milik lead lama dipakai ulang tanpa biaya; hasilnya disalin ke prospek. */
   const checkOnExisting = async (prospectId: string, existingId: string, o: { recheck: boolean; key: string }) => {
     try {
@@ -53,6 +59,7 @@ export function createBiRunner(db: unknown, org: string, userId: string, role = 
       await ensureDraft(c, leadId, await connector(c));
       const { l, api } = await ctx(leadId);
       await runIntake(c, leadId, l, "upload-ktp", "borrower", { path, request_key: key }, api);
+      await keepName(leadId, l.name);
       const runs = (await api.ocrRuns(l.external_id!)).data.ocr_runs as { id: string; scope?: string; extracted_fields?: Record<string, unknown> }[];
       const run = runs.filter((r) => ["borrower", "ktp"].includes(r.scope ?? "")).at(-1);
       const f = run?.extracted_fields ?? {};
@@ -72,6 +79,7 @@ export function createBiRunner(db: unknown, org: string, userId: string, role = 
         else await refresh(c, leadId).catch(() => null);
       }
       // Nama lead pengganti sementara ("Prospek ····1234") diganti nama di KTP yang sudah dikonfirmasi nasabah sendiri.
+      if (!/^Prospek ····/.test(l.name)) await keepName(leadId, l.name);
       if (/^Prospek ····/.test(l.name)) {
         const run = ((await api.ocrRuns(l.external_id!)).data.ocr_runs as { id: string; extracted_fields?: Record<string, unknown> }[]).find((r) => r.id === runId);
         const name = String(run?.extracted_fields?.full_name ?? run?.extracted_fields?.name ?? run?.extracted_fields?.nama ?? "").trim();
