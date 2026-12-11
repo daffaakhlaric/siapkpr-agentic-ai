@@ -348,6 +348,10 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
   const PAGE = 10;
   const q = useQuery({ queryKey: ["v2", "snapshot", id, `credits-${party}`], queryFn: () => api<any>({ resource: "snapshot", lead_id: id, kind: `credits-${party}` }) });
   const credits: any[] = q.data?.value?.credits || [];
+  // Pasangan: dibaca juga agar tab otomatis pindah ke sana bila debitur kosong tetapi pasangan punya fasilitas.
+  const qs = useQuery({ queryKey: ["v2", "snapshot", id, "credits-co_borrower"], queryFn: () => api<any>({ resource: "snapshot", lead_id: id, kind: "credits-co_borrower" }), enabled: party === "borrower" }).data;
+  const [auto, setAuto] = useState(false);
+  useEffect(() => { if (!auto && q.data && qs?.value?.credits?.length && !(q.data?.value?.credits?.length)) { setParty("co_borrower"); setAuto(true); } }, [auto, q.data, qs]);
   const summary = q.data?.value?.visible_summary || (party === "borrower" ? source?.visible_summary : null) || {};
   // SkorPintar bisa punya hasil BI pasangan walau permohonan di sini bukan gabungan. Hasil itu baru boleh dilihat bila persetujuan pasangan berlaku.
   const sp = source?.spouse_summary;
@@ -356,7 +360,7 @@ export function SlikTab({ id, source, canWrite, joint, income = null }: { id: st
   const v = useMemo(() => slikView(credits, summary, today()), [credits, summary]);
   async function sync() {
     setBusy(true); setErr("");
-    try { await api({ action: "fetch-results", lead_id: id, subject_type: party }, "POST"); await qc.invalidateQueries({ queryKey: ["v2", "snapshot", id] }); }
+    try { await api({ action: "fetch-results", lead_id: id, subject_type: party }, "POST"); if (spouseSeen && party === "borrower") await api({ action: "fetch-results", lead_id: id, subject_type: "co_borrower" }, "POST").catch(() => null); await qc.invalidateQueries({ queryKey: ["v2", "snapshot", id] }); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   const shown = v.list.filter((f) => status === "all" || (status === "active" ? f.active : !f.active));

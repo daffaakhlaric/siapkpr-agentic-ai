@@ -139,7 +139,12 @@ export async function handleProspectReply(store: AgentStore, c: Consent, text: s
     if (prospect) await store.saveProspect({ ...prospect, status: "aktif", funnel: { ...prospect.funnel, consented_at: prospect.funnel.consented_at ?? now.toISOString() } });
     await store.audit({ actor: "agen", lead_id: lead, action_id: null, kind: "opt_in", body: null, reason: PROSPEK_OPTIN, result: "prospek menyatakan setuju dihubungi" });
     const cust = (await store.customers()).find((x) => x.lead_id === lead);
-    await reply(store, lead, "reply_prospect_welcome", { nama: firstName(prospect?.nickname ?? cust?.name ?? "") || "Kak" }, `prospect-welcome:${lead}`, now);
+    const nama = firstName(prospect?.nickname ?? cust?.name ?? "") || "Kak";
+    // Alur: YA, lalu langsung minta KTP (pemberitahuan SLIK), baru SLIK dan profil. Tanpa persetujuan legal teks SLIK, hanya sambutan singkat.
+    if ((await store.settings()).slikNoticeApproved) {
+      const draft = await draftMessage(store, "ktp_notice", { nama });
+      await queueMessage(store, { lead_id: lead, kind: "ktp_notice" as AgentAction["kind"], trigger: "Minta KTP untuk SLIK", dedupe_key: `ktp-notice:${lead}`, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: { prospect: true }, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + 3 * DAY)) }, now);
+    } else await reply(store, lead, "reply_prospect_welcome", { nama }, `prospect-welcome:${lead}`, now);
     return "opted_in";
   }
   if (NO.test(text)) {

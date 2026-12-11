@@ -64,7 +64,7 @@ test("pesan pertama ditahan sampai legal menyetujui, lalu dilepas paling banyak 
   assert.match(t.sent[0].text, /Balas STOP untuk berhenti\.$/);
 });
 
-test("balas YA: opt-in, tonggak setuju tercatat, sambutan mengirim pertanyaan awal; follow up dibatalkan", async () => {
+test("balas YA: opt-in, tonggak setuju tercatat, tanpa persetujuan legal SLIK hanya sambutan singkat; follow up dibatalkan", async () => {
   const { store, t } = await setup();
   await registerProspects(store, [row()], { attested: true }, "a", now);
   await plan(store, now);
@@ -80,7 +80,7 @@ test("balas YA: opt-in, tonggak setuju tercatat, sambutan mengirim pertanyaan aw
   assert.ok(c?.opted_in_at);
   assert.equal((await store.prospects())[0].funnel.consented_at, at("2026-12-11T10:10:00").toISOString());
   await dispatch(store, t, at("2026-12-11T10:11:00"));
-  assert.ok(t.sent.some((m) => /rumah seperti apa dan di daerah mana/.test(m.text)));
+  assert.ok(t.sent.some((m) => /Tim kami akan menghubungi/.test(m.text)));
   assert.ok(!t.sent.some((m) => /STOP/.test(m.text) && /Terima kasih Sari/.test(m.text)), "balasan tidak ditutup STOP");
 });
 
@@ -106,17 +106,18 @@ test("tanpa balasan: H+1 dan H+3 lalu tidak merespons; menolak atau STOP menghen
   assert.equal(prospectStage(ps.find((p) => p.lead_id === c)!, await store.consent(c)), "Berhenti");
 });
 
-test("KTP baru diminta setelah prospek membalas sesudah setuju (konsultasi awal dulu)", async () => {
+test("setelah YA langsung diminta KTP (pemberitahuan SLIK) bila teks legal disetujui, tanpa tanya rumah", async () => {
   const { store, t } = await setup({ slikNoticeApproved: true, waveSize: 20 });
   await registerProspects(store, [row()], { attested: true }, "a", now);
   await plan(store, now);
   await dispatch(store, t, now);
   await handleInbound(store, reply("ya"), at("2026-12-11T10:10:00"));
-  await plan(store, at("2026-12-11T10:20:00"));
-  assert.equal(store.actionRows.some((a) => a.kind === ("ktp_notice" as never)), false);
-  await handleInbound(store, reply("cari rumah di Bekasi, cicilan sekitar 3 juta"), at("2026-12-11T10:30:00"));
+  await dispatch(store, t, at("2026-12-11T10:11:00"));
+  assert.equal(store.actionRows.filter((a) => a.kind === ("ktp_notice" as never)).length, 1);
+  assert.ok(t.sent.some((m) => /foto KTP/.test(m.text)));
+  assert.ok(!t.sent.some((m) => /rumah seperti apa/.test(m.text)));
   await plan(store, at("2026-12-11T10:40:00"));
-  assert.equal(store.actionRows.some((a) => a.kind === ("ktp_notice" as never)), true);
+  assert.equal(store.actionRows.filter((a) => a.kind === ("ktp_notice" as never)).length, 1, "tidak dobel");
 });
 
 test("tonggak corong dibaca dari data yang ada dan dihitung per tahap", async () => {

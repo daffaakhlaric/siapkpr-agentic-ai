@@ -425,7 +425,7 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     if (intent === "ask_progress") intent = "ask_tasks";
     // Pesan yang belum dipahami: tanya sekali. Kalau masih belum jelas dalam sehari, serahkan ke admin.
     if (intent === "other" && !(await store.actions()).some((a) => a.lead_id === leadId && a.data.clarify && now.getTime() - Date.parse(a.created_at) < 86_400_000)) {
-      await queueReply(store, leadId, "reply_clarify", { nama: firstName(customer!.name) }, `clarify:${msg.wa_id}`, now, answer.autonomy === "usulan", { clarify: true });
+      await queueReply(store, leadId, isProspek(consent) ? "reply_clarify_prospect" : "reply_clarify", { nama: firstName(customer!.name) }, `clarify:${msg.wa_id}`, now, answer.autonomy === "usulan", { clarify: true });
       return "answered" as const;
     }
   }

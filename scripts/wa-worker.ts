@@ -9,6 +9,7 @@ import { classifyText } from "../lib/ai";
 import { aiEnv } from "../lib/v4/agent/ai-config";
 import { BaileysTransport } from "../lib/v4/agent/baileys";
 import { dispatch, handleInbound, plan, queueMessage } from "../lib/v4/agent/engine";
+import { releaseProspects } from "../lib/v4/companion/prospect";
 import { tick } from "../lib/v4/agent/playbook-engine";
 import { intents, normalizePhone } from "../lib/v4/agent/inbound";
 import { emptyReading, parseProof } from "../lib/v4/agent/proof";
@@ -172,6 +173,8 @@ async function loop() {
         await tick(store, new Date()).catch((e) => console.error(e instanceof Error ? e.message : "Playbook gagal."));
         nextPlan = Date.now() + 15 * 60_000;
       }
+      // Prospek baru dibuka segera (tanpa menunggu siklus plan 15 menit). Batas harian, jam tenang, dan persetujuan legal tetap berlaku.
+      if (allowed !== "mock" && settings.enabled) await releaseProspects(store, new Date()).catch(() => {});
       // Mock tidak pernah menandai pesan sebagai terkirim di database sungguhan.
       if ((transportName !== "mock" || (settings.mode !== "normal" && allowed !== "mock")) && (await dispatch(store, transport, new Date()))) wait = 1000 * (settings.jitterMin + Math.random() * Math.max(0, settings.jitterMax - settings.jitterMin));
       lastError = null;
