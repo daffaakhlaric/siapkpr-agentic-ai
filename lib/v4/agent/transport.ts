@@ -1,5 +1,5 @@
 // Lapisan pengiriman WhatsApp. Agen hanya mengenal antarmuka ini; implementasi dipilih lewat konfigurasi.
-export type Inbound = { from: string; text: string; wa_id: string; /** pesan suara: belum ditranskripsi */ audio?: boolean; image?: { bytes: Uint8Array; mime: string }; document?: { bytes: Uint8Array; mime: string; name: string } };
+export type Inbound = { from: string; text: string; wa_id: string; /** pesan suara: belum ditranskripsi */ audio?: boolean; /** lokasi yang dibagikan lewat WhatsApp (share location) */ location?: { lat: number; lng: number; name?: string; address?: string }; image?: { bytes: Uint8Array; mime: string }; document?: { bytes: Uint8Array; mime: string; name: string } };
 export type TransportStatus = { state: "disconnected" | "connecting" | "connected"; phone?: string | null; since?: string | null; qr?: string | null; pairingCode?: string | null; error?: string | null };
 export interface WhatsAppTransport {
   /** pairingPhone diisi bila memilih kode pairing, kosong untuk kode QR */

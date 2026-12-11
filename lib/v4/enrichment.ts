@@ -22,9 +22,9 @@ const person = z.object({
   // Form bank langkah 3: nomor HP lain (multiplatform) dan alamat domisili sama dengan KTP.
   phone_alt: z.string().max(40).optional(),
   // Titik peta (OpenStreetMap) untuk rumah, kantor, proyek. Dipakai untuk jarak dan verifikasi alamat.
-  home_point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional() }).nullable().optional(),
-  office_point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional() }).nullable().optional(),
-  project_point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional() }).nullable().optional(),
+  home_point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional(), approx: z.boolean().optional() }).nullable().optional(),
+  office_point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional(), approx: z.boolean().optional() }).nullable().optional(),
+  project_point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional(), approx: z.boolean().optional() }).nullable().optional(),
   domicile_same_as_ktp: z.boolean().optional(),
   digital_footprint: z.enum(["yes","no"]).optional(),
   paylater_uses: z.number().int().min(0).max(999).nullable().optional(),

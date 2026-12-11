@@ -2,6 +2,7 @@
 // yang diterima skema profil (kategori INDICATOR yang sama dengan wizard), disimpan sebagai DRAF lewat enrichment-save.
 // Hanya mengisi isian yang masih kosong; tidak pernah menimpa isian yang sudah ada, dan tidak menyentuh profil yang sudah diajukan.
 import { enrichmentSchema, initialEnrichment } from "../enrichment";
+import { geocode, type GeoHit } from "../geocode";
 import { jakartaDate } from "../birth-date";
 import { wibDate } from "../agent/policy";
 import { draftMessage, escalateToAdmin, queueMessage } from "../agent/queue";
@@ -51,7 +52,7 @@ const startDate = (months: number, today: string) => {
   return d.toISOString().slice(0, 10);
 };
 
-type Field = { key: string; ask: string; blank: (p: Person) => boolean; parse: (text: string, today: string) => Patch | "unknown" | null };
+type Field = { key: string; ask: string; blank: (p: Person) => boolean; parse: (text: string, today: string) => Patch | "unknown" | null; /** isian titik peta: dijawab dengan berbagi lokasi atau alamat teks */ point?: "home_point" | "office_point" };
 const EDU = ["S2 atau S3", "S1 atau D4", "SMA, SMK, atau D3", "SMP atau SD"], EDU_V = ["postgraduate", "bachelor", "highschool", "basic"];
 const MAR = ["Belum menikah", "Menikah", "Cerai atau janda/duda"], MAR_V = ["single", "married", "widowed"];
 const DEP = ["Tidak ada", "Pasangan + 1 anak", "Pasangan + 2 anak", "Pasangan + 3 anak", "Komposisi lain"], DEP_V = ["none", "spouse1", "spouse2", "spouse3", "other"], DEP_N = [0, 2, 3, 4, null];
@@ -111,9 +112,12 @@ export const FIELDS: Field[] = [
     const n = parseRupiah(t);
     return n === null ? null : { salary: n };
   } },
+  { key: "home_point", point: "home_point", ask: "Untuk memverifikasi alamat, mohon kirim lokasi rumah Kakak lewat WhatsApp saat Kakak sedang di rumah (ikon klip, lalu Lokasi, lalu Kirim lokasi saat ini). Kalau tidak bisa, tuliskan alamat lengkap rumah, atau balas SAMA kalau sama dengan alamat KTP.", blank: (p) => !p.home_point, parse: () => null },
+  { key: "office_point", point: "office_point", ask: "Kalau Kakak sedang di kantor atau tempat usaha, kirim lokasinya lewat WhatsApp. Kalau tidak, balas CARI dan saya carikan dari alamat kantor tadi. Pekerjaan keliling atau lokasi kerja tidak tetap? Balas KELILING.", blank: (p) => !p.office_point, parse: () => null },
 ];
 
-type AskRow = { field: string; tries: number; asked_at: string; deferred_until: string | null; nudged_at: string | null; skipped: string[]; done: boolean; stalled?: boolean };
+type Confirm = { key: "home_point" | "office_point"; lat: number; lng: number; label: string; approx: boolean; address?: string };
+type AskRow = { confirm?: Confirm | null; field: string; tries: number; asked_at: string; deferred_until: string | null; nudged_at: string | null; skipped: string[]; done: boolean; stalled?: boolean };
 const rowKey = (lead: string) => `profile-ask:${lead}`;
 const askRow = async (store: AgentStore, lead: string) => (await store.actions()).find((a) => a.dedupe_key === rowKey(lead) && a.kind === ("profile_ask" as AgentAction["kind"])) ?? null;
 const data = (a: AgentAction) => a.data as unknown as AskRow;
@@ -155,11 +159,126 @@ async function ask(store: AgentStore, c: Customer, row: AgentAction, f: Field, n
 }
 
 async function finish(store: AgentStore, c: Customer, row: AgentAction, now: Date, how: "reply" | "none") {
+  await fillProjectPoint(store, c).catch(() => false);
   await setRow(store, row, { done: true });
   const p = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
   if (p && !p.funnel.data_at) await store.saveProspect({ ...p, funnel: { ...p.funnel, data_at: now.toISOString() } });
   if (how === "reply") await say(store, c.lead_id, "reply_profile_done", {}, `profile-done:${c.lead_id}`, now, true);
   await escalateToAdmin(store, { lead_id: c.lead_id, key: `profile-done-admin:${c.lead_id}`, reason: "Isian profil dari obrolan sudah terkumpul (tersimpan sebagai draf). Periksa di detail lead, lalu lengkapi dokumen, lokasi, dan data lain yang belum ada.", trigger: "Profil prospek lengkap" }, now);
+}
+
+type GeoFn = (q: string) => Promise<GeoHit[]>;
+/** Jenis tempat peta yang hanya setingkat wilayah: titiknya perkiraan. */
+const COARSE = new Set(["suburb", "village", "neighbourhood", "quarter", "city_district", "district", "municipality", "city", "town", "county", "state", "region", "administrative", "hamlet", "residential"]);
+const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+  const r = (x: number) => (x * Math.PI) / 180, dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
+};
+const shortPlace = (label: string) => label.split(",").slice(0, 3).map((x) => x.trim()).join(", ").slice(0, 120);
+const SAME = /^\s*sama(\s+(dengan|seperti)\s+ktp)?\s*$|sama\s+(dengan|seperti)\s+(yang\s+di\s+)?ktp/i;
+const WANDER = /keliling|lapangan|tidak\s+tetap|berpindah|berpindah-pindah|mobile|freelance/i;
+const YESNO = { yes: /^\s*(ya|iya|y|benar|betul|sesuai|ok|oke)\b/i, no: /^\s*(tidak|bukan|salah|nggak|enggak|gak|ga)\b/i };
+
+async function savePoint(store: AgentStore, c: Customer, key: "home_point" | "office_point", pt: { lat: number; lng: number; label?: string }, extra: Patch = {}): Promise<boolean> {
+  return saveAnswer(store, c, { [key]: pt, ...extra });
+}
+/** Titik proyek dari master proyek (tidak ditanyakan ke nasabah). Hanya bila prospek menyebut proyek yang cocok dan titiknya sudah diisi admin. */
+export async function fillProjectPoint(store: AgentStore, c: Customer): Promise<boolean> {
+  const p = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
+  const name = p?.project?.trim().toLowerCase();
+  if (!name) return false;
+  const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
+  if (has(borrowerOf(fresh).project_point)) return false;
+  const project = (await store.projects().catch(() => [])).find((x) => x.name.trim().toLowerCase() === name && x.point);
+  if (!project?.point) return false;
+  return saveAnswer(store, fresh, { project_point: project.point });
+}
+
+async function propose(store: AgentStore, c: Customer, a: AgentAction, key: "home_point" | "office_point", query: string, now: Date, geo: GeoFn, extra?: { address?: string }): Promise<boolean> {
+  const hits = await geo(query).catch(() => [] as GeoHit[]);
+  if (!hits.length) return false;
+  const best = hits[0];
+  const approx = (!!best.kind && COARSE.has(best.kind)) || hits.some((h) => km(best, h) > 5);
+  await setRow(store, a, { confirm: { key, lat: best.lat, lng: best.lng, label: best.label.slice(0, 300), approx, ...(extra?.address ? { address: extra.address } : {}) } });
+  await say(store, c.lead_id, "reply_profile_confirm", { tempat: shortPlace(best.label) }, `profile-confirm:${c.lead_id}:${key}:${now.getTime()}`, now, true);
+  return true;
+}
+
+async function handlePoint(store: AgentStore, c: Customer, a: AgentAction, f: Field, msg: Inbound, now: Date, live: boolean, geo: GeoFn): Promise<"answered" | null> {
+  const row = data(a);
+  const key = (row.confirm?.key ?? f.point)!;
+  const bump = async (why: string) => {
+    const tries = row.tries + 1;
+    if (tries >= MAX_TRIES) {
+      await setRow(store, a, { skipped: [...row.skipped, key], tries: 0, confirm: null });
+      await escalateToAdmin(store, { lead_id: c.lead_id, key: `profile-skip:${c.lead_id}:${key}`, reason: `Titik "${key}" prospek belum didapat setelah ${MAX_TRIES} kali (${why}). Isi titiknya di peta pada detail lead.`, trigger: "Titik lokasi perlu admin" }, now);
+      return next(store, c, a, now, live);
+    }
+    await setRow(store, a, { tries, confirm: null });
+    if (live) await say(store, c.lead_id, "reply_profile_retry", { pertanyaan: FIELDS.find((x) => x.key === key)!.ask }, `profile-retry:${msg.wa_id}`, now, true);
+    return "answered" as const;
+  };
+  // Menjawab konfirmasi titik hasil geokode.
+  if (row.confirm) {
+    const cf = row.confirm;
+    if (msg.location) await setRow(store, a, { confirm: null }); // memilih berbagi lokasi saja: dipakai di bawah
+    else if (YESNO.yes.test(msg.text)) {
+      const ok = await savePoint(store, c, cf.key, { lat: cf.lat, lng: cf.lng, label: cf.label, ...(cf.approx ? { approx: true } : {}) } as never, cf.address ? { home_address: cf.address } : {});
+      await setRow(store, a, { confirm: null, tries: 0 });
+      if (cf.approx)
+        await escalateToAdmin(store, { lead_id: c.lead_id, key: `point-approx:${c.lead_id}:${cf.key}`, reason: `Titik ${cf.key === "home_point" ? "rumah" : "kantor"} prospek hanya perkiraan (alamat kurang rinci). Geser titiknya di peta pada detail lead.`, trigger: "Titik lokasi perkiraan" }, now);
+      if (!ok) {
+        await escalateToAdmin(store, { lead_id: c.lead_id, key: `profile-save:${msg.wa_id}`, reason: "Titik lokasi prospek tidak bisa disimpan otomatis. Isi manual di detail lead.", trigger: "Jawaban profil gagal disimpan" }, now);
+        await setRow(store, a, { skipped: [...row.skipped, cf.key] });
+      }
+      await fillProjectPoint(store, c).catch(() => false);
+      return next(store, c, a, now, live);
+    } else if (YESNO.no.test(msg.text)) return bump("lokasi hasil pencarian bukan yang dimaksud");
+    else if (msg.text) { await setRow(store, a, { confirm: null }); } // jawaban lain: dianggap alamat baru di bawah
+  }
+  if (!f.point) return null;
+  // Berbagi lokasi WhatsApp: titik akurat dari nasabah, tidak perlu dikonfirmasi.
+  if (msg.location) {
+    const label = [msg.location.name, msg.location.address].filter(Boolean).join(", ").slice(0, 300) || undefined;
+    const ok = await savePoint(store, c, f.point, { lat: msg.location.lat, lng: msg.location.lng, ...(label ? { label } : {}) });
+    if (!ok) {
+      await escalateToAdmin(store, { lead_id: c.lead_id, key: `profile-save:${msg.wa_id}`, reason: "Lokasi prospek tidak bisa disimpan otomatis. Isi manual di detail lead.", trigger: "Jawaban profil gagal disimpan" }, now);
+      await setRow(store, a, { skipped: [...row.skipped, f.point] });
+    }
+    return next(store, c, a, now, live);
+  }
+  const text = msg.text.trim();
+  if (f.point === "office_point") {
+    if (WANDER.test(text)) {
+      await setRow(store, a, { skipped: [...row.skipped, f.point] });
+      await escalateToAdmin(store, { lead_id: c.lead_id, key: `profile-wander:${c.lead_id}`, reason: "Prospek menyatakan lokasi kerja tidak tetap (keliling). Titik kantor tidak diisi; tentukan cara skor geolokasi memperlakukannya.", trigger: "Lokasi kerja tidak tetap" }, now);
+      return next(store, c, a, now, live);
+    }
+    if (/^\s*cari\b/i.test(text)) {
+      const addr = String(borrowerOf((await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c).address ?? "");
+      if (addr && (await propose(store, c, a, "office_point", addr, now, geo))) return "answered";
+      return bump("alamat kantor tidak ditemukan di peta");
+    }
+  }
+  if (f.point === "home_point") {
+    const b = borrowerOf((await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c);
+    if (SAME.test(text)) {
+      const ktp = String(b.home_address ?? "");
+      if (!ktp) return bump("alamat KTP belum tercatat; minta alamat lengkap");
+      if (await propose(store, c, a, "home_point", ktp, now, geo)) return "answered";
+      return bump("alamat KTP tidak ditemukan di peta");
+    }
+    if (text.length >= 12 && /[a-z]/i.test(text) && !/\?$/.test(text)) {
+      if (await propose(store, c, a, "home_point", text, now, geo, { address: text })) return "answered";
+      return bump("alamat tidak ditemukan di peta");
+    }
+  }
+  if (f.point === "office_point" && text.length >= 12 && /[a-z]/i.test(text) && !/\?$/.test(text) && !/\?/.test(text)) {
+    if (await propose(store, c, a, "office_point", text, now, geo)) return "answered";
+    return bump("alamat tidak ditemukan di peta");
+  }
+  return /\?/.test(text) ? null : bump("jawaban tidak terbaca");
 }
 
 const DEFER = /^\s*(nanti|besok|nanti\s+dulu|sebentar|bentar|lain\s+kali|belum\s+bisa|nanti\s+ya)\b/i;
@@ -168,15 +287,18 @@ const DEFER = /^\s*(nanti|besok|nanti\s+dulu|sebentar|bentar|lain\s+kali|belum\s
  * Pesan masuk dari prospek yang sedang ditanyai. "answered" bila ditangani; null bila bukan jawaban (pertanyaan, berkas, dll.)
  * sehingga jalur lain tetap bisa menjawab sementara pertanyaan profil menunggu.
  */
-export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: Inbound, now: Date, live: boolean): Promise<"answered" | null> {
-  if (!msg.text || msg.image || msg.document || msg.audio) return null;
+export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: Inbound, now: Date, live: boolean, geo: GeoFn = geocode): Promise<"answered" | null> {
+  if ((!msg.text && !msg.location) || msg.image || msg.document || msg.audio) return null;
   const a = await askRow(store, c.lead_id);
   if (!a || data(a).done) return null;
   const row = data(a);
   const f = FIELDS.find((x) => x.key === row.field);
   if (!f) return null;
-  const nama = firstName(c.name) || "Kak";
-  void nama;
+  if (f.point || row.confirm) {
+    const done = await handlePoint(store, c, a, f, msg, now, live, geo);
+    if (done) return done;
+  }
+  if (!msg.text) return null;
   if (DEFER.test(msg.text)) {
     await setRow(store, a, { deferred_until: new Date(now.getTime() + 2 * DAY).toISOString(), nudged_at: null });
     if (live) await say(store, c.lead_id, "reply_profile_later", {}, `profile-later:${msg.wa_id}`, now, true);

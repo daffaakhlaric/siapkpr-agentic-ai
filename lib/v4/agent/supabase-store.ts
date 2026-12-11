@@ -198,7 +198,8 @@ export class SupabaseStore implements AgentStore {
   }
   async projects(): Promise<PropertyProject[]> {
     const columns = "id,name,developer,location,bank_name,account_number,account_holder,units,active";
-    return (await this.all("property_project", columns, (q) => q.order("name"))) as PropertyProject[];
+    // Kolom titik peta baru ada setelah migrasi 202612170001; sebelum itu proyek dibaca tanpa titik.
+    return (await this.all("property_project", columns + ",point", (q) => q.order("name")).catch(() => this.all("property_project", columns, (q) => q.order("name")))) as PropertyProject[];
   }
   async saveProject({ id, ...v }: Omit<PropertyProject, "id"> & { id?: string }) {
     const q = id ? this.db.from("property_project").update(v).eq("organization_id", this.org).eq("id", id) : this.db.from("property_project").insert({ ...v, organization_id: this.org });

@@ -107,8 +107,11 @@ export class BaileysTransport implements WhatsAppTransport {
       this.keys.set(String(m.key.id), m.key);
       if (this.keys.size > 300) this.keys.delete(this.keys.keys().next().value as string);
       const audio = !!m.message.audioMessage;
-      if (!text && !media && !file && !audio) continue;
-      await this.handler?.({ from: digits(jid), text, wa_id: m.key.id, image: media, document: file, ...(audio ? { audio: true } : {}) });
+      // Lokasi yang dibagikan nasabah (bukan lokasi langsung): hanya titik akhir, tanpa riwayat.
+      const loc = m.message.locationMessage;
+      const location = loc && Number.isFinite(Number(loc.degreesLatitude)) && Number.isFinite(Number(loc.degreesLongitude)) ? { lat: Number(loc.degreesLatitude), lng: Number(loc.degreesLongitude), ...(loc.name ? { name: String(loc.name).slice(0, 200) } : {}), ...(loc.address ? { address: String(loc.address).slice(0, 300) } : {}) } : undefined;
+      if (!text && !media && !file && !audio && !location) continue;
+      await this.handler?.({ from: digits(jid), text, wa_id: m.key.id, image: media, document: file, ...(audio ? { audio: true } : {}), ...(location ? { location } : {}) });
     }
   }
 

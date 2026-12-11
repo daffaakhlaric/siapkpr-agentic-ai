@@ -259,6 +259,8 @@ export type InboundDeps = {
   /** mengelompokkan balasan yang tidak dikenali aturan; tidak menulis teks apa pun */
   llm?: (text: string) => Promise<Intent>;
   readProof?: (image: NonNullable<Inbound["image"]>, leadId: string) => Promise<ProofReading>;
+  /** geokode alamat teks (Nominatim lewat proksi server); bawaan memanggil layanan nyata */
+  geocode?: (query: string) => Promise<{ lat: number; lng: number; label: string; kind?: string }[]>;
 };
 
 export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, deps: InboundDeps = {}) {
@@ -272,7 +274,7 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   if (!matches.length) return "ignored" as const; // bukan nasabah: tidak disimpan
   const consent = matches.find(optedIn) ?? matches[0];
   const leadId = consent.lead_id;
-  const isNew = await store.insertMessage({ lead_id: leadId, direction: "in", author: "customer", body: msg.text || (msg.image ? "[foto]" : msg.document ? `[berkas] ${msg.document.name}` : ""), status: "diterima", wa_id: msg.wa_id, action_id: null, at: now.toISOString() });
+  const isNew = await store.insertMessage({ lead_id: leadId, direction: "in", author: "customer", body: msg.text || (msg.location ? "[lokasi]" : msg.image ? "[foto]" : msg.document ? `[berkas] ${msg.document.name}` : ""), status: "diterima", wa_id: msg.wa_id, action_id: null, at: now.toISOString() });
   if (!isNew) return "duplicate" as const;
   let intent: Intent = msg.text ? classify(msg.text) : "other";
 
@@ -334,8 +336,8 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     if (ktp) return ktp;
   }
   // Pertanyaan profil prospek (Fase 3B langkah 6): jawaban teks atas pertanyaan yang sedang menunggu.
-  if (customer && !shared && msg.text && (mode === "normal" || mode === "bayangan")) {
-    const profile = await handleProfileAnswer(store, customer, msg, now, enabled && !consent.paused && mode === "normal");
+  if (customer && !shared && (msg.text || msg.location) && (mode === "normal" || mode === "bayangan")) {
+    const profile = await handleProfileAnswer(store, customer, msg, now, enabled && !consent.paused && mode === "normal", deps.geocode);
     if (profile) return profile;
   }
   // Bukti lunas pinjaman: disimpan dan dibuka tugas "konfirmasi kreditur"; tidak otomatis menandai lunas.

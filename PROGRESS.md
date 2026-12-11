@@ -282,3 +282,13 @@ Pemilik memutuskan: agen meminta KTP, nasabah mengirim, lalu BI Checking berjala
 - Belum: alamat domisili dan titik koordinat (menunggu dukungan pesan lokasi), 14 indikator lain tidak ditanyakan (usia, jejak digital, rekening koran, SLIK dari sumbernya), pertanyaan pasangan.
 - Satu pesan otomatis per 24 jam tetap berlaku, jadi urutan hari: pembuka, hasil SLIK, lalu pertanyaan profil pada hari-hari berikutnya.
 - Tes: `tests/companion-profile.test.ts` (5).
+
+## Fase 3B: lokasi dan titik peta prospek (11 Des 2026)
+- `Inbound.location` ditambahkan; transport Baileys membaca lokasi yang dibagikan (bukan lokasi langsung), hanya titik akhir. Mock cukup meneruskan. Kerangka Cloud API tetap belum diimplementasikan. Pengiriman lokasi keluar tidak dibuat: konfirmasi titik dikirim sebagai nama tempat dan kelurahan (alternatif yang dibolehkan prompt).
+- Pertanyaan profil bertambah dua: titik rumah (kirim lokasi, tulis alamat, atau balas SAMA untuk alamat KTP bila tercatat) dan titik kantor (kirim lokasi, balas CARI untuk dicari dari alamat kantor, atau KELILING untuk lokasi kerja tidak tetap).
+- Titik dari share location disimpan langsung. Titik hasil geokode dikonfirmasi (YA atau TIDAK; TIDAK ditanya ulang, 3 kali gagal dilewati dan masuk admin). Geokode setingkat kelurahan atau hasil berjauhan lebih dari 5 km disimpan dengan penanda `approx` dan admin mendapat tugas menggeser titik di peta. `GeoHit.kind` baru dari jenis tempat peta.
+- Titik proyek diambil dari master proyek (kolom `point`, diisi admin lewat peta di halaman Proyek) bila prospek menyebut proyek yang namanya sama; tidak ditanyakan ke nasabah.
+- Lokasi kerja tidak tetap: titik kantor tidak diisi dan admin diminta menentukan cara skor geolokasi memperlakukannya. Saya tidak mengarang aturannya.
+- Migrasi lokal `202612170001_project_point.sql` (kolom `point` di `property_project`). Belum diterapkan; sebelum itu proyek dibaca tanpa titik dan menyimpan titik proyek akan gagal.
+- Titik disimpan di profil V4 yang terenkripsi; alamat teks dikirim ke Nominatim lewat jalur geokode yang sama dengan wizard, bukan ke model.
+- Tes tambahan di `tests/companion-profile.test.ts` (4). 

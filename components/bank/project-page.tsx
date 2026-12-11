@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { agentApi } from "@/lib/v4/agent/client";
 import { useAgent } from "./agent-pages";
+import { MapPicker } from "./map-picker";
 import { Badge, Button, Card, Check, Empty, Field, Fields, Input, Notice, PageHeader, QueryState, Sheet, fmtNum } from "./ui";
 
 const emptyUnit = { type: "", price: "", land: "", building: "", bedrooms: "", bathrooms: "", spec: "" };
@@ -40,6 +41,9 @@ function Editor({ project, done }: { project: any; done: () => void }) {
         {field("name", "Nama proyek")}
         {field("developer", "Developer")}
         {field("location", "Alamat / lokasi")}
+        <Field label="Titik proyek di peta" help="Dipakai agen sebagai titik proyek semua nasabah proyek ini; nasabah tidak ditanya lokasi proyek." full>
+          <MapPicker label="Titik proyek" value={v.point} query={v.location} onChange={(pt) => setV({ ...v, point: pt })} />
+        </Field>
         {field("bank_name", "Bank rekening program")}
         {field("account_number", "Nomor rekening program", { inputMode: "numeric" })}
         {field("account_holder", "Atas nama")}

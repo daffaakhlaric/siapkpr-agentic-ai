@@ -34,9 +34,9 @@ async function ready() {
 const borrower = (store: MemoryStore, lead: string) => initialEnrichment(store.customerRows.find((c) => c.lead_id === lead)!.state!).borrower as Record<string, any>;
 const flush = async (store: MemoryStore, t: MockTransport, from: string) => { await plan(store, at(from)); await dispatch(store, t, at(from)); };
 let clock = 0;
-const send = async (store: MemoryStore, t: MockTransport, text: string) => {
+const send = async (store: MemoryStore, t: MockTransport, text: string, extra: Record<string, unknown> = {}, deps: Record<string, unknown> = {}) => {
   const time = at(`2026-12-13T1${1 + Math.floor(clock / 50)}:${String(10 + (clock++ % 50)).padStart(2, "0")}:00`);
-  await handleInbound(store, reply(text), time);
+  await handleInbound(store, { ...reply(text), ...extra } as never, time, deps as never);
   await dispatch(store, t, new Date(time.getTime() + 20_000));
   return t.sent.at(-1)!.text;
 };
@@ -82,6 +82,9 @@ test("tanya satu per satu, simpan sebagai draf, tidak menimpa isian yang sudah a
   assert.match(first, /Status pernikahan/);
   const out: string[] = [];
   for (const a of ["2", "1", "kontrak", "2", "3 tahun", "PT Maju Jaya", "Jl. Merdeka No. 10, Gambir, Jakarta Pusat", "8 juta"]) out.push(await send(store, t, a));
+  out.push(await send(store, t, "", { location: { lat: -6.2, lng: 106.8, name: "Rumah" } }));
+  assert.deepEqual(borrower(store, lead).home_point, { lat: -6.2, lng: 106.8, label: "Rumah" }, "lokasi yang dibagikan disimpan langsung");
+  out.push(await send(store, t, "keliling"));
   void answers;
   const b = borrower(store, lead);
   assert.equal(b.education, "basic", "isian admin tidak ditimpa");
@@ -138,4 +141,64 @@ test("profil yang sudah diajukan tidak disentuh agen", async () => {
   if (c.state?.enrichment) c.state.enrichment.status = "awaiting_review" as never;
   await flush(store, t, "2026-12-13T10:30:00");
   assert.equal(store.actionRows.some((a) => a.kind === ("profile_ask" as never)), false);
+});
+
+const hit = (lat: number, lng: number, label: string, kind = "house") => ({ lat, lng, label, kind });
+async function atPoints() {
+  const r = await ready();
+  r.store.projectRows = [{ id: "pj1", name: "Perumahan Contoh", developer: "", location: "", bank_name: "", account_number: "", account_holder: "", units: [], active: true, point: { lat: -6.3, lng: 106.9, label: "Perumahan Contoh" } } as never];
+  // lewati pertanyaan awal: isi langsung profil kecuali titik
+  await store(r).transact(r.lead, r.store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { education: "bachelor", marital: "married", dependent_category: "none", dependents: 0, employee_type: "permanent", employment: "Karyawan Tetap", business_category: "gov_edu_bluechip", employment_start: "2020-01-01", tenure: "6 tahun", employer: "PT A", address: "Jl. Kantor Raya 1, Jakarta", salary: 9_000_000, home_address: "Jl. KTP No. 5, Bekasi" }, co_borrower: {}, statements: [], property: {}, payment_inputs: {} } } as never);
+  await flush(r.store, r.t, "2026-12-13T10:30:00");
+  return r;
+}
+const store = (r: { store: MemoryStore }) => r.store;
+
+test("alamat teks digeokode lalu dikonfirmasi; jawaban TIDAK ditanya ulang; titik rinci tidak ditandai perkiraan", async () => {
+  const r = await atPoints();
+  assert.match(r.t.sent.at(-1)!.text, /kirim lokasi rumah/);
+  const geo = async (q: string) => (/Bekasi|Mawar/.test(q) ? [hit(-6.25, 107, "Jl. Mawar 3, Kelurahan Jatiasih, Bekasi, Jawa Barat")] : []);
+  assert.match(await send(r.store, r.t, "Jl. Mawar 3 Jatiasih Bekasi", {}, { geocode: geo }), /Saya menemukan lokasi: Jl\. Mawar 3, Kelurahan Jatiasih, Bekasi[\s\S]*Apakah ini lokasinya/);
+  assert.equal(borrower(r.store, r.lead).home_point, undefined, "belum disimpan sebelum dikonfirmasi");
+  assert.match(await send(r.store, r.t, "tidak", {}, { geocode: geo }), /belum menangkap jawabannya/);
+  assert.match(await send(r.store, r.t, "Jl. Mawar 3 Jatiasih Bekasi", {}, { geocode: geo }), /Apakah ini lokasinya/);
+  assert.match(await send(r.store, r.t, "ya", {}, { geocode: geo }), /lokasi kantor|kantor atau tempat usaha/);
+  const p = borrower(r.store, r.lead).home_point;
+  assert.deepEqual([p.lat, p.lng, p.approx], [-6.25, 107, undefined]);
+  assert.equal(r.store.actionRows.some((a) => a.dedupe_key.startsWith("point-approx:")), false);
+});
+
+test("geokode setingkat kelurahan atau hasil berjauhan disimpan sebagai perkiraan dan masuk admin; SAMA memakai alamat KTP", async () => {
+  const r = await atPoints();
+  const coarse = async () => [hit(-6.25, 107, "Jatiasih, Bekasi, Jawa Barat", "suburb")];
+  assert.match(await send(r.store, r.t, "sama", {}, { geocode: coarse }), /Apakah ini lokasinya/);
+  await send(r.store, r.t, "ya", {}, { geocode: coarse });
+  assert.equal(borrower(r.store, r.lead).home_point.approx, true);
+  assert.ok(r.store.actionRows.some((a) => a.dedupe_key === `point-approx:${r.lead}:home_point`));
+  // kantor: dua hasil berjauhan (>5 km) juga perkiraan
+  const apart = async () => [hit(-6.2, 106.8, "Jl. Kantor Raya, Jakarta"), hit(-6.9, 107.6, "Jl. Kantor Raya, Bandung")];
+  assert.match(await send(r.store, r.t, "cari", {}, { geocode: apart }), /Apakah ini lokasinya/);
+  await send(r.store, r.t, "ya", {}, { geocode: apart });
+  assert.equal(borrower(r.store, r.lead).office_point.approx, true);
+});
+
+test("titik proyek dari master proyek tanpa bertanya; lokasi kerja tidak tetap masuk admin; selesai", async () => {
+  const r = await atPoints();
+  const p = (await r.store.prospects())[0];
+  await r.store.saveProspect({ ...p, project: "perumahan contoh" });
+  await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
+  const last = await send(r.store, r.t, "keliling");
+  assert.match(last, /sudah lengkap/);
+  assert.deepEqual(borrower(r.store, r.lead).project_point, { lat: -6.3, lng: 106.9, label: "Perumahan Contoh" });
+  assert.ok(r.store.actionRows.some((a) => a.dedupe_key === `profile-wander:${r.lead}`));
+  assert.equal(borrower(r.store, r.lead).office_point, undefined);
+});
+
+test("alamat tidak ditemukan 3 kali: titik dilewati dan masuk admin", async () => {
+  const r = await atPoints();
+  const none = async () => [];
+  await send(r.store, r.t, "Jl. Antah Berantah 99 Entah", {}, { geocode: none });
+  await send(r.store, r.t, "Jl. Antah Berantah 99 Entah", {}, { geocode: none });
+  assert.match(await send(r.store, r.t, "Jl. Antah Berantah 99 Entah", {}, { geocode: none }), /kantor atau tempat usaha/, "lanjut ke titik berikutnya");
+  assert.ok(r.store.actionRows.some((a) => a.dedupe_key === `profile-skip:${r.lead}:home_point`));
 });

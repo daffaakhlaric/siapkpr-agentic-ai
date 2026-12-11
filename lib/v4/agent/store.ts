@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { Fact } from "../companion/memory";
 import type { KnowledgeVersion } from "../companion/knowledge";
 import type { Prospect } from "../companion/prospect";
+import type { PropertyProject } from "../projects";
 import { emptyState, transition, type State } from "../engine";
 import { defaultSettings } from "./policy";
 import type { NewRun, PlaybookRow, Run } from "./playbooks";
@@ -66,6 +67,8 @@ export interface AgentStore {
   /** waktu semua hasil BI Checking debitur, terlama dulu (tanpa membuka isinya) */
   slikTimes(leadId: string): Promise<string[]>;
   saveMemory(leadId: string, facts: Fact[]): Promise<void>;
+  /** master proyek (titik proyek untuk prospek); kosong bila tabel belum ada */
+  projects(): Promise<PropertyProject[]>;
   /** prospek terdaftar (Fase 3B); kosong bila tabel belum dimigrasi */
   prospects(): Promise<Prospect[]>;
   saveProspect(p: Prospect): Promise<void>;
@@ -167,6 +170,8 @@ export class MemoryStore implements AgentStore {
   async slik(leadId: string) { return structuredClone(this.slikRows.get(leadId) ?? []).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 2); }
   async memory(leadId: string) { return structuredClone(this.memoryRows.get(leadId) ?? []); }
   async saveMemory(leadId: string, facts: Fact[]) { this.memoryRows.set(leadId, structuredClone(facts)); }
+  projectRows: PropertyProject[] = [];
+  async projects() { return structuredClone(this.projectRows); }
   prospectRows: Prospect[] = [];
   async prospects() { return structuredClone(this.prospectRows); }
   async saveProspect(p: Prospect) {

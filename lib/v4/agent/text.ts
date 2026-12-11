@@ -100,6 +100,7 @@ export const defaultTemplates = {
   profile_start: hello + "supaya saya bisa membantu lebih tepat, boleh saya tanya beberapa hal singkat, satu per satu. {pertanyaan}" + stop,
   reply_profile_question: "Terima kasih, sudah saya catat. {pertanyaan}",
   reply_profile_retry: "Maaf, saya belum menangkap jawabannya. {pertanyaan}",
+  reply_profile_confirm: "Saya menemukan lokasi: {tempat}. Apakah ini lokasinya? Balas YA atau TIDAK. Kalau tidak, kirim lokasi Kakak lewat WhatsApp atau tuliskan alamat yang lebih lengkap.",
   reply_profile_later: "Baik, tidak apa-apa. Saya ingatkan lagi dua hari lagi ya.",
   reply_profile_done: "Terima kasih, data yang saya butuhkan dari obrolan ini sudah lengkap. Tim kami akan memeriksanya dan menghubungi Anda untuk langkah berikutnya, termasuk dokumen yang perlu disiapkan.",
   opening_existing: "Halo, saya Jennie, pendamping program KPR dari SiapKPR. Lewat WhatsApp ini kami bisa membantu Anda memantau jadwal, progres, dan berkas program. Boleh balas pesan ini supaya kami tahu nomor ini aktif? Setelah itu kami akan memastikan dulu bahwa nomor ini memang milik Anda." + stop,
