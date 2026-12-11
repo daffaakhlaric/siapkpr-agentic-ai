@@ -18,6 +18,7 @@ import { handleProspectReply, isProspek, prospectFollowUps, releaseProspects, sy
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
 import { claimsPayoff, openDebtTasks, receivePayoffProof } from "../companion/payoff";
 import { slikCycle } from "../companion/slik-cycle";
+import { handleProfileAnswer, profileCycle } from "../companion/profile-chat";
 import { prospectSlikCycle } from "../companion/prospect-slik";
 import type { BiRunner } from "../companion/bi-flow";
 import { askKtpCycle, handleKtpInbound, ktpPipeline } from "../companion/ktp";
@@ -51,6 +52,7 @@ export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner }
   await runLevels(store, now).catch(() => {});
   await slikCycle(store, now, deps.bi).catch(() => {});
   await prospectSlikCycle(store, now).catch(() => {});
+  await profileCycle(store, now).catch(() => {});
   await askKtpCycle(store, now).catch(() => {});
   await ktpPipeline(store, now, deps.bi).catch(() => {});
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.
@@ -330,6 +332,11 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   if (customer && !shared && (msg.image || msg.text) && (mode === "normal" || mode === "bayangan")) {
     const ktp = await handleKtpInbound(store, customer, msg, now, enabled && !consent.paused && mode === "normal");
     if (ktp) return ktp;
+  }
+  // Pertanyaan profil prospek (Fase 3B langkah 6): jawaban teks atas pertanyaan yang sedang menunggu.
+  if (customer && !shared && msg.text && (mode === "normal" || mode === "bayangan")) {
+    const profile = await handleProfileAnswer(store, customer, msg, now, enabled && !consent.paused && mode === "normal");
+    if (profile) return profile;
   }
   // Bukti lunas pinjaman: disimpan dan dibuka tugas "konfirmasi kreditur"; tidak otomatis menandai lunas.
   if (file && customer && !shared && claimsPayoff(msg.text) && openDebtTasks(customer, wibDate(now)) > 0 && !waiting)

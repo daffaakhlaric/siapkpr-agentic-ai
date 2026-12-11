@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { Fact } from "../companion/memory";
 import type { KnowledgeVersion } from "../companion/knowledge";
 import type { Prospect } from "../companion/prospect";
-import { transition, type State } from "../engine";
+import { emptyState, transition, type State } from "../engine";
 import { defaultSettings } from "./policy";
 import type { NewRun, PlaybookRow, Run } from "./playbooks";
 import { activeRun } from "./playbooks";
@@ -11,7 +11,7 @@ import type { Actor, AgentAction, AuditEntry, Consent, Customer, Message, NewAct
 
 /** Satu-satunya aksi mesin V4 yang boleh dijalankan atas nama agen. Review, verifikasi surat, dan aktivasi tetap manusia. */
 // Dokumen: agen hanya menyimpan sebagai "uploaded" dan membaca isinya; verifikasi, penolakan, dan penggantian tetap petugas.
-export const agentTransactions = ["payment-save", "payment-submit", "payment-verify", "declaration-signed", "financial-document-save", "statement-extracted"];
+export const agentTransactions = ["payment-save", "payment-submit", "payment-verify", "declaration-signed", "financial-document-save", "statement-extracted", "enrichment-save"];
 
 export interface AgentStore {
   /** menyimpan berkas kiriman nasabah ke dokumen nasabah */
@@ -105,7 +105,7 @@ export class MemoryStore implements AgentStore {
     if (actor.id === this.agentActor?.id && !agentTransactions.includes(action)) throw new Error("Aksi ini tidak diizinkan untuk agen.");
     const customer = this.customerRows.find((c) => c.lead_id === leadId)!;
     const id = crypto.randomUUID();
-    customer.state = transition(customer.state!, { action, data }, actor.id, actor.role, this.clock().toISOString(), id);
+    customer.state = transition(customer.state ?? emptyState(), { action, data }, actor.id, actor.role, this.clock().toISOString(), id);
     return { state: customer.state, id };
   }
   async proofs() { return this.proofRows; }

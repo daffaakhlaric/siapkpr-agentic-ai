@@ -19,7 +19,7 @@ export type Capability =
   | "score_explain"
   | "program_update"
   | "signature_request";
-export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test" | "doc_route" | "conversation" | "opening" | "ktp_notice" | "ktp_job";
+export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test" | "doc_route" | "conversation" | "opening" | "ktp_notice" | "ktp_job" | "profile_ask";
 export type Autonomy = "otomatis" | "usulan" | "mati";
 /** "disetujui" = siap dikirim worker; "mengirim" = sedang dikirim; "ditahan" = menunggu admin. */
 export type ActionStatus = "diusulkan" | "disetujui" | "mengirim" | "terkirim" | "ditahan" | "gagal" | "ditolak" | "dibatalkan" | "selesai";

@@ -1,0 +1,141 @@
+// Melengkapi profil prospek lewat obrolan (Fase 3B langkah 6): pemetaan jawaban, simpan sebagai draf, nanti, dan batas percobaan.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { dispatch, handleInbound, plan } from "../lib/v4/agent/engine";
+import { MemoryStore } from "../lib/v4/agent/store";
+import { MockTransport } from "../lib/v4/agent/transport";
+import { initialEnrichment } from "../lib/v4/enrichment";
+import { FIELDS, parseRupiah, parseTenureMonths } from "../lib/v4/companion/profile-chat";
+import { registerProspects } from "../lib/v4/companion/prospect";
+import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
+
+const at = (s: string) => new Date(s + "+07:00");
+const wa = "6281200000009";
+let seq = 0;
+const reply = (text: string) => ({ from: wa, text, wa_id: "in-" + ++seq });
+
+async function ready() {
+  const store = new MemoryStore([]);
+  store.agentActor = { id: "agent", role: "organization_admin" };
+  store.settingsValue = { ...store.settingsValue, enabled: true, mode: "normal", smartSend: false, prospectApproved: true, quietStart: "00:00", quietEnd: "00:00", perMinute: 1000, coldPerDay: 20, perDay: 100000 } as any;
+  const t = new MockTransport();
+  await t.connect();
+  await registerProspects(store, [{ phone: "081200000009", nickname: "Sari", source: "acara" }], { attested: true }, "a", at("2026-12-11T09:00:00"));
+  const lead = (await store.prospects())[0].lead_id;
+  await plan(store, at("2026-12-11T09:00:00"));
+  await dispatch(store, t, at("2026-12-11T09:00:30"));
+  await handleInbound(store, reply("ya"), at("2026-12-11T09:05:00"));
+  await dispatch(store, t, at("2026-12-11T09:06:00"));
+  store.slikRows.set(lead, [{ at: "2026-12-11T09:30:00Z", raw: { credits: [] } }]);
+  await prospectSlikCycle(store, at("2026-12-11T10:00:00"));
+  await dispatch(store, t, at("2026-12-12T09:30:00")); // hasil SLIK baru boleh keluar 24 jam setelah pesan pembuka; pertanyaan profil menyusul besoknya
+  return { store, t, lead };
+}
+const borrower = (store: MemoryStore, lead: string) => initialEnrichment(store.customerRows.find((c) => c.lead_id === lead)!.state!).borrower as Record<string, any>;
+const flush = async (store: MemoryStore, t: MockTransport, from: string) => { await plan(store, at(from)); await dispatch(store, t, at(from)); };
+let clock = 0;
+const send = async (store: MemoryStore, t: MockTransport, text: string) => {
+  const time = at(`2026-12-13T1${1 + Math.floor(clock / 50)}:${String(10 + (clock++ % 50)).padStart(2, "0")}:00`);
+  await handleInbound(store, reply(text), time);
+  await dispatch(store, t, new Date(time.getTime() + 20_000));
+  return t.sent.at(-1)!.text;
+};
+
+test("pemetaan jawaban bebas ke nilai skema profil", () => {
+  const f = (k: string) => FIELDS.find((x) => x.key === k)!;
+  const run = (k: string, t: string) => f(k).parse(t, "2026-12-11");
+  assert.deepEqual(run("education", "2"), { education: "bachelor" });
+  assert.deepEqual(run("education", "lulusan S1 kak"), { education: "bachelor" });
+  assert.deepEqual(run("education", "SMK"), { education: "highschool" });
+  assert.equal(run("education", "hmm"), null);
+  assert.deepEqual(run("marital", "belum menikah"), { marital: "single" });
+  assert.deepEqual(run("marital", "sudah menikah"), { marital: "married" });
+  assert.deepEqual(run("marital", "janda"), { marital: "widowed" });
+  assert.deepEqual(run("dependents", "3"), { dependent_category: "spouse2", dependents: 3 });
+  assert.deepEqual(run("dependents", "5"), { dependent_category: "other" });
+  assert.deepEqual(run("dependents", "tidak ada"), { dependent_category: "none", dependents: 0 });
+  assert.deepEqual(run("employee_type", "kontrak"), { employee_type: "contract", employment: "Karyawan Kontrak" });
+  assert.deepEqual(run("business_category", "2"), { business_category: "manufacture_tech" });
+  assert.equal(run("business_category", "4"), "unknown");
+  assert.deepEqual(run("tenure", "3 tahun"), { employment_start: "2023-12-11", tenure: "3 tahun" });
+  assert.deepEqual(run("tenure", "8 bulan"), { employment_start: "2026-04-11", tenure: "8 bulan" });
+  assert.equal(run("tenure", "lumayan lama"), null);
+  assert.deepEqual(run("salary", "8,5 juta"), { salary: 8_500_000 });
+  assert.equal(parseRupiah("Rp 12.000.000"), 12_000_000);
+  assert.equal(parseRupiah("8jt"), 8_000_000);
+  assert.equal(parseRupiah("seribu"), null);
+  assert.equal(parseRupiah("100"), null, "terlalu kecil untuk gaji bulanan");
+  assert.equal(parseTenureMonths("1 tahun 6 bulan"), 18);
+  assert.equal(parseTenureMonths("baru mulai"), 0);
+});
+
+test("tanya satu per satu, simpan sebagai draf, tidak menimpa isian yang sudah ada, lalu serahkan ke admin", async () => {
+  const { store, t, lead } = await ready();
+  // isian yang sudah ada tidak ditanya dan tidak ditimpa
+  await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { education: "basic" }, co_borrower: {}, statements: [], property: {}, payment_inputs: {} } } as never).catch(() => null);
+  await flush(store, t, "2026-12-13T10:30:00");
+  assert.ok(t.sent.some((m) => /Status pernikahan|Pendidikan terakhir/.test(m.text)), "pertanyaan pertama terkirim");
+  const answers = ["1", "2", "kontrak", "2", "3 tahun", "PT Maju Jaya", "Jl. Merdeka No. 10, Gambir, Jakarta Pusat", "8 juta"];
+  const first = t.sent.at(-1)!.text;
+  const asked: string[] = [first];
+  // pendidikan sudah diisi "basic" oleh admin: urutan mulai dari status pernikahan
+  assert.match(first, /Status pernikahan/);
+  const out: string[] = [];
+  for (const a of ["2", "1", "kontrak", "2", "3 tahun", "PT Maju Jaya", "Jl. Merdeka No. 10, Gambir, Jakarta Pusat", "8 juta"]) out.push(await send(store, t, a));
+  void answers;
+  const b = borrower(store, lead);
+  assert.equal(b.education, "basic", "isian admin tidak ditimpa");
+  assert.equal(b.marital, "married");
+  assert.equal(b.dependent_category, "none");
+  assert.equal(b.employee_type, "contract");
+  assert.equal(b.business_category, "manufacture_tech");
+  assert.equal(b.employer, "PT Maju Jaya");
+  assert.equal(b.salary, 8_000_000);
+  assert.equal(store.customerRows.find((c) => c.lead_id === lead)!.state!.enrichment!.status, "draft", "tetap draf, tidak diajukan");
+  assert.match(out.at(-1)!, /data yang saya butuhkan dari obrolan ini sudah lengkap/);
+  assert.ok(out.slice(0, -1).every((x) => /Terima kasih, sudah saya catat/.test(x)));
+  assert.ok(!out.some((x) => /STOP/.test(x)), "balasan tidak ditutup STOP");
+  assert.equal((await store.prospects())[0].funnel.data_at !== undefined, true);
+  assert.ok(store.actionRows.some((a) => a.dedupe_key === `profile-done-admin:${lead}`));
+});
+
+test("jawaban tidak terbaca: ditanya ulang, setelah 3 kali dilewati dan masuk admin; pertanyaan jatuh ke jalur lain", async () => {
+  const { store, t, lead } = await ready();
+  await flush(store, t, "2026-12-13T10:30:00");
+  const q1 = t.sent.at(-1)!.text;
+  assert.match(q1, /Pendidikan terakhir/);
+  assert.match(await send(store, t, "mungkin"), /belum menangkap jawabannya[\s\S]*Pendidikan terakhir/);
+  assert.match(await send(store, t, "entahlah"), /belum menangkap/);
+  assert.match(await send(store, t, "apa ya"), /Status pernikahan/, "setelah 3 kali pendidikan dilewati");
+  assert.ok(store.actionRows.some((a) => a.dedupe_key === `profile-skip:${lead}:education`));
+  const before = t.sent.length;
+  await handleInbound(store, reply("kenapa perlu tahu status pernikahan?"), at("2026-12-13T20:00:00"));
+  const row = store.actionRows.find((a) => a.dedupe_key === `profile-ask:${lead}`)!;
+  assert.equal((row.data as any).field, "marital", "pertanyaan profil tetap menunggu");
+  void before;
+});
+
+test("nanti: diingatkan sekali setelah 2 hari, lalu masuk admin bila tetap diam", async () => {
+  const { store, t, lead } = await ready();
+  await flush(store, t, "2026-12-13T10:30:00");
+  assert.match(await send(store, t, "nanti dulu ya"), /ingatkan lagi dua hari/);
+  await flush(store, t, "2026-12-14T12:00:00");
+  assert.equal(t.sent.filter((m) => /boleh saya tanya beberapa hal singkat/.test(m.text)).length, 1, "belum 2 hari");
+  await flush(store, t, "2026-12-15T12:00:00");
+  assert.equal(t.sent.filter((m) => /boleh saya tanya beberapa hal singkat/.test(m.text)).length, 2, "pengingat H+2");
+  await flush(store, t, "2026-12-16T12:00:00");
+  assert.equal(store.actionRows.some((a) => a.dedupe_key === `profile-stalled:${lead}`), false);
+  await flush(store, t, "2026-12-17T13:00:00");
+  assert.equal(store.actionRows.some((a) => a.dedupe_key === `profile-stalled:${lead}`), true);
+  await flush(store, t, "2026-12-18T13:00:00");
+  assert.equal(t.sent.filter((m) => /boleh saya tanya beberapa hal singkat/.test(m.text)).length, 2, "tidak diingatkan lagi");
+});
+
+test("profil yang sudah diajukan tidak disentuh agen", async () => {
+  const { store, t, lead } = await ready();
+  const c = store.customerRows.find((x) => x.lead_id === lead)!;
+  await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: {}, co_borrower: {}, statements: [], property: {}, payment_inputs: {} } } as never).catch(() => null);
+  if (c.state?.enrichment) c.state.enrichment.status = "awaiting_review" as never;
+  await flush(store, t, "2026-12-13T10:30:00");
+  assert.equal(store.actionRows.some((a) => a.kind === ("profile_ask" as never)), false);
+});

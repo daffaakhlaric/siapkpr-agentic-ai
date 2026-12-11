@@ -274,3 +274,11 @@ Pemilik memutuskan: agen meminta KTP, nasabah mengirim, lalu BI Checking berjala
 - Draf SkorPintar prospek: `ensureDraft` (lib/v2/intake.ts) membuat draf gratis saat KTP pertama diterima, idempoten lewat `draftKey`; nama lead sementara diganti nama KTP yang sudah dikonfirmasi nasabah. Dites dengan database dan klien tiruan (`tests/prospect-draft.test.ts`); belum pernah dijalankan ke SkorPintar sungguhan. Paket pemeriksaan (`check_package`) tidak diisi untuk prospek: bila organisasi memakai akun token, BI Checking akan gagal dengan pesan jelas dan masuk eskalasi.
 - **Belum dikerjakan di 3B:** pengisian data lewat obrolan dan pemetaan 14 indikator, pesan lokasi dan koordinat proyek, surat otomatis dari prospek, simulator ujung ke ujung, jalur Cloud API, ambang di tab Aturan, biaya token per prospek, satu BI per NIK lintas lead.
 - Tes: `tests/companion-prospect.test.ts` (8). Total 742 lulus.
+
+## Fase 3B: melengkapi profil lewat obrolan (11 Des 2026)
+- `lib/v4/companion/profile-chat.ts`: setelah SLIK prospek selesai, Jennie bertanya satu per satu: pendidikan, status pernikahan, tanggungan, status pekerjaan, bidang usaha, lama bekerja, nama perusahaan, alamat kantor, gaji. Jawaban dipetakan deterministik ke nilai skema profil (kategori INDICATOR yang sama dengan wizard); tak terbaca ditanya ulang dengan pilihan bernomor, 3 kali gagal dilewati dan masuk admin; "bidang tidak cocok" masuk admin, tidak ditebak.
+- Disimpan sebagai DRAF lewat `enrichment-save`, hanya mengisi isian yang masih kosong, tidak menyentuh profil yang sudah diajukan. **`enrichment-save` ditambahkan ke daftar aksi V4 yang boleh dijalankan agen** (sebelumnya hanya pembayaran, surat bertanda tangan, dan dokumen). Itu keputusan yang perlu Anda tinjau.
+- "Nanti": diingatkan sekali setelah 2 hari, lalu berhenti dan masuk admin. Pertanyaan dari prospek dijawab jalur percakapan, pertanyaan profil tetap menunggu. Lengkap berarti tonggak "Data lengkap" tercatat dan admin diberi tugas memeriksa.
+- Belum: alamat domisili dan titik koordinat (menunggu dukungan pesan lokasi), 14 indikator lain tidak ditanyakan (usia, jejak digital, rekening koran, SLIK dari sumbernya), pertanyaan pasangan.
+- Satu pesan otomatis per 24 jam tetap berlaku, jadi urutan hari: pembuka, hasil SLIK, lalu pertanyaan profil pada hari-hari berikutnya.
+- Tes: `tests/companion-profile.test.ts` (5).
