@@ -57,6 +57,13 @@ export async function askKtpCycle(store: AgentStore, now: Date) {
   }
 }
 
+/** KTP yang diterima langsung dipetakan sebagai dokumen KTP debitur (tab Dokumen); gagal tidak menghentikan jalur SLIK. */
+async function mapKtp(store: AgentStore, leadId: string, path: string, now: Date) {
+  const actor = store.agentActor;
+  if (!actor) return;
+  await store.transact(leadId, actor, "financial-document-save", { kind: "ktp", owner: "borrower", month: wibDate(now).slice(0, 7), path, name: "KTP (WhatsApp).png", metadata: {}, auto_note: "Dipetakan otomatis oleh Jennie dari KTP yang dikirim nasabah." } as never).catch(() => {});
+}
+
 async function startJob(store: AgentStore, leadId: string, path: string, msgId: string, noticeAt: string, now: Date) {
   const data: JobData = { step: "received", path, msg_id: msgId, notice_at: noticeAt, ktp_at: now.toISOString(), key: randomUUID() };
   await queueMessage(store, { lead_id: leadId, kind: "ktp_job" as NewAction["kind"], trigger: "KTP diterima", dedupe_key: jobKey(leadId), status: "ditahan", autonomy: "usulan", reason: "KTP diterima setelah pemberitahuan; menunggu diproses.", body: null, data: data as never, recipient: "admin", reply: false, not_after: null }, now);
@@ -111,6 +118,7 @@ export async function handleKtpInbound(store: AgentStore, c: Customer, msg: Inbo
     await escalateToAdmin(store, { lead_id: leadId, key: `ktp-save:${msg.wa_id}`, reason: "KTP masuk tetapi gagal disimpan. Minta kirim ulang.", trigger: "KTP gagal disimpan" }, now);
     return "answered";
   }
+  await mapKtp(store, leadId, saved.path, now);
   await startJob(store, leadId, saved.path, msg.wa_id, notice.sent_at, now);
   if (live) await reply(store, leadId, "reply_ktp_received", { nama }, `ktp-recv:${msg.wa_id}`, now);
   return "answered";
