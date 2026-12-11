@@ -84,7 +84,7 @@ Baris kedua meminta password server satu kali. Jangan menyimpan password di berk
 
 **Hanya satu pengirim sungguhan.** Setelah worker server hidup, worker di laptop harus mock (`WA_TRANSPORT` kosong/`mock` di `.env.local`) atau mati;
 dua worker Baileys untuk satu nomor saling memutus sesi. Worker mock di laptop tetap aman dipakai untuk uji: ia tidak menulis apa pun.
-Menjalankan di laptop: `npx tsx scripts/wa-worker.ts`.
+Menjalankan di laptop: `NODE_OPTIONS=--conditions=react-server npx tsx scripts/wa-worker.ts` (tanpa kondisi itu, impor `server-only` melempar galat).
 
 ## Simulasi
 Menu **Simulasi chat** (`/operations/simulator`): mesin agen yang sama dengan data karangan di memori. Tidak menulis database
