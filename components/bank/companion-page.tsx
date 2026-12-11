@@ -13,7 +13,7 @@ import { useState } from "react";
 import { AgentCapabilities, AgentHistory, AgentSwitch, AgentToday, AiCard, useAgent } from "./agent-pages";
 import { DocQueue } from "./doc-queue";
 import { KnowledgeCard } from "./knowledge-card";
-import { LevelsCard, PersonaCard } from "./jennie-cards";
+import { LevelsCard, PersonaCard, ReliefPolicyCard } from "./jennie-cards";
 import { NumbersTab } from "./numbers-tab";
 import { Badge, Button, Card, Empty, Field, Fields, Grid, Input, Notice, PageHeader, Pills, QueryState, Sheet, Skeleton, Stat, TextLink, fmtNum } from "./ui";
 
@@ -210,6 +210,7 @@ function Body({ tab }: { tab: CompanionTab }) {
           <DocThresholds settings={o.settings} />
           <KnowledgeCard />
           <PersonaCard />
+          <ReliefPolicyCard key={JSON.stringify(o.settings.reliefPolicy)} policy={o.settings.reliefPolicy ?? { enabled: false, maxDays: 7, oncePerProgram: true }} />
           <AgentCapabilities d={o} />
           <AutomationGate state={automation}>{(data, send) => <AutomationRules data={data} send={send} />}</AutomationGate>
           {c?.agents && <Registry agents={c.agents} />}

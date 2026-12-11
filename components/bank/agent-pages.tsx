@@ -48,7 +48,7 @@ const kindLabel: Record<string, string> = {
   saving_reminder: "Pengingat setoran", monthly_summary: "Resume bulanan", milestone_reminder: "Pengingat tugas milestone", payment_proof: "Bukti bayar masuk", rescore_news: "Kabar hasil rescore",
   consent_renewal: "Perpanjang persetujuan", silent_followup: "Follow up nasabah diam", answer_question: "Jawab pertanyaan", late_risk: "Risiko telat", admin_digest: "Ringkasan harian",
   program_update: "Kabar program", signature_request: "Surat pernyataan", playbook: "Playbook", playbook_approval: "Persetujuan playbook",
-  escalation: "Eskalasi", escalation_reply: "Balasan eskalasi", manual: "Pesan admin", test: "Pesan uji", doc_route: "Berkas WhatsApp", conversation: "Jawaban agen",
+  relief_request: "Keringanan jadwal", escalation: "Eskalasi", escalation_reply: "Balasan eskalasi", manual: "Pesan admin", test: "Pesan uji", doc_route: "Berkas WhatsApp", conversation: "Jawaban agen",
 };
 const Status = ({ value }: { value: string }) => <Badge tone={statusLabel[value]?.[1] ?? "grey"}>{statusLabel[value]?.[0] ?? value}</Badge>;
 const NotMigrated = ({ message }: { message: string }) => <Notice tone="warn">{message} Setelah itu halaman ini aktif. Tidak ada pesan yang dikirim.</Notice>;
@@ -74,7 +74,12 @@ function Proposal({ a, showName = true }: { a: any; showName?: boolean }) {
         {a.attachment && <Button size="sm" variant="secondary" onClick={() => openAttachment(a.id).catch((e) => alert(e.message))}>Lihat lampiran</Button>}
         {a.body && <Button size="sm" disabled={busy} onClick={() => act({ action: "approve", id: a.id, ...(edit !== null ? { body: edit } : {}) })}>Setujui dan kirim</Button>}
         {a.body && <Button size="sm" variant="secondary" disabled={busy} onClick={() => setEdit(edit === null ? a.body : null)}>{edit === null ? "Edit" : "Batal edit"}</Button>}
-        {a.recipient === "admin" ? (
+        {a.kind === "relief_request" && a.status === "diusulkan" ? (
+          <>
+            <Button size="sm" disabled={busy} onClick={() => act({ action: "approve", id: a.id })}>Setujui keringanan</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => act({ action: "reject", id: a.id })}>Tolak</Button>
+          </>
+        ) : a.recipient === "admin" ? (
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => act({ action: "approve", id: a.id })}>Tandai ditangani</Button>
         ) : (
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => act({ action: "reject", id: a.id })}>Tolak</Button>

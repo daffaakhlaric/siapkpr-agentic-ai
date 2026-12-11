@@ -45,6 +45,8 @@ export type Program = {
   schedule: Schedule[];
   created_at: string;
   activated_at?: string;
+  /** keringanan geser tanggal setor yang sudah dijalankan (schedule-shift) */
+  reliefs?: { month: number; from: string; to: string; days: number; by: string; at: string; reason: string }[];
   version: string;
 };
 export type Payment = {
@@ -214,6 +216,7 @@ export const privileged = new Set([
   "payment-verify",
   "payment-reject",
   "payment-reverse",
+  "schedule-shift",
   "creditor-confirm",
   "rules-save",
   "rules-publish",
@@ -840,6 +843,21 @@ export function transition(
     p.status = "reversed";
     p.reason = text.parse(b.reason);
     Object.assign(p, { reversed_by: actor, reversed_at: at });
+  } else if (action === "schedule-shift") {
+    // Keringanan: hanya menggeser tanggal jatuh tempo satu bulan. Nominal, alokasi, dan aturan skor tidak berubah.
+    const p = s.programs.find((x) => x.id === b.program);
+    requireValue(p && p.status === "active", "Hanya program aktif yang jadwalnya bisa digeser");
+    const idx = p.schedule.findIndex((r) => r.month === b.month);
+    requireValue(idx >= 0, "Bulan tidak ada di jadwal");
+    const days = Number(b.days);
+    requireValue(Number.isInteger(days) && days >= 1 && days <= 30, "Geser jadwal 1 sampai 30 hari");
+    requireValue(!s.payments.some((x) => x.program === p.id && x.month === b.month && (x.status === "pending" || x.status === "verified")), "Bulan ini sudah dibayar atau sedang diperiksa");
+    const row = p.schedule[idx] as { due: string };
+    const to = new Date(Date.parse(row.due + "T00:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
+    const following = p.schedule[idx + 1] as { due: string } | undefined;
+    requireValue(!following || to < following.due, "Tanggal baru melewati jatuh tempo bulan berikutnya");
+    p.reliefs = [...(p.reliefs ?? []), { month: b.month, from: row.due, to, days, by: actor, at, reason: String(b.reason ?? "").slice(0, 200) }];
+    row.due = to;
   } else if (action === "creditor-confirm") {
     const o = s.obligations.find((o) => o.id === b.id && o.owner === b.owner);
     requireValue(o && !o.closed, "Fasilitas tidak ditemukan / sudah ditutup");

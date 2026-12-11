@@ -9,6 +9,7 @@ import { syncContacts } from "./contacts";
 import { nextActions } from "../companion/lifecycle";
 import { answerDocQuestion, routeInboundFile, type DocumentDeps } from "../companion/document-intake";
 import { introduce, referToPrevious, splitBubbles, typingDelay, varyOpener } from "../companion/message-shape";
+import { offerRelief, policyOf, proposeRelief, reliefOffer, type ReliefOffer } from "../companion/relief";
 import { runLevels } from "../companion/autonomy-admin";
 import { extractFacts, mergeFacts } from "../companion/memory";
 import { asksForHuman, asksIfBot } from "../companion/persona";
@@ -77,7 +78,9 @@ export async function plan(store: AgentStore, now: Date) {
       const consent = await store.consent(due.lead_id);
       const draft = await draftMessage(store, due.template, due.vars);
       const held = draft.problem ?? (!optedIn(consent) ? "Nomor belum opt-in atau sudah berhenti." : consent!.paused ? "Percakapan diambil alih admin." : null);
-      const at = sendAt(settings, { now, inbound: messages.filter((m) => m.lead_id === due.lead_id && m.direction === "in").map((m) => m.at), billing: due.capability === "saving_reminder" || due.capability === "milestone_reminder", skipHolidays: book?.rules.includes("lewati_libur") });
+      // Tanggal gajian yang disebut nasabah sendiri (ingatan) menggantikan tanggal gajian umum untuk pengingat bayar.
+      const said = (await store.memory(due.lead_id).catch(() => [])).find((f) => f.kind === "tanggal_gajian")?.value.match(/\d{1,2}/)?.[0];
+      const at = sendAt(said ? { ...settings, payday: Number(said) } : settings, { now, inbound: messages.filter((m) => m.lead_id === due.lead_id && m.direction === "in").map((m) => m.at), billing: due.capability === "saving_reminder" || due.capability === "milestone_reminder", skipHolidays: book?.rules.includes("lewati_libur") });
       // Bila digeser melewati libur, batas relevansinya ikut digeser.
       const not_after = at && due.not_after && wibDate(at) > due.not_after ? wibDate(at) : due.not_after;
       // Level otonomi (Fase 3D): level 0 hanya disusun (bayangan), level 1 menunggu klik admin. Level awal mengikuti perilaku sekarang, jadi ini hanya berlaku bila diturunkan atau dikunci.
@@ -402,6 +405,14 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     await escalateToAdmin(store, { lead_id: leadId, key: `unknown:${msg.wa_id}`, reason: "Pertanyaan di luar kemampuan agen; sudah dijawab belum ada info. Tindak lanjuti bila perlu.", trigger: "Pesan masuk", body: await conversationSummary(store, leadId) }, now);
     return say("reply_unknown");
   }
+  // Keringanan dalam batas kebijakan (Fase 3D): ditawarkan dulu; di luar batas tetap diserahkan ke admin.
+  if (canAnswer && intent === "relief" && customer) {
+    const offer = reliefOffer(customer, wibDate(now), policyOf(settings));
+    if (offer) {
+      await offerRelief(store, customer, offer, msg.wa_id, now);
+      return "answered" as const;
+    }
+  }
   // Keluhan, keringanan, atau nomor bersama: serahkan ke admin dan hentikan agen untuk nasabah ini.
   const reason = intent === "relief" ? "Minta keringanan atau ubah jadwal." : intent === "complaint" ? "Keluhan nasabah." : shared ? "Nomor ini dipakai lebih dari satu nasabah." : "Pesan di luar kemampuan agen.";
   await escalateToAdmin(store, { lead_id: leadId, key: `esc:${msg.wa_id}`, reason, trigger: "Pesan masuk", body: await conversationSummary(store, leadId) }, now);
@@ -421,6 +432,7 @@ async function lastQuestion(store: AgentStore, leadId: string, now: Date) {
     .sort((a, b) => b.sent_at!.localeCompare(a.sent_at!))[0];
   if (!last || actions.some((a) => a.data.answers === last.id)) return null;
   if (last.kind === "consent_renewal") return { id: last.id, kind: "consent" as const };
+  if (last.data.relief_offer) return { id: last.id, kind: "relief" as const, offer: last.data.relief_offer as ReliefOffer };
   if (last.kind === "playbook" && last.data.template === "recovery_offer") return { id: last.id, kind: "recovery" as const };
   return null;
 }
@@ -432,6 +444,11 @@ async function acknowledge(store: AgentStore, customer: Customer, msg: Inbound, 
     nama = firstName(customer.name);
   let replied = false;
   const asked = yes ? await lastQuestion(store, leadId, now) : null;
+  if (asked && asked.kind === "relief") {
+    const r = await proposeRelief(store, customer, asked.offer, msg.wa_id, now);
+    await queueReply(store, leadId, r === "proposed" ? "reply_relief_yes" : "reply_clarify", { nama }, `yes:${msg.wa_id}`, now, false, { answers: asked.id });
+    return "answered" as const;
+  }
   if (asked) {
     const yes = asked.kind === "consent"
       ? { template: "reply_consent_yes" as const, admin: "Nasabah setuju perpanjang persetujuan BI Checking lewat WhatsApp. Kirim persetujuan barunya." }

@@ -220,3 +220,8 @@ TIDAK dikerjakan: membuat 4 lead sintetis lewat form sampai BI Checking. Alasann
 - Status dibaca: worker menandai pesan nasabah dibaca setelah diproses (hanya nomor nasabah; Baileys).
 - Level otonomi kini menahan pesan: level 0 = disusun saja, level 1 = menunggu klik admin, tetapi hanya setelah level diturunkan otomatis atau dikunci pemilik. Level awal tidak mengubah perilaku, jadi keputusan 10 Des (tanpa antrean persetujuan) tetap berlaku secara bawaan.
 - Migrasi 202612150001_agent_memory.sql masih menunggu izin penerapan ke production.
+
+## Keringanan dalam batas kebijakan, penutup Fase 3D (11 Des 2026)
+- Admin menetapkan kebijakan di tab Aturan (nyala/mati, geser paling lama 1-14 hari, sekali per program). Bawaan MATI.
+- Nasabah minta keringanan: bila ada setoran terdekat yang bisa digeser dalam batas, Jennie menawarkan; nasabah menjawab ya; usulan masuk ke admin (level 1, tidak disetujui otomatis); admin setuju lalu mesin V4 menjalankan aksi baru schedule-shift (hanya menggeser tanggal jatuh tempo; nominal, alokasi, skor tidak berubah; ditolak bila sudah dibayar atau melewati jatuh tempo berikutnya) dan nasabah diberi tahu. Di luar batas atau kebijakan mati: diserahkan ke admin seperti sebelumnya.
+- Ingatan: tanggal gajian yang disebut nasabah dipakai menjadwalkan pengingat bayar (bila smartSend nyala).

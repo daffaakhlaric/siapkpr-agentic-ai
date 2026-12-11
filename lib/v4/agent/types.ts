@@ -50,6 +50,8 @@ export type Settings = {
   openingApproved: boolean;
   /** pesan panjang dipecah jadi gelembung pendek dengan indikator mengetik, dan pembuka divariasikan */
   humanize: boolean;
+  /** batas keringanan yang boleh ditawarkan Jennie: geser tanggal setor */
+  reliefPolicy: { enabled: boolean; maxDays: number; oncePerProgram: boolean };
   /** gaya bicara Jennie yang berlaku (kosong = bawaan), draf yang menunggu persetujuan, dan nomor versinya */
   personaText: string;
   personaDraft: string;

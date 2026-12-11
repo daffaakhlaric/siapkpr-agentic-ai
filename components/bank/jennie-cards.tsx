@@ -141,3 +141,25 @@ export function MemoryCard({ id, facts, canWrite }: { id: string; facts: Fact[];
     </Card>
   );
 }
+
+export function ReliefPolicyCard({ policy }: { policy: { enabled: boolean; maxDays: number; oncePerProgram: boolean } }) {
+  const { run, busy, msg } = useRun();
+  const [v, setV] = useState({ enabled: policy.enabled, maxDays: String(policy.maxDays), oncePerProgram: policy.oncePerProgram });
+  return (
+    <Card title="Keringanan dalam batas kebijakan" sub="Bila menyala, Jennie boleh menawarkan geser tanggal setor sampai batas ini. Nasabah menjawab ya, lalu perubahan diajukan ke Anda dan baru berlaku setelah disetujui. Di luar batas, permintaan tetap diserahkan ke admin.">
+      <label className="bk-auto-check">
+        <input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} />
+        Jennie boleh menawarkan geser tanggal setor
+      </label>
+      <Fields>
+        <Field label="Geser paling lama (hari)" help="1 sampai 14. Tidak boleh melewati jatuh tempo bulan berikutnya."><Input type="number" min={1} max={14} value={v.maxDays} onChange={(e) => setV({ ...v, maxDays: e.target.value })} /></Field>
+      </Fields>
+      <label className="bk-auto-check">
+        <input type="checkbox" checked={v.oncePerProgram} onChange={(e) => setV({ ...v, oncePerProgram: e.target.checked })} />
+        Hanya sekali per program
+      </label>
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <div><Button size="sm" disabled={busy} onClick={() => void run({ action: "settings", reliefPolicy: { enabled: v.enabled, maxDays: Number(v.maxDays), oncePerProgram: v.oncePerProgram } }, "Tersimpan.")}>Simpan</Button></div>
+    </Card>
+  );
+}
