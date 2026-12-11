@@ -11,6 +11,7 @@ import type { TemplateCode, Vars } from "../agent/text";
 import { firstName, optedIn } from "../agent/tools";
 import type { Inbound } from "../agent/transport";
 import type { AgentAction, Customer, NewAction } from "../agent/types";
+import type { Prospect } from "./prospect";
 
 const DAY = 86_400_000;
 const MAX_TRIES = 3;
@@ -52,15 +53,41 @@ const startDate = (months: number, today: string) => {
   return d.toISOString().slice(0, 10);
 };
 
-type Field = { key: string; ask: string; blank: (p: Person) => boolean; parse: (text: string, today: string) => Patch | "unknown" | null; /** isian titik peta: dijawab dengan berbagi lokasi atau alamat teks */ point?: "home_point" | "office_point" };
+type Ctx = { prop: Person; prospect: Prospect | undefined };
+type Field = { key: string; ask: string; scope?: "property" | "prospect"; blank: (p: Person, x: Ctx) => boolean; parse: (text: string, today: string) => Patch | "unknown" | null; /** isian titik peta: dijawab dengan berbagi lokasi atau alamat teks */ point?: "home_point" | "office_point" };
 const EDU = ["S2 atau S3", "S1 atau D4", "SMA, SMK, atau D3", "SMP atau SD"], EDU_V = ["postgraduate", "bachelor", "highschool", "basic"];
 const MAR = ["Belum menikah", "Menikah", "Cerai atau janda/duda"], MAR_V = ["single", "married", "widowed"];
 const DEP = ["Tidak ada", "Pasangan + 1 anak", "Pasangan + 2 anak", "Pasangan + 3 anak", "Komposisi lain"], DEP_V = ["none", "spouse1", "spouse2", "spouse3", "other"], DEP_N = [0, 2, 3, 4, null];
 const EMP = ["Karyawan tetap", "Karyawan kontrak", "Pemilik usaha"], EMP_V = ["permanent", "contract", "business"], EMP_T = ["Karyawan Tetap", "Karyawan Kontrak", "Wiraswasta"];
 const BIZ = ["Pemerintahan, pendidikan, atau perusahaan besar yang dikenal", "Manufaktur atau teknologi", "Start-up, pertambangan, pelayaran, atau bidang berisiko tinggi", "Tidak ada yang cocok"], BIZ_V = ["gov_edu_bluechip", "manufacture_tech", "high_risk"];
 
+/** Nilai besar (harga rumah, DP): "600 juta", "1,2 miliar", "600jt", "600.000.000". null bila tidak masuk akal. */
+export function parseBesar(text: string, min: number, max: number): number | null {
+  const t = text.toLowerCase().replace(/rp\.?/g, " ").trim();
+  const m = t.match(/(\d+(?:[.,]\d+)*)\s*(miliar|milyar|m\b|juta|jt|ribu|rb)?/);
+  if (!m) return null;
+  const unit = m[2];
+  const n = Math.round(unit ? parseFloat(m[1].replace(/\./g, "").replace(",", ".")) * (/^(miliar|milyar|m)$/.test(unit) ? 1e9 : /^(juta|jt)$/.test(unit) ? 1e6 : 1e3) : parseInt(m[1].replace(/[.,]/g, ""), 10));
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+const PERIODS = [3, 6, 12] as const;
+
 /** Urutan tanya: yang dibutuhkan skor profil lebih dulu, lalu data pekerjaan. */
 export const FIELDS: Field[] = [
+  { key: "period", scope: "prospect", ask: "Program menabung bisa diikuti selama 3, 6, atau 12 bulan. Setoran bulanan sama dengan target DP dibagi lama program. Kakak pilih yang mana?\n" + numbered(["3 bulan", "6 bulan", "12 bulan"]) + "\nBalas dengan nomornya.", blank: (_p, x) => !x.prospect?.program?.period, parse: (t) => {
+    const i = pick(t, 3);
+    if (i !== null) return { period: PERIODS[i] };
+    const m = t.match(/\b(3|6|12)\s*(?:bulan|bln)?\b/i);
+    return m ? { period: +m[1] } : null;
+  } },
+  { key: "price", scope: "property", ask: "Berapa kira-kira harga rumah yang Kakak incar? Misalnya 600 juta.", blank: (_p, x) => !has(x.prop.price), parse: (t) => {
+    const n = parseBesar(t, 50_000_000, 20_000_000_000);
+    return n === null ? null : { price: n };
+  } },
+  { key: "target", scope: "property", ask: "Berapa dana uang muka (DP) yang ingin Kakak siapkan? Misalnya 60 juta.", blank: (_p, x) => !has(x.prop.target), parse: (t) => {
+    const n = parseBesar(t, 1_000_000, 5_000_000_000);
+    return n === null ? null : { target: n };
+  } },
   { key: "education", ask: "Pendidikan terakhir Kakak yang mana?\n" + numbered(EDU) + "\nBalas dengan nomornya.", blank: (p) => !has(p.education), parse: (t) => {
     const i = pick(t, 4);
     if (i !== null) return { education: EDU_V[i] };
@@ -112,6 +139,10 @@ export const FIELDS: Field[] = [
     const n = parseRupiah(t);
     return n === null ? null : { salary: n };
   } },
+  { key: "expenses", ask: "Berapa kira-kira pengeluaran rutin bulanan Kakak di luar cicilan? Misalnya 3 juta.", blank: (p) => !has(p.expenses), parse: (t) => {
+    const n = parseRupiah(t);
+    return n === null ? null : { expenses: n };
+  } },
   { key: "home_point", point: "home_point", ask: "Untuk memverifikasi alamat, mohon kirim lokasi rumah Kakak lewat WhatsApp saat Kakak sedang di rumah (ikon klip, lalu Lokasi, lalu Kirim lokasi saat ini). Kalau tidak bisa, tuliskan alamat lengkap rumah, atau balas SAMA kalau sama dengan alamat KTP.", blank: (p) => !p.home_point, parse: () => null },
   { key: "office_point", point: "office_point", ask: "Kalau Kakak sedang di kantor atau tempat usaha, kirim lokasinya lewat WhatsApp. Kalau tidak, balas CARI dan saya carikan dari alamat kantor tadi. Pekerjaan keliling atau lokasi kerja tidak tetap? Balas KELILING.", blank: (p) => !p.office_point, parse: () => null },
 ];
@@ -123,7 +154,13 @@ const askRow = async (store: AgentStore, lead: string) => (await store.actions()
 const data = (a: AgentAction) => a.data as unknown as AskRow;
 const setRow = (store: AgentStore, a: AgentAction, patch: Partial<AskRow>) => store.updateAction(a.id, { data: { ...a.data, ...patch } as never });
 
-const nextField = (p: Person, skipped: string[]) => FIELDS.find((f) => f.blank(p) && !skipped.includes(f.key)) ?? null;
+const nextField = (p: Person, skipped: string[], x: Ctx) => FIELDS.find((f) => f.blank(p, x) && !skipped.includes(f.key)) ?? null;
+async function ctxFor(store: AgentStore, c: Customer): Promise<Ctx> {
+  const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
+  let prop: Person = {};
+  try { prop = fresh.state ? (initialEnrichment(fresh.state).property as Person) : {}; } catch { prop = {}; }
+  return { prop, prospect: (await store.prospects()).find((x) => x.lead_id === c.lead_id) };
+}
 const today = (now: Date) => jakartaDate(now);
 
 async function say(store: AgentStore, lead: string, template: TemplateCode, vars: Vars, key: string, now: Date, reply: boolean) {
@@ -135,15 +172,22 @@ const borrowerOf = (c: Customer): Person => (c.state ? initialEnrichment(c.state
 const editable = (c: Customer) => !c.state?.enrichment || c.state.enrichment.status === "draft";
 
 /** Menyimpan jawaban ke draf profil lewat enrichment-save. Hanya mengisi isian kosong. false bila gagal. */
-async function saveAnswer(store: AgentStore, c: Customer, patch: Patch): Promise<boolean> {
+async function saveAnswer(store: AgentStore, c: Customer, patch: Patch, scope: "borrower" | "property" | "prospect" = "borrower"): Promise<boolean> {
+  if (scope === "prospect") {
+    const p = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
+    if (!p) return false;
+    await store.saveProspect({ ...p, program: { ...p.program, ...patch } });
+    return true;
+  }
   if (!store.agentActor || !editable(c)) return false;
   const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
   if (!editable(fresh)) return false;
   const base = fresh.state ? initialEnrichment(fresh.state) : enrichmentSchema.parse({});
-  const borrower: Person = { ...base.borrower };
-  for (const [k, v] of Object.entries(patch)) if (!has(borrower[k])) borrower[k] = v;
+  const borrower: Person = { ...base.borrower }, property: Person = { ...base.property };
+  const target = scope === "property" ? property : borrower;
+  for (const [k, v] of Object.entries(patch)) if (!has(target[k])) target[k] = v;
   try {
-    await store.transact(c.lead_id, store.agentActor, "enrichment-save", { data: { ...base, borrower } });
+    await store.transact(c.lead_id, store.agentActor, "enrichment-save", { data: { ...base, borrower, property } });
     return true;
   } catch {
     return false;
@@ -322,7 +366,7 @@ export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: I
     await escalateToAdmin(store, { lead_id: c.lead_id, key: `profile-unknown:${c.lead_id}:${f.key}`, reason: `Jawaban prospek untuk "${f.key}" tidak masuk pilihan yang ada. Tentukan manual di detail lead.`, trigger: "Jawaban profil perlu admin" }, now);
     return next(store, c, a, now, live);
   }
-  if (!(await saveAnswer(store, c, parsed))) {
+  if (!(await saveAnswer(store, c, parsed, f.scope ?? "borrower"))) {
     await escalateToAdmin(store, { lead_id: c.lead_id, key: `profile-save:${msg.wa_id}`, reason: `Jawaban prospek untuk "${f.key}" tidak bisa disimpan otomatis (profil sudah diajukan atau agen tidak punya akses). Isi manual di detail lead.`, trigger: "Jawaban profil gagal disimpan" }, now);
     await setRow(store, a, { skipped: [...row.skipped, f.key], tries: 0 });
     return next(store, c, a, now, live);
@@ -333,7 +377,7 @@ export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: I
 async function next(store: AgentStore, c: Customer, a: AgentAction, now: Date, live: boolean): Promise<"answered"> {
   const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
   const row = data((await askRow(store, c.lead_id)) ?? a);
-  const f = nextField(borrowerOf(fresh), row.skipped);
+  const f = nextField(borrowerOf(fresh), row.skipped, await ctxFor(store, fresh));
   const cur = (await askRow(store, c.lead_id)) ?? a;
   if (f) { if (live) await ask(store, fresh, cur, f, now, "reply"); }
   else await finish(store, fresh, cur, now, live ? "reply" : "none");
@@ -356,7 +400,7 @@ export async function profileCycle(store: AgentStore, now: Date) {
     if (actions.some((a) => a.kind === ("ktp_job" as AgentAction["kind"]) && a.lead_id === p.lead_id && ["received", "awaiting_confirm", "confirmed"].includes(String(a.data.step)))) continue;
     let a = await askRow(store, p.lead_id);
     if (!a) {
-      const f = nextField(borrowerOf(c), []);
+      const f = nextField(borrowerOf(c), [], await ctxFor(store, c));
       const inserted = await store.insertAction({ lead_id: p.lead_id, kind: "profile_ask" as NewAction["kind"], trigger: "Pertanyaan profil prospek", dedupe_key: rowKey(p.lead_id), status: "selesai", autonomy: "otomatis", reason: null, body: null, data: { field: f?.key ?? "", tries: 0, asked_at: now.toISOString(), deferred_until: null, nudged_at: null, skipped: [], done: !f } as never, recipient: "admin", reply: false, not_after: null }, now);
       a = inserted;
       if (a && f) { await ask(store, c, a, f, now, "start"); n++; }

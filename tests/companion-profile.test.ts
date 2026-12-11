@@ -29,6 +29,9 @@ async function ready() {
   store.slikRows.set(lead, [{ at: "2026-12-11T09:30:00Z", raw: { credits: [] } }]);
   await prospectSlikCycle(store, at("2026-12-11T10:00:00"));
   await dispatch(store, t, at("2026-12-12T09:30:00")); // hasil SLIK baru boleh keluar 24 jam setelah pesan pembuka; pertanyaan profil menyusul besoknya
+  // Jawaban program sudah ada (diuji terpisah): pertanyaan pertama kembali ke pendidikan.
+  { const p = (await store.prospects())[0]; await store.saveProspect({ ...p, program: { period: 3 } }); }
+  await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { expenses: 3_000_000 }, co_borrower: {}, statements: [], property: { price: 600_000_000, target: 60_000_000 }, payment_inputs: {} } } as never);
   // Setelah hasil SLIK, prospek menyatakan setuju mengikuti program; baru profil ditanyakan.
   await handleInbound(store, reply("ya"), at("2026-12-12T09:40:00"));
   await dispatch(store, t, at("2026-12-12T09:41:00"));
@@ -64,6 +67,14 @@ test("pemetaan jawaban bebas ke nilai skema profil", () => {
   assert.deepEqual(run("tenure", "8 bulan"), { employment_start: "2026-04-11", tenure: "8 bulan" });
   assert.equal(run("tenure", "lumayan lama"), null);
   assert.deepEqual(run("salary", "8,5 juta"), { salary: 8_500_000 });
+  assert.deepEqual(run("period", "2"), { period: 6 });
+  assert.deepEqual(run("period", "12 bulan"), { period: 12 });
+  assert.equal(run("period", "terserah"), null);
+  assert.deepEqual(run("price", "600 juta"), { price: 600_000_000 });
+  assert.deepEqual(run("price", "1,2 miliar"), { price: 1_200_000_000 });
+  assert.equal(run("price", "murah"), null);
+  assert.deepEqual(run("target", "60jt"), { target: 60_000_000 });
+  assert.deepEqual(run("expenses", "3 juta"), { expenses: 3_000_000 });
   assert.equal(parseRupiah("Rp 12.000.000"), 12_000_000);
   assert.equal(parseRupiah("8jt"), 8_000_000);
   assert.equal(parseRupiah("seribu"), null);
@@ -75,7 +86,7 @@ test("pemetaan jawaban bebas ke nilai skema profil", () => {
 test("tanya satu per satu, simpan sebagai draf, tidak menimpa isian yang sudah ada, lalu serahkan ke admin", async () => {
   const { store, t, lead } = await ready();
   // isian yang sudah ada tidak ditanya dan tidak ditimpa
-  await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { education: "basic" }, co_borrower: {}, statements: [], property: {}, payment_inputs: {} } } as never).catch(() => null);
+  await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { education: "basic", expenses: 3_000_000 }, co_borrower: {}, statements: [], property: { price: 600_000_000, target: 60_000_000 }, payment_inputs: {} } } as never).catch(() => null);
   await flush(store, t, "2026-12-13T10:30:00");
   assert.ok(t.sent.some((m) => /Status pernikahan|Pendidikan terakhir/.test(m.text)), "pertanyaan pertama terkirim");
   const answers = ["1", "2", "kontrak", "2", "3 tahun", "PT Maju Jaya", "Jl. Merdeka No. 10, Gambir, Jakarta Pusat", "8 juta"];
@@ -151,7 +162,7 @@ async function atPoints() {
   const r = await ready();
   r.store.projectRows = [{ id: "pj1", name: "Perumahan Contoh", developer: "", location: "", bank_name: "", account_number: "", account_holder: "", units: [], active: true, point: { lat: -6.3, lng: 106.9, label: "Perumahan Contoh" } } as never];
   // lewati pertanyaan awal: isi langsung profil kecuali titik
-  await store(r).transact(r.lead, r.store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { education: "bachelor", marital: "married", dependent_category: "none", dependents: 0, employee_type: "permanent", employment: "Karyawan Tetap", business_category: "gov_edu_bluechip", employment_start: "2020-01-01", tenure: "6 tahun", employer: "PT A", address: "Jl. Kantor Raya 1, Jakarta", salary: 9_000_000, home_address: "Jl. KTP No. 5, Bekasi" }, co_borrower: {}, statements: [], property: {}, payment_inputs: {} } } as never);
+  await store(r).transact(r.lead, r.store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { expenses: 3_000_000, education: "bachelor", marital: "married", dependent_category: "none", dependents: 0, employee_type: "permanent", employment: "Karyawan Tetap", business_category: "gov_edu_bluechip", employment_start: "2020-01-01", tenure: "6 tahun", employer: "PT A", address: "Jl. Kantor Raya 1, Jakarta", salary: 9_000_000, home_address: "Jl. KTP No. 5, Bekasi" }, co_borrower: {}, statements: [], property: { price: 600_000_000, target: 60_000_000 }, payment_inputs: {} } } as never);
   await flush(r.store, r.t, "2026-12-13T10:30:00");
   return r;
 }
@@ -206,15 +217,46 @@ test("alamat tidak ditemukan 3 kali: titik dilewati dan masuk admin", async () =
   assert.ok(r.store.actionRows.some((a) => a.dedupe_key === `profile-skip:${r.lead}:home_point`));
 });
 
-test("prospek siap: tugas admin muncul sekali setelah SLIK, profil lengkap, dan jalur ada; agen tidak membuat program atau surat", async () => {
+test("rantai program: data lengkap, agen menyusun draf program dan SP termasuk utang pasangan; SP tidak terkirim sebelum direview admin", async () => {
   const r = await atPoints();
+  { const p = (await r.store.prospects())[0]; await r.store.saveProspect({ ...p, project: "perumahan contoh" }); }
+  r.store.projectRows[0] = { ...r.store.projectRows[0], bank_name: "NOBU", developer: "PT Contoh Land" } as never;
+  r.store.snapshotRows.set(`${r.lead}:credits-borrower`, { credits: [] });
+  r.store.snapshotRows.set(`${r.lead}:credits-co_borrower`, { credits: [{ credit_id: "c9", organisasi: "Bank Pasangan", kolektabilitas: "Kol 2", baki_debit: 6_000_000, estimasi_cicilan: 400_000, status: "Aktif" }] });
+  r.store.snapshotRows.set(`${r.lead}:detail`, { id_card_extract: { name: "Sari Contoh", nik: "3175000000000009", address: "Jl. Mawar 3 Bekasi", city: "Bekasi", birth_date: "1990-01-01", marital_status: "Kawin" } });
   await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
   await send(r.store, r.t, "keliling");
   await plan(r.store, at("2026-12-14T10:00:00"));
+  const c = r.store.customerRows.find((x) => x.lead_id === r.lead)!;
+  const failTask = r.store.actionRows.find((a) => a.dedupe_key.startsWith(`program-build:${r.lead}`));
+  assert.equal(failTask, undefined, failTask?.reason ?? "");
+  const prog = c.state!.programs.find((x) => x.kind === "sto")!;
+  assert.equal(prog.status, "draft", "aktivasi tetap oleh admin");
+  assert.equal((prog.terms as any).period, 3);
+  assert.deepEqual((prog.terms as any).facilities.map((f: any) => [f.owner, f.lender, f.outstanding]), [["co_borrower", "Bank Pasangan", 6_000_000]]);
+  assert.equal((prog.terms as any).bank, "NOBU");
+  const sp = c.state!.declarations!.find((d) => d.type === ("sto" as never))!;
+  assert.equal(sp.status, "generated", "PDF dibuat, belum direview dan belum diminta tanda tangan");
+  assert.equal(sp.content_reviewed_by, undefined);
+  assert.ok(r.store.files.some((x) => x.category === "declaration-generated"));
+  const task = r.store.actionRows.filter((a) => a.dedupe_key === `prospect-sp:${r.lead}`);
+  assert.equal(task.length, 1);
+  assert.match(task[0].reason!, /Periksa isi SP/);
   await plan(r.store, at("2026-12-14T11:00:00"));
-  const tasks = r.store.actionRows.filter((a) => a.dedupe_key === `prospect-ready:${r.lead}`);
-  assert.equal(tasks.length, 1);
-  assert.match(tasks[0].reason!, /setuju mengikuti program[\s\S]*Menabung untuk Miliki[\s\S]*Dokumen yang belum ada: Rekening koran/);
-  assert.deepEqual(r.store.customerRows.find((c) => c.lead_id === r.lead)!.state!.programs ?? [], []);
-  assert.deepEqual(r.store.customerRows.find((c) => c.lead_id === r.lead)!.state!.declarations ?? [], []);
+  assert.equal(r.store.actionRows.filter((a) => a.dedupe_key === `prospect-sp:${r.lead}`).length, 1, "sekali");
+  assert.equal(c.state!.declarations!.filter((d) => d.type === ("sto" as never)).length, 1);
+  assert.ok(!r.t.sent.some((m) => /Pernyataan/i.test(m.text) && /tanda tangan/i.test(m.text)), "SP belum dikirim ke nasabah");
+});
+
+test("program tidak dibuat bila proyek belum dipastikan: masuk admin dengan alasan", async () => {
+  const r = await atPoints();
+  r.store.snapshotRows.set(`${r.lead}:credits-borrower`, { credits: [] });
+  await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
+  await send(r.store, r.t, "keliling");
+  const p = (await r.store.prospects())[0];
+  await r.store.saveProspect({ ...p, project: null });
+  await plan(r.store, at("2026-12-14T10:00:00"));
+  const c = r.store.customerRows.find((x) => x.lead_id === r.lead)!;
+  assert.equal(c.state!.programs.some((x) => x.kind === "sto"), false);
+  assert.match(r.store.actionRows.find((a) => a.dedupe_key.startsWith(`program-build:${r.lead}`))!.reason!, /Proyek incaran belum dipastikan/);
 });

@@ -212,6 +212,16 @@ export class SupabaseStore implements AgentStore {
     check(error, "provider_snapshots");
     return (data || []).map((r: { created_at: string }) => r.created_at);
   }
+  async snapshot(leadId: string, kind: string) {
+    const { data, error } = await this.db.from("provider_snapshots").select("ciphertext").eq("organization_id", this.org).eq("lead_id", leadId).eq("kind", kind).order("created_at", { ascending: false }).limit(1);
+    check(error, "provider_snapshots");
+    try { return data?.[0] ? decrypt<unknown>(data[0].ciphertext) : null; } catch { return null; }
+  }
+  async nextSpNumber(year: number) {
+    const { data, error } = await this.db.rpc("next_sp_number", { p_org: this.org, p_year: year });
+    if (error || typeof data !== "number") throw new Error("Nomor surat belum bisa dibuat. Pastikan migrasi nomor SP sudah dijalankan.");
+    return data;
+  }
   async slik(leadId: string) {
     const { data, error } = await this.db.from("provider_snapshots").select("ciphertext,created_at").eq("organization_id", this.org).eq("lead_id", leadId).eq("kind", "credits-borrower").order("created_at", { ascending: false }).limit(2);
     check(error, "provider_snapshots");

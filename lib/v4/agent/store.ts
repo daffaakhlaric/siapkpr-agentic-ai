@@ -12,7 +12,7 @@ import type { Actor, AgentAction, AuditEntry, Consent, Customer, Message, NewAct
 
 /** Satu-satunya aksi mesin V4 yang boleh dijalankan atas nama agen. Review, verifikasi surat, dan aktivasi tetap manusia. */
 // Dokumen: agen hanya menyimpan sebagai "uploaded" dan membaca isinya; verifikasi, penolakan, dan penggantian tetap petugas.
-export const agentTransactions = ["payment-save", "payment-submit", "payment-verify", "declaration-signed", "financial-document-save", "statement-extracted", "enrichment-save"];
+export const agentTransactions = ["payment-save", "payment-submit", "payment-verify", "declaration-signed", "financial-document-save", "statement-extracted", "enrichment-save", "obligation-save", "sto-save", "declaration-create", "declaration-generated"];
 
 export interface AgentStore {
   /** menyimpan berkas kiriman nasabah ke dokumen nasabah */
@@ -64,6 +64,10 @@ export interface AgentStore {
   memory(leadId: string): Promise<Fact[]>;
   /** dua hasil BI Checking debitur terakhir (terbaru dulu), tanpa kedaluwarsa; kosong bila belum pernah diperiksa */
   slik(leadId: string): Promise<{ at: string; raw: unknown }[]>;
+  /** Snapshot SkorPintar terbaru (mis. detail, credits-co_borrower), dibaca saja. */
+  snapshot(leadId: string, kind: string): Promise<unknown | null>;
+  /** Nomor urut SP per organisasi per tahun. */
+  nextSpNumber(year: number): Promise<number>;
   /** waktu semua hasil BI Checking debitur, terlama dulu (tanpa membuka isinya) */
   slikTimes(leadId: string): Promise<string[]>;
   saveMemory(leadId: string, facts: Fact[]): Promise<void>;
@@ -167,6 +171,10 @@ export class MemoryStore implements AgentStore {
   memoryRows = new Map<string, Fact[]>();
   slikRows = new Map<string, { at: string; raw: unknown }[]>();
   async slikTimes(leadId: string) { return (this.slikRows.get(leadId) ?? []).map((r) => r.at).sort(); }
+  snapshotRows = new Map<string, unknown>();
+  spSeq = 0;
+  async snapshot(leadId: string, kind: string) { return structuredClone(this.snapshotRows.get(`${leadId}:${kind}`) ?? null); }
+  async nextSpNumber(_year: number) { return ++this.spSeq; }
   async slik(leadId: string) { return structuredClone(this.slikRows.get(leadId) ?? []).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 2); }
   async memory(leadId: string) { return structuredClone(this.memoryRows.get(leadId) ?? []); }
   async saveMemory(leadId: string, facts: Fact[]) { this.memoryRows.set(leadId, structuredClone(facts)); }

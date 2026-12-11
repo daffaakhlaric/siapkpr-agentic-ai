@@ -1,0 +1,98 @@
+// Agen menyiapkan DRAF program Save to Own dan SP-nya untuk prospek yang sudah setuju dan datanya lengkap (Fase 3B langkah 7).
+// Yang dikerjakan agen: impor utang dari SLIK (debitur dan pasangan), susun rencana dengan mesin yang sama dengan layar program,
+// simpan draf, buat dan unggah PDF SP. YANG TETAP MANUSIA: admin memeriksa isi SP (Tinjau), lalu meminta tanda tangan; baru
+// jalur surat yang ada mengirimnya ke nasabah. Aktivasi program juga oleh admin.
+import { initialEnrichment } from "../enrichment";
+import { jakartaDate } from "../birth-date";
+import { declarationPdf } from "../declaration-pdf";
+import { smartDocument } from "../smart-document";
+import { stoBudget, planSto, prioritizeDebts, slikDebtsToImport, type StoDebtInput } from "../sto-plan";
+import { spNumber } from "../sto-sp";
+import { createHash } from "node:crypto";
+import { escalateToAdmin } from "../agent/queue";
+import type { AgentStore } from "../agent/store";
+import type { Customer } from "../agent/types";
+import type { Prospect } from "./prospect";
+
+type Result = { ok: true; programId: string; declarationId: string; warnings: string[] } | { ok: false; reason: string };
+const DEPOSIT_DAY = 5;
+
+/** Bulan setoran pertama: bulan ini bila tanggal setor belum lewat, selain itu bulan depan (sama dengan layar program). */
+function firstMonth(day: number, now: string) {
+  const [y, m, d] = now.split("-").map(Number);
+  return new Date(Date.UTC(y, d >= day ? m : m - 1, 1)).toISOString().slice(0, 7);
+}
+const fresh = async (store: AgentStore, lead: string) => (await store.customers()).find((x) => x.lead_id === lead)!;
+
+export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prospect, now: Date): Promise<Result> {
+  const actor = store.agentActor;
+  if (!actor) return { ok: false, reason: "Akun agen belum diatur." };
+  const lead = c.lead_id, today = jakartaDate(now);
+  let cur = await fresh(store, lead);
+  if (!cur.state) return { ok: false, reason: "Data nasabah belum ada." };
+  if (cur.state.programs.some((x) => x.kind === "sto" && x.status !== "draft")) return { ok: false, reason: "Sudah ada program Save to Own yang berjalan." };
+  const e = initialEnrichment(cur.state);
+  const period = p.program?.period, price = Number(e.property?.price) || 0, target = Number(e.property?.target) || 0;
+  if (!period || !price || !target) return { ok: false, reason: "Periode, harga rumah, atau target DP belum lengkap." };
+  // Proyek: bank dan developer di SP harus dari master proyek yang cocok, bukan dari proyek lead lain.
+  const projects = await store.projects().catch(() => []);
+  const want = String(e.property?.project || p.project || "").trim().toLowerCase();
+  const project = projects.find((x) => x.id === e.property?.master_id) ?? (want ? projects.find((x) => x.name.trim().toLowerCase() === want) : undefined);
+  if (!project) return { ok: false, reason: "Proyek incaran belum dipastikan. Pilih proyeknya di detail lead (tab Properti) supaya bank dan developer di SP benar." };
+  if (!project.bank_name?.trim() || !project.developer?.trim()) return { ok: false, reason: `Master proyek "${project.name}" belum punya bank program atau developer.` };
+  // Utang dari SLIK: debitur dan pasangan (utang pasangan ikut masuk SP).
+  for (const owner of ["borrower", "co_borrower"] as const) {
+    const snap = (await store.snapshot(lead, `credits-${owner}`)) as { credits?: unknown[] } | null;
+    cur = await fresh(store, lead);
+    for (const d of slikDebtsToImport(snap?.credits ?? [], cur.state!.obligations, owner, today))
+      await store.transact(lead, actor, "obligation-save", d as never);
+  }
+  cur = await fresh(store, lead);
+  const state = cur.state!;
+  const open = state.obligations.filter((o) => !o.closed && o.outstanding > 0);
+  const debts: StoDebtInput[] = open.map((o) => ({ owner: o.owner, id: o.id, lender: o.lender, kol: o.kol, outstanding: o.outstanding }));
+  const b = e.borrower as Record<string, any>;
+  const profile = state.profiles.find((x) => x.owner === "borrower") ?? { salary: Number(b.salary) || 0, additional: Number(b.additional) || 0, expenses: Number(b.expenses) || 0 };
+  const budget = stoBudget(profile, open.reduce((a, o) => a + (o.monthly || 0), 0));
+  const month = firstMonth(DEPOSIT_DAY, today);
+  const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: price, budget, bank: project.bank_name, debts: prioritizeDebts(debts) });
+  const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: price, bank: project.bank_name, developer: project.developer, rows: plan.rows });
+  const programId = [...saved.state.programs].reverse().find((x) => x.kind === "sto" && x.status === "draft")?.id;
+  if (!programId) return { ok: false, reason: "Program tidak terbaca setelah disimpan." };
+  // SP: isian dari KTP (OCR SkorPintar) dan profil, sama dengan "buat SP otomatis" di layar program.
+  const detail = (await store.snapshot(lead, "detail")) as Record<string, unknown> | null;
+  const doc = smartDocument(saved.state, { name: cur.name }, detail, { type: "sto", program: programId, date: today });
+  if (doc.missing.length) return { ok: false, reason: `Draf program tersimpan, tetapi SP belum bisa dibuat. Lengkapi: ${doc.missing.join(", ")}.` };
+  const seq = await store.nextSpNumber(Number(today.slice(0, 4)));
+  doc.fields.number = spNumber(seq, doc.fields.date);
+  const created = await store.transact(lead, actor, "declaration-create", { type: doc.type, program: doc.program, fields: doc.fields, new_inquiry: doc.new_inquiry });
+  const sp = [...created.state.declarations!].reverse().find((d) => d.type === ("sto" as never) && d.status === "draft");
+  if (!sp) return { ok: false, reason: "SP tidak terbaca setelah dibuat." };
+  const bytes = await declarationPdf(sp, sp.program_snapshot);
+  const file = await store.saveFile(lead, bytes, "application/pdf", sp.template.title + ".pdf", "declaration-generated");
+  await store.transact(lead, actor, "declaration-generated", { id: sp.id, path: file.path, hash: createHash("sha256").update(bytes).digest("hex") });
+  return { ok: true, programId, declarationId: sp.id, warnings: [...plan.warnings, ...(plan.suggestedPeriod && plan.suggestedPeriod !== period ? [`Periode yang disarankan mesin: ${plan.suggestedPeriod} bulan (dipilih nasabah: ${period}).`] : [])] };
+}
+
+/** Dari plan(): prospek yang setuju dan datanya lengkap dibuatkan draf program dan SP, sekali; gagal dicoba lagi paling cepat 6 jam. */
+export async function programCycle(store: AgentStore, now: Date) {
+  let n = 0;
+  const [prospects, customers] = await Promise.all([store.prospects(), store.customers()]);
+  for (const p of prospects.filter((x) => x.status === "aktif" && x.agreed_at && x.funnel.data_at && x.funnel.slik_at && !x.program?.built_at)) {
+    if (p.program?.tried_at && now.getTime() - Date.parse(p.program.tried_at) < 6 * 3_600_000) continue;
+    const c = customers.find((x) => x.lead_id === p.lead_id);
+    if (!c) continue;
+    await store.saveProspect({ ...p, program: { ...p.program, tried_at: now.toISOString() } });
+    let r: Result;
+    try { r = await buildProgramDraft(store, c, p, now); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : "Galat tak dikenal." }; }
+    if (!r.ok) {
+      await escalateToAdmin(store, { lead_id: p.lead_id, key: `program-build:${p.lead_id}:${now.toISOString().slice(0, 10)}`, reason: `Agen belum bisa menyiapkan program dan SP untuk prospek ini. ${r.reason} Perbaiki di detail lead; agen mencoba lagi otomatis.`, trigger: "Program prospek perlu admin" }, now);
+      continue;
+    }
+    const latest = (await store.prospects()).find((x) => x.lead_id === p.lead_id)!;
+    await store.saveProspect({ ...latest, program: { ...latest.program, built_at: now.toISOString(), sp_id: r.declarationId } });
+    await escalateToAdmin(store, { lead_id: p.lead_id, key: `prospect-sp:${p.lead_id}`, reason: `Draf program Save to Own dan SP prospek sudah disiapkan agen (SLIK, profil, dan rencana per bulan). Periksa isi SP di tab Program, tekan Tinjau, lalu Minta tanda tangan; Jennie lalu mengirimkannya ke nasabah.${r.warnings.length ? " Catatan mesin: " + r.warnings.join(" ") : ""}`, trigger: "SP prospek siap diperiksa" }, now);
+    n++;
+  }
+  return n;
+}

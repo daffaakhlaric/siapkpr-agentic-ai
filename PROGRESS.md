@@ -297,3 +297,10 @@ Pemilik memutuskan: agen meminta KTP, nasabah mengirim, lalu BI Checking berjala
 - Migrasi `202612170001_project_point.sql` sudah diterapkan ke produksi atas persetujuan pemilik.
 - `prospect-ready.ts`: begitu SLIK selesai, profil dari obrolan lengkap, dan jalur ada, admin mendapat satu tugas "Prospek siap dibuatkan program" di Hari ini (dedupe per lead) berisi jalur, kekurangan dokumen, dan langkah berikutnya.
 - **Penyimpangan dari prompt, disengaja:** agen tidak membuat draf surat sendiri. Surat pernyataan terikat pada program (rekening, jadwal, nominal) dan surat Save to Own hanya boleh dibuat admin, sementara membuat program menyangkut uang. Draf surat tetap otomatis: layar program membuatnya begitu program disimpan, lalu masuk "Surat menunggu Anda".
+
+## Fase 3B: program dan SP dari obrolan prospek (11 Des 2026)
+- Urutan prospek: YA, KTP, SLIK, hasil dan ajakan program (YA/TIDAK), lalu pertanyaan program (periode 3/6/12, harga rumah, target DP), 14 indikator profil yang hanya bisa dijawab nasabah, pengeluaran, titik lokasi.
+- `lib/v4/companion/program-build.ts` (`programCycle`, dipanggil dari `plan()`): setelah semua jawaban lengkap, agen mengimpor utang SLIK debitur dan pasangan, menyusun rencana dengan `planSto` yang sama dengan layar program, menyimpan draf `sto-save`, membuat SP (`declaration-create`) dan PDF-nya. Proyek (bank, developer) harus cocok dengan master proyek; bila tidak, tugas admin muncul dan program tidak dibuat.
+- Yang tetap manusia: admin memeriksa isi SP (Tinjau), meminta tanda tangan, dan mengaktifkan program. Jalur surat yang ada (journey.ts) baru mengirim SP ke nasabah setelah status menunggu tanda tangan.
+- Akses tulis agen diperluas: `obligation-save`, `sto-save`, `declaration-create`, `declaration-generated`. `sto-save` hanya berhasil bila akun agen berperan admin organisasi.
+- Worker butuh `public/brand` untuk logo PDF (Dockerfile.worker disesuaikan).
