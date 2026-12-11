@@ -25,6 +25,7 @@ import { programCycle } from "../companion/program-build";
 import type { BiRunner } from "../companion/bi-flow";
 import { askKtpCycle, handleKtpInbound, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
+import { slikResumePdf } from "../companion/slik-resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
 import { DOC_WORDS, nextSteps, numbered, pendingDocuments } from "./next-steps";
 import { RESUME_MS, TAKEOVER_REASON } from "./inbox";
@@ -204,6 +205,11 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
       const cust = customers.find((c) => c.lead_id === a.lead_id);
       file = cust ? await resumePdf(cust, wibDate(now)).then((bytes) => ({ bytes, name: `Resume-${wibDate(now).slice(0, 7)}.pdf` })).catch(() => null) : null;
       // Resume gagal dibuat: pesan teks tetap terkirim tanpa lampiran.
+    } else if (a.data.slik_resume && a.lead_id) {
+      // PDF ringkasan SLIK untuk prospek; gagal dibuat: pesan teks tetap terkirim.
+      const cust = customers.find((c) => c.lead_id === a.lead_id);
+      const latest = (await store.slik(a.lead_id).catch(() => []))[0];
+      file = latest ? await slikResumePdf(cust?.name ?? "Nasabah", latest.raw, wibDate(now)).then((bytes) => ({ bytes, name: "Resume-SLIK.pdf" })).catch(() => null) : null;
     } else if (a.data.attach) {
       file = await declarationCopy(customers.find((c) => c.lead_id === a.lead_id), String(a.data.declarationId)).catch(() => null);
       if (!file) {

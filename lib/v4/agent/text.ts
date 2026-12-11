@@ -100,7 +100,7 @@ export const defaultTemplates = {
   reply_prospect_agreed: "Terima kasih {nama}. Kami siapkan surat pernyataan untuk mengikuti program {jalur}; tim kami akan memeriksa dan mengirimkannya kepada Anda. Sambil menunggu, saya akan menanyakan beberapa data untuk melengkapi berkas Anda.",
   reply_prospect_declined: "Baik {nama}, terima kasih sudah mempertimbangkan. Kami tidak melanjutkan program untuk saat ini. Kalau berubah pikiran, kabari kami kapan saja.",
   reply_prospect_info: "{jawaban} {langkah}",
-  prospect_slik_result: hello + "hasil pemeriksaan riwayat kredit Anda: kondisi umum {status}. Pinjaman aktif {aktif}; yang bermasalah {bermasalah}. {arti} Jalur yang kami sarankan: {jalur}. Rincian per pemberi pinjaman akan disampaikan tim kami langsung kepada Anda. Apakah Anda setuju kami siapkan surat pernyataan untuk mengikuti program ini? Balas YA kalau setuju, atau TIDAK kalau belum." + stop,
+  prospect_slik_result: hello + "hasil pemeriksaan riwayat kredit Anda: kondisi umum {status}. Pinjaman aktif {aktif}; yang bermasalah {bermasalah}. {arti} Jalur yang kami sarankan: {jalur}. Ringkasannya kami lampirkan dalam PDF. Rincian per pemberi pinjaman akan disampaikan tim kami langsung kepada Anda. Apakah Anda setuju kami siapkan surat pernyataan untuk mengikuti program ini? Balas YA kalau setuju, atau TIDAK kalau belum." + stop,
   profile_start: hello + "supaya saya bisa membantu lebih tepat, boleh saya tanya beberapa hal singkat, satu per satu. {pertanyaan}" + stop,
   reply_profile_question: "Terima kasih, sudah saya catat. {pertanyaan}",
   reply_profile_retry: "Maaf, saya belum menangkap jawabannya. {pertanyaan}",

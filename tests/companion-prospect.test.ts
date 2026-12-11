@@ -8,6 +8,7 @@ import { MockTransport } from "../lib/v4/agent/transport";
 import { render, defaultTemplates } from "../lib/v4/agent/text";
 import { FUNNEL, HELD_PROSPECT, funnelCounts, isProspek, prospectStage, registerProspects, releaseProspects, syncFunnel } from "../lib/v4/companion/prospect";
 import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
+import { slikResumeSections } from "../lib/v4/companion/slik-resume-pdf";
 import { recommendPath, slikFacts, slikMessageVars } from "../lib/v4/companion/recommend";
 
 const at = (s: string) => new Date(s + "+07:00");
@@ -163,6 +164,10 @@ test("pesan hasil SLIK ke prospek: tanpa nominal, nama kreditur, atau Kol; jalur
   assert.equal(await prospectSlikCycle(store, at("2026-12-11T11:05:00")), 0, "sekali per prospek");
   const msg = store.actionRows.find((a) => a.dedupe_key === `prospect-slik:${p.lead_id}`)!;
   assert.equal(msg.status, "disetujui");
+  assert.equal(msg.data.slik_resume, true, "dikirim bersama PDF resume SLIK");
+  const resume = slikResumeSections(store.slikRows.get(p.lead_id)![0].raw, TODAY).flatMap(([a, b]) => [a, ...b]).join(" ");
+  assert.match(resume, /ada tunggakan/);
+  assert.ok(!/Kredivo|509|Rp|Kol|kolektabilitas/i.test(resume), "resume tidak memuat kreditur, nominal, atau Kol");
   assert.match(msg.body!, /ada tunggakan/);
   assert.match(msg.body!, /1 pinjaman daring/);
   assert.match(msg.body!, /Pelunasan dulu/);
