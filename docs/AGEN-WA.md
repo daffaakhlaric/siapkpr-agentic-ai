@@ -276,3 +276,6 @@ Mengisi alat `cari_pengetahuan` (Fase 3). Yang **belum** dikerjakan dari Fase 3B
 - Consent berstatus pembukaan = `opted_in_at` kosong dan `source = "Pembukaan: menunggu konfirmasi identitas"`. `dispatch` hanya mengizinkan pesan `opening` dan balasan bertanda `data.opening` ke kontak ini; tidak ada pesan otomatis lain.
 - Alur: admin isi nomor → pesan pembukaan ditahan → admin melepas gelombang (butuh `openingApproved`) → nasabah membalas tanggal lahir → cocok: opt-in; salah dua kali atau salah nomor: dimatikan dengan alasan "Nomor salah" plus tugas admin.
 - Pengaturan baru: `openingApproved` (bawaan false), `waveSize` (bawaan 20). Jenis tindakan baru: `opening`. Tidak ada migrasi basis data.
+
+## Ukuran keberhasilan dan catatan nasabah (Fase 6, 11 Des 2026)
+Tab Kinerja di halaman Agen Pendamping membaca `GET /api/agent?resource=performance`. Angka dihitung dari tindakan, pesan, dan program yang sudah ada. Bila data belum cukup, tampil "belum terukur". Gerbang mode (pemetaan 95%, jawaban 90%, 14 hari bayangan, sampel 20) hanya informasi untuk admin, tidak mengubah mode otomatis. Catatan per nasabah disusun deterministik, hanya untuk admin SiapKPR.

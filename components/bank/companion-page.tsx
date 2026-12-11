@@ -15,6 +15,7 @@ import { DocQueue } from "./doc-queue";
 import { KnowledgeCard } from "./knowledge-card";
 import { LevelsCard, PersonaCard, ReliefPolicyCard } from "./jennie-cards";
 import { NumbersTab } from "./numbers-tab";
+import { PerformanceCards } from "./performance-cards";
 import { Badge, Button, Card, Empty, Field, Fields, Grid, Input, Notice, PageHeader, Pills, QueryState, Sheet, Skeleton, Stat, TextLink, fmtNum } from "./ui";
 
 export const companionTabs = [
@@ -373,7 +374,7 @@ function Body({ tab }: { tab: CompanionTab }) {
             )}
           </AutomationGate>
           <LevelsCard />
-          <Notice>Akurasi pemetaan dokumen, ketepatan jawaban, corong prospek, dan biaya model per nasabah ditambahkan bersama kemampuan yang mengukurnya (fase berikutnya). Angka di atas dari log agen.</Notice>
+          <PerformanceCards />
         </>
       )}
       {o?.migrated && tab === "pengaturan" && (

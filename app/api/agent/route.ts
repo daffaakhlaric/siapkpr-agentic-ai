@@ -14,7 +14,10 @@ import { confirmIdentity, releaseWave, startOpening } from "@/lib/v4/companion/o
 import { importNumbers, numbersView } from "@/lib/v4/companion/numbers";
 import { createBiRunner } from "@/lib/v4/agent/bi-runner";
 import { executeBiCheck } from "@/lib/v4/companion/bi-flow";
-import { confirmGraduation, graduationList } from "@/lib/v4/companion/slik-cycle";
+import { computeMetrics } from "@/lib/v4/companion/metrics";
+import { isPembukaan } from "@/lib/v4/companion/opening";
+import { customerNote } from "@/lib/v4/companion/notes";
+import { confirmGraduation, graduationList, slikOf } from "@/lib/v4/companion/slik-cycle";
 import { lettersForAdmin } from "@/lib/v4/companion/letters";
 import { approvePersona, discardPersonaDraft, personaView, savePersonaDraft } from "@/lib/v4/companion/persona-admin";
 import { factLabels, mergeFacts, type FactKind } from "@/lib/v4/companion/memory";
@@ -164,6 +167,21 @@ export async function GET(req: Request) {
         const planned = nextActions(customers.filter((x) => !(settings.graduated ?? []).includes(x.lead_id)), today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, ctx: { graduated: new Set(settings.graduated ?? []) }, stopped }).filter((a) => a.template).slice(0, 100).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id) ?? "Nasabah", capability: a.capability, template: a.template, why: a.why, stage: a.stage }));
         const board = companionBoard(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped, graduated: new Set(settings.graduated ?? []), risk: { medium: settings.riskMedium, high: settings.riskHigh } });
         return ok({ migrated: true, settings, ...board, planned, letters: lettersForAdmin(customers), graduation: await graduationList(store, customers, today), biWaiting: actions.filter((a) => (a.kind === ("ktp_job" as never) && (a.data.step === "ready_check")) || (a.dedupe_key.startsWith("slik-recheck:") && a.data.runnable === true && !a.data.done)).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id ?? "") ?? "Nasabah", kind: a.kind === ("ktp_job" as never) ? "ktp" : "recheck", why: a.reason ?? "" })), docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
+      }
+      if (resource === "performance") {
+        const [settings, actions, messages, customers, consents] = await Promise.all([store.settings(), store.actions(), store.messages(), store.customers(), store.consents()]);
+        const today = wibDate(new Date());
+        const lastOut: Record<string, string> = {}, lastIn: Record<string, string> = {};
+        for (const m of messages) { const map = m.direction === "out" ? lastOut : lastIn; if (!map[m.lead_id] || map[m.lead_id] < m.at) map[m.lead_id] = m.at; }
+        const graduated = settings.graduated ?? [];
+        const notes = [];
+        for (const cu of customers) {
+          if (!(cu.state?.programs ?? []).some((p) => p.status === "active" || p.status === "completed") || graduated.includes(cu.lead_id)) continue;
+          const s = await slikOf(store, cu);
+          const n = customerNote(cu, today, { messages, actions, cmp: s.cmp, lastOut, lastIn, limit: { medium: settings.riskMedium, high: settings.riskHigh } });
+          if (n) notes.push(n);
+        }
+        return ok({ migrated: true, metrics: computeMetrics({ actions, messages, customers, consents, graduated, now: new Date(), isPembukaan }), notes: notes.slice(0, 100) });
       }
       if (resource === "overview") {
         const [settings, policyRows, actions, messages, customers] = await Promise.all([store.settings(), store.policies(), store.actions(), store.messages(), store.customers()]);
