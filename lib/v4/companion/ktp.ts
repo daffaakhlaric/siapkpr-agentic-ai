@@ -8,7 +8,7 @@ import type { AgentStore } from "../agent/store";
 import { firstName, optedIn } from "../agent/tools";
 import type { Inbound } from "../agent/transport";
 import type { AgentAction, Customer, NewAction } from "../agent/types";
-import type { TemplateCode } from "../agent/text";
+import { tanggal, type TemplateCode } from "../agent/text";
 import { executeBiCheck, type BiRunner } from "./bi-flow";
 import { parseDob } from "./opening";
 
@@ -172,7 +172,7 @@ export async function ktpPipeline(store: AgentStore, now: Date, bi?: BiRunner) {
         }
         await setJob(store, a, { step: "awaiting_confirm", run_id: r.runId, name: r.name, dob: r.dob, nik4: r.nik4 }, "Menunggu nasabah mengonfirmasi data KTP.");
         const dob = r.dob ? parseDob(r.dob) : null;
-        await reply(store, a.lead_id, "reply_ktp_confirm", { nama: firstName(c.name), nama_ktp: r.name ?? "(tidak terbaca)", tgl: dob ?? r.dob ?? "(tidak terbaca)", nik4: r.nik4 ?? "????" }, `ktp-confirm:${a.id}`, now);
+        await reply(store, a.lead_id, "reply_ktp_confirm", { nama: firstName(c.name), nama_ktp: r.name ?? "(tidak terbaca)", tgl: /^\d{4}-\d{2}-\d{2}$/.test(String(dob ?? r.dob)) ? tanggal(String(dob ?? r.dob)) : dob ?? r.dob ?? "(tidak terbaca)", nik4: r.nik4 ?? "????" }, `ktp-confirm:${a.id}`, now);
       } else if (d.step === "confirmed") {
         await bi.confirm(a.lead_id, String(d.run_id), d.key + ":confirm");
         await setJob(store, a, { step: "ready_check" }, "Data KTP terkonfirmasi; menunggu BI Checking.");

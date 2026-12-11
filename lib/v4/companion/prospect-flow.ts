@@ -14,7 +14,7 @@ import type { Prospect } from "./prospect";
 
 const DAY = 86_400_000;
 /** Ucapan singkat yang bukan pertanyaan dan bukan jawaban: tidak perlu permintaan baru. */
-const ACK = /^\s*(?:(?:baik|baiklah|ok|oke|okay|siap|sip|sipp|makasih|terima\s*kasih|thanks|thx|mantap|noted|oke\s+kak|baik\s+kak|ya\s+kak|👍|🙏|😊)[\s.!,]*)+$/iu;
+const ACK = /^\s*(?:(?:baik|baiklah|ok|oke|okay|siap|sip|sipp|ya|iya|yup|betul|benar|sudah|udah|makasih|terima\s*kasih|thanks|thx|mantap|noted|oke\s+kak|baik\s+kak|ya\s+kak|👍|🙏|😊)[\s.!,]*)+$/iu;
 const DECLINE = /\b(tidak\s+jadi|nggak\s+jadi|gak\s+jadi|batal|tidak\s+mau\s+lanjut|nggak\s+mau\s+lanjut|gak\s+mau\s+lanjut)\b/i;
 /** Isi basis pengetahuan ditulis untuk umum; ke prospek selalu "Kakak". */
 const kak = (t: string) => t.replace(/\bAnda\b/g, "Kakak").replace(/\banda\b/g, "kakak");
