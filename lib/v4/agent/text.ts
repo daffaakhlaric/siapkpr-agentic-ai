@@ -1,6 +1,8 @@
 // Templat pesan dan pemeriksa angka. Semua angka berasal dari variabel hasil tool; LLM tidak menulis isi pesan.
 export type Vars = Record<string, string>;
-const stop = " Balas STOP untuk berhenti.";
+// Kalimat "Balas STOP" hanya ada di pesan pembuka (teks legal, tertulis langsung di templatnya); balasan dan pesan lanjutan tanpa itu.
+const stop = "";
+const stopOpening = " Balas STOP untuk berhenti.";
 const hello = "Halo {nama}, ";
 
 export const defaultTemplates = {
@@ -95,9 +97,9 @@ export const defaultTemplates = {
   reply_doc_not_yours: "Kak {nama}, nama di berkas ini belum cocok dengan data Kakak, jadi belum saya catat. Tim kami akan memeriksanya. Kalau ini berkas pasangan, kabari saya di sini.",
   reply_doc_wrong_period: "Kak {nama}, periode di berkas ini bukan yang kami butuhkan. Yang diperlukan: {dokumen}. Mohon kirim sesuai periode itu.",
   reply_doc_truncated: "Kak {nama}, saldo pada rekening koran ini tidak nyambung antar halaman, mungkin ada halaman yang terpotong. Mohon kirim PDF lengkap langsung dari bank.",
-  prospect_opening: "Halo, saya Jennie dari SiapKPR, pendamping yang membantu orang mempersiapkan KPR. Nomor Anda kami terima dari {sumber}. Boleh kami lanjutkan lewat WhatsApp ini? Balas YA kalau setuju." + stop,
-  prospect_followup_1: "Halo, saya Jennie dari SiapKPR. Pesan kami kemarin belum sempat Anda balas. Kalau berkenan dibantu persiapan KPR lewat WhatsApp ini, balas YA." + stop,
-  prospect_followup_2: "Halo, Jennie dari SiapKPR lagi. Ini pesan terakhir dari kami: balas YA bila ingin dibantu, atau abaikan saja bila tidak." + stop,
+  prospect_opening: "Halo, saya Jennie dari SiapKPR, pendamping yang membantu orang mempersiapkan KPR. Nomor Anda kami terima dari {sumber}. Boleh kami lanjutkan lewat WhatsApp ini? Balas YA kalau setuju." + stopOpening,
+  prospect_followup_1: "Halo, saya Jennie dari SiapKPR. Pesan kami kemarin belum sempat Anda balas. Kalau berkenan dibantu persiapan KPR lewat WhatsApp ini, balas YA." + stopOpening,
+  prospect_followup_2: "Halo, Jennie dari SiapKPR lagi. Ini pesan terakhir dari kami: balas YA bila ingin dibantu, atau abaikan saja bila tidak." + stopOpening,
   reply_prospect_welcome: "Terima kasih, Kak {nama}. Saya Jennie dari SiapKPR.",
   reply_prospect_ask_yes: "Halo, saya Jennie dari SiapKPR. Sebelum melanjutkan, saya perlu persetujuan Anda untuk dihubungi lewat WhatsApp ini. Balas YA kalau setuju, atau STOP kalau tidak.",
   reply_prospect_agreed: "Terima kasih, Kak {nama}. Kami siapkan surat pernyataan untuk program {jalur}. Sambil menunggu, saya tanya beberapa data untuk melengkapi berkasnya ya.",
@@ -113,9 +115,9 @@ export const defaultTemplates = {
   reply_profile_confirm: "Saya menemukan lokasi: {tempat}. Apakah ini lokasinya? Balas YA atau TIDAK. Kalau tidak, kirim lokasi Kakak lewat WhatsApp atau tuliskan alamat yang lebih lengkap.",
   reply_profile_later: "Baik, tidak apa-apa. Saya ingatkan lagi dua hari lagi ya.",
   reply_profile_done: "Makasih, Kak, data yang saya butuhkan sudah lengkap. Berikutnya saya minta dokumen pendukungnya satu per satu ya.",
-  opening_existing: "Halo, saya Jennie, pendamping program KPR dari SiapKPR. Lewat WhatsApp ini kami bisa membantu Anda memantau jadwal, progres, dan berkas program. Boleh balas pesan ini supaya kami tahu nomor ini aktif? Setelah itu kami akan memastikan dulu bahwa nomor ini memang milik Anda." + stop,
-  opening_followup_1: "Halo, saya Jennie dari SiapKPR. Pesan kami sebelumnya belum sempat Anda balas. Kalau nomor ini milik Anda, mohon balas pesan ini agar kami bisa mulai membantu." + stop,
-  opening_followup_2: "Halo, Jennie dari SiapKPR lagi. Ini pengingat terakhir dari kami: balas pesan ini bila ingin dibantu lewat WhatsApp ini. Bila tidak, abaikan saja pesan ini." + stop,
+  opening_existing: "Halo, saya Jennie, pendamping program KPR dari SiapKPR. Lewat WhatsApp ini kami bisa membantu Anda memantau jadwal, progres, dan berkas program. Boleh balas pesan ini supaya kami tahu nomor ini aktif? Setelah itu kami akan memastikan dulu bahwa nomor ini memang milik Anda." + stopOpening,
+  opening_followup_1: "Halo, saya Jennie dari SiapKPR. Pesan kami sebelumnya belum sempat Anda balas. Kalau nomor ini milik Anda, mohon balas pesan ini agar kami bisa mulai membantu." + stopOpening,
+  opening_followup_2: "Halo, Jennie dari SiapKPR lagi. Ini pengingat terakhir dari kami: balas pesan ini bila ingin dibantu lewat WhatsApp ini. Bila tidak, abaikan saja pesan ini." + stopOpening,
   reply_ask_dob: "Halo, saya Jennie dari SiapKPR. Sebelum lanjut, boleh sebutkan tanggal lahir Anda (tanggal-bulan-tahun) untuk memastikan nomor ini milik Anda?",
   reply_dob_retry: "Maaf, tanggal lahir yang Anda sebutkan belum cocok dengan data kami. Boleh dicoba sekali lagi (tanggal-bulan-tahun)? Kalau nomor ini bukan milik Anda, balas salah nomor.",
   reply_identity_ok: "Terima kasih {nama}, identitas Anda sudah terkonfirmasi. Saya Jennie, pendamping Anda di SiapKPR. Tanya saja kapan pun soal jadwal, progres program, berkas, atau surat lewat chat ini.",

@@ -146,7 +146,12 @@ export async function handleKtpInbound(store: AgentStore, c: Customer, msg: Inbo
 
 /** Menjalankan langkah berikutnya tiap pekerjaan KTP. Dipanggil dari plan(); tanpa pelaksana (bi) tidak melakukan apa pun. */
 export async function ktpPipeline(store: AgentStore, now: Date, bi?: BiRunner) {
-  if (!bi) return;
+  if (!bi) {
+    // Tanpa akun agen (WA_AGENT_USER_ID) KTP tidak bisa diproses: jangan diam, beri tahu admin sekali per nasabah.
+    for (const a of (await store.actions()).filter((x) => x.kind === ("ktp_job" as AgentAction["kind"]) && x.lead_id && jobData(x).step === "received" && now.getTime() - Date.parse(x.created_at) > 60_000))
+      await escalateToAdmin(store, { lead_id: a.lead_id!, key: `ktp-no-agent:${a.lead_id}`, reason: "KTP prospek sudah diterima tetapi belum bisa diproses: akun agen WhatsApp (WA_AGENT_USER_ID) belum diatur di server dan worker. Isi variabel itu dengan id anggota admin organisasi, lalu restart.", trigger: "KTP menunggu akun agen" }, now);
+    return;
+  }
   const settings = await store.settings();
   const prospects = new Set((await store.prospects()).map((p) => p.lead_id));
   const customers = await store.customers();

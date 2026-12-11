@@ -132,3 +132,15 @@ test("KTP yang dikirim sebagai berkas gambar (PNG) diproses sama seperti foto, d
   const lead = store.customerRows[0];
   assert.ok(lead.state!.financial_documents?.some((d) => d.kind === ("ktp" as never)), "KTP dipetakan otomatis sebagai dokumen KTP");
 });
+
+test("tanpa akun agen (bi kosong) KTP yang diterima tidak diam: admin diberi tahu sekali", async () => {
+  const { store, t } = await setup();
+  await handleInbound(store, img(), at("2026-12-11T09:00:00"));
+  await dispatch(store, t, at("2026-12-11T09:00:30"));
+  await dispatch(store, t, at("2026-12-11T09:01:30"));
+  await handleInbound(store, img(), at("2026-12-12T10:00:00"));
+  await plan(store, at("2026-12-12T10:05:00"));
+  await plan(store, at("2026-12-12T10:10:00"));
+  assert.equal(store.actionRows.filter((a) => a.dedupe_key === "ktp-no-agent:l1").length, 1);
+  assert.match(store.actionRows.find((a) => a.dedupe_key === "ktp-no-agent:l1")!.reason!, /WA_AGENT_USER_ID/);
+});

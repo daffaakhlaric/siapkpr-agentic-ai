@@ -99,10 +99,10 @@ test("sto status summary", () => {
   assert.equal(v.current?.n, 1);
 });
 
-test("new sto templates pass the number checker and end with STOP", () => {
+test("new sto templates pass the number checker", () => {
   for (const code of ["sto_deposit_h3", "sto_deposit_h0", "sto_debt_due", "sto_debt_h3", "sto_debt_h0", "sto_tasks_pending", "sto_late", "monthly_sto"] as const) {
     const body = defaultTemplates[code];
-    assert.match(body, /Balas STOP untuk berhenti\.$/, code);
+    assert.doesNotMatch(body, /Balas STOP/, code);
     const vars = { nama: "Contoh", bulan: "1", nominal: "Rp 1.496.736", tanggal: "5 Jan 2027", pinjaman: "pinjaman ke-1", tugas: "(1) Membuka rekening NOBU.", total: "Rp 1.000.000", persen: "33%", target: "Rp 3.000.000", lunas: "1", utang: "2", berikutnya: "Rp 1.509.500, 5 Feb 2027" };
     const m = render(body, vars);
     assert.equal(m.ok, true, code);

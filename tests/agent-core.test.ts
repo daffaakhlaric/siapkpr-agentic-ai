@@ -8,11 +8,10 @@ import { listDueActions } from "../lib/v4/agent/tools";
 
 const vars = { nama: "Contoh", ke: "3", nominal: "Rp 8.333.333", tanggal: "18 Des 2026", total: "Rp 16.666.666", persen: "33%" };
 
-test("setiap pesan yang tidak diminta nasabah berakhir dengan cara berhenti; balasan obrolan tidak", () => {
-  const replies = /^(admin_digest|answer_|reply_|proof_|escalation_reply|image_unclear|sign_received|sign_unreadable|ktp_notice|prospect_slik_result|profile_start|docs_ask_one|docs_ask_nudge)/;
+test("kalimat 'Balas STOP' hanya ada di pesan pembuka; balasan dan pesan lanjutan tanpa itu", () => {
+  const openings = /^(prospect_opening|prospect_followup_|opening_existing|opening_followup_|reply_prospect_ask_yes|reply_ask_dob|reply_dob_retry)/;
   for (const [code, body] of Object.entries(defaultTemplates))
-    if (replies.test(code)) assert.ok(!/Balas STOP/.test(body), code);
-    else assert.match(body, /Balas STOP untuk berhenti\.$/, code);
+    if (!openings.test(code)) assert.ok(!/Balas STOP/.test(body), code);
 });
 
 test("render mengisi variabel dan menolak variabel yang tidak tersedia", () => {
@@ -121,5 +120,5 @@ test("persetujuan yang sudah berakhir memakai kalimat 'sudah berakhir', bukan 'b
   const due = (expires: string) => listDueActions([{ lead_id: "L", name: "Budi", state: null, bi_consent_expires: expires }], "2026-12-08", { lastOut: {}, lastIn: {} })[0];
   assert.equal(due("2026-12-20").template, "consent_renewal");
   assert.equal(due("2026-12-04").template, "consent_expired");
-  assert.match(render(defaultTemplates[due("2026-12-04").template!], due("2026-12-04").vars).body!, /sudah berakhir pada .*Balas STOP untuk berhenti/);
+  assert.match(render(defaultTemplates[due("2026-12-04").template!], due("2026-12-04").vars).body!, /sudah berakhir pada /);
 });
