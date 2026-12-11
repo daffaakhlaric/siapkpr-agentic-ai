@@ -304,3 +304,14 @@ Pemilik memutuskan: agen meminta KTP, nasabah mengirim, lalu BI Checking berjala
 - Yang tetap manusia: admin memeriksa isi SP (Tinjau), meminta tanda tangan, dan mengaktifkan program. Jalur surat yang ada (journey.ts) baru mengirim SP ke nasabah setelah status menunggu tanda tangan.
 - Akses tulis agen diperluas: `obligation-save`, `sto-save`, `declaration-create`, `declaration-generated`. `sto-save` hanya berhasil bila akun agen berperan admin organisasi.
 - Worker butuh `public/brand` untuk logo PDF (Dockerfile.worker disesuaikan).
+
+## Perbaikan onboarding Jennie (11 Des 2026)
+- Akar masalah: KTP dikenali dari jenis pesan (foto) bukan isinya; langkah berikutnya dari percakapan, bukan data.
+- `lib/v4/companion/onboarding.ts`: `onboardingState` murni (9 tahap), dipakai `nextStepLine` dan balasan ucapan singkat.
+- KTP: berkas gambar sama dengan foto; format (JPG/PNG/WEBP) dan ukuran (5 MB) diperiksa dengan alasan spesifik; OCR gagal bisa dikirim ulang; KTP dipetakan otomatis sebagai dokumen.
+- Prospek tidak lagi menunggu kotak legal SLIK; tanpa ajakan YA/TIDAK setelah hasil; profil dimulai dari pekerjaan; jawaban bebas mengisi beberapa isian.
+- Dokumen diminta satu jenis per pesan (`docs-step.ts`); surat pernyataan menunggu dokumen lengkap.
+- Berkas tak dikenal ditanya jenisnya (pilihan bernomor, berlaku 30 menit); tidak ada lagi "cek dulu jenisnya".
+- Gaya: templat prospek memakai "Kak", tanpa "Anda" dan tanpa STOP; templat nasabah lama dan teks pembuka (perlu persetujuan legal) belum diubah.
+- Pesan lanjutan dalam 24 jam sejak pesan terakhir nasabah dikirim sebagai balasan (`window.ts`).
+- `tests/golden-onboarding.test.ts`: 20 percakapan emas. Perbaiki percakapan salah dengan menambah fixture di sini.
