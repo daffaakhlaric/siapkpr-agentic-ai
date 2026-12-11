@@ -25,6 +25,8 @@ const monthName = (ym: string) => new Date(ym + "-01T00:00:00Z").toLocaleDateStr
 /** "Slip Gaji · Jun 2026" atau "Rekening Koran · Jun 2026 – Agu 2026 (3 bulan)". */
 export function mappingLabel(d: { kind: string; month: string; periods?: string[] }) {
   const p = d.periods && d.periods.length > 1 ? d.periods : null;
+  // Bulan hanya bermakna untuk slip gaji dan rekening koran; KTP, SKK, NIB, dll. tanpa bulan.
+  if (!["statement", "salary"].includes(d.kind)) return documentTitles[d.kind] || d.kind;
   return `${documentTitles[d.kind] || d.kind} · ${p ? `${monthName(p[0])} – ${monthName(p[p.length - 1])} (${p.length} bulan)` : monthName(d.month)}`;
 }
 /** Jenis yang boleh satu file banyak bulan (sama dengan form unggah dokumen). */
@@ -113,11 +115,6 @@ export function WhatsAppFiles({ leadId, state, act, canWrite }: { leadId: string
               <Field label="Jenis dokumen" help="Slip gaji, rekening koran, atau dokumen pendukung (surat keterangan kerja, KTP, NIB, dan lainnya)">
                 <Select value={kind} onChange={setKind} placeholder={null} options={documentKinds.map((k) => [k, documentTitles[k] || k] as [string, string])} />
               </Field>
-              {!multiKinds.includes(kind) && (
-                <Field label="Bulan dokumen" help="Bulan terbit atau bulan yang dicakup dokumen">
-                  <Input type="month" value={per.month} onChange={(e) => per.setMonth(e.target.value)} />
-                </Field>
-              )}
             </div>
             {/* Slip gaji dan rekening koran: satu bulan (mis. Juni) atau satu file banyak bulan (mis. Juni–Agustus). */}
             {multiKinds.includes(kind) && <div className="bk-fields">{per.picker}</div>}

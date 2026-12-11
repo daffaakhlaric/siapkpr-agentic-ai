@@ -119,7 +119,7 @@ export function CoveragePicker({ state, role, act }: { state: State; role: strin
     </div>
   );
 }
-const coverLabel = (d: FinancialDocument) => (d.periods && d.periods.length > 1 ? `${d.periods[0]} s.d. ${d.periods[d.periods.length - 1]} (${d.periods.length} bulan)` : d.month);
+const coverLabel = (d: FinancialDocument) => !["statement", "salary"].includes(d.kind) ? "-" : (d.periods && d.periods.length > 1 ? `${d.periods[0]} s.d. ${d.periods[d.periods.length - 1]} (${d.periods.length} bulan)` : d.month);
 async function uploadAndSave(act: Act, leadId: string, file: File, kind: string, owner: string, month: string, periods?: string[] | null) {
   if (periods) {
     if (!periods.length) throw new Error("Pilih rentang bulan yang valid.");
@@ -234,12 +234,13 @@ export function DocumentManager({ leadId, state, role, act, readErrors: shared }
         <Field label="Jenis dokumen">
           <Select value={kind} onChange={setKind} placeholder={null} options={Object.entries(documentTitles).filter(([k]) => !["repayment", "kk"].includes(k))} />
         </Field>
-        {multiOk ? per.picker : <Field label="Bulan cakupan"><Input type="month" value={per.month} onChange={(e) => per.setMonth(e.target.value)} /></Field>}
+        {/* Bulan cakupan hanya untuk rekening koran dan slip gaji; dokumen lain (KTP, SKK, NIB, dll.) tidak punya bulan. */}
+        {multiOk && per.picker}
         <Field label="Pemilik">
           <Segmented label="Pemilik dokumen" value={owner} onChange={setOwner} options={[["borrower", "Debitur"], ["co_borrower", "Pasangan"]]} />
         </Field>
       </div>
-      <CoveragePicker state={state} role={role} act={act} />
+      {multiOk && <CoveragePicker state={state} role={role} act={act} />}
       <Dropzone title={`Unggah ${documentTitles[kind] || "dokumen"}`} hint="PDF, JPG, atau PNG, maksimal 10 MB. Unggah tidak memotong token." accept={accepts(kind)} disabled={busy || role === "auditor"} onFile={(f) => run(async () => {
         // PDF dibaca isinya dulu (hanya admin SiapKPR; selain itu null dan alurnya tetap seperti semula).
         const s = f.type === "application/pdf" ? await suggestDocument(leadId, f) : null;
