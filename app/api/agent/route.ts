@@ -310,6 +310,8 @@ async function act(c: Context, v: z.infer<typeof body>) {
       // Ambang bertanya harus di bawah ambang simpan otomatis, kalau tidak pertanyaan tidak pernah dipakai.
       const cur = await store.settings();
       if ((patch.docAsk ?? cur.docAsk) >= (patch.docAuto ?? cur.docAuto)) throw new HttpError(422, "Ambang bertanya ke nasabah harus lebih rendah dari ambang simpan otomatis.");
+      const quietTouched = patch.quietStart !== undefined || patch.quietEnd !== undefined || patch.mode !== undefined;
+      if (quietTouched && (patch.mode ?? cur.mode) === "normal" && (patch.quietStart ?? cur.quietStart) === (patch.quietEnd ?? cur.quietEnd)) throw new HttpError(422, "Jam tenang pesan proaktif tidak boleh kosong di mode normal.");
       return store.saveSettings(patch);
     }
     case "ai-save": {

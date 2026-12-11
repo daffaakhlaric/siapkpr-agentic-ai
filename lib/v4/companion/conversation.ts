@@ -3,6 +3,7 @@
 // ini, tanpa nomor sensitif, nama pemberi pinjaman, Kol, tautan, janji persetujuan KPR, atau klaim sebagai manusia.
 // Gagal dua kali: pemanggil memakai templat lama untuk maksud yang sama (atau meminta admin). Model tidak punya alat yang mengubah apa pun.
 import type { ChatBlock, ChatMessage, ToolDef } from "../../llm";
+import { FORBIDDEN_PERSONAL } from "./persona";
 import { checkMessage, type Vars } from "../agent/text";
 import { firstName } from "../agent/tools";
 import type { Customer } from "../agent/types";
@@ -52,7 +53,7 @@ export function validateAnswer(text: string, evidence: string[], customer: Custo
   if (text.length > MAX_ANSWER) return `Jawaban terlalu panjang (maksimal ${MAX_ANSWER} karakter).`;
   if (LINK.test(t)) return "Tautan tidak diperbolehkan.";
   if (PROMISE.test(t)) return "Jangan menjanjikan persetujuan KPR atau hasil apa pun (janji).";
-  if (HUMAN.test(t)) return "Jangan mengaku manusia atau mengarang pengalaman pribadi.";
+  if (HUMAN.test(t) || FORBIDDEN_PERSONAL.test(t)) return "Jangan mengaku manusia atau mengarang pengalaman pribadi.";
   if (KOL.test(t)) return "Jangan menyebut Kol.";
   if (scrub(t, customer) !== t) return "Jangan menyebut nama pemberi pinjaman.";
   const vars: Vars = Object.fromEntries(evidence.map((e, i) => [`f${i}`, e]));

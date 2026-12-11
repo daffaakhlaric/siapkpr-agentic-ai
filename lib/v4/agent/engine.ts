@@ -8,6 +8,7 @@ import { recordPaymentProof } from "./validation";
 import { syncContacts } from "./contacts";
 import { nextActions } from "../companion/lifecycle";
 import { answerDocQuestion, routeInboundFile, type DocumentDeps } from "../companion/document-intake";
+import { asksForHuman, asksIfBot } from "../companion/persona";
 import { handleOpeningReply, isPembukaan, openingFollowUps } from "../companion/opening";
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
@@ -105,7 +106,9 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
   for (const a of rows.filter((x) => x.status === "mengirim" && x.next_attempt_at && Date.parse(x.next_attempt_at) < now.getTime()))
     await change(store, a, { status: "gagal", reason: "Hasil kirim tidak pasti, periksa manual." });
   const simulate = settings.mode !== "normal";
-  if ((wa.status().state !== "connected" && !simulate) || isQuiet(settings, now)) return null;
+  if (wa.status().state !== "connected" && !simulate) return null;
+  // Jam tenang hanya menahan pesan proaktif; balasan atas pesan nasabah dan pesan admin berlaku 24 jam. Simulasi dan bayangan mengabaikan jam tenang.
+  const quiet = !simulate && isQuiet(settings, now);
   const today = wibDate(now);
   if (!rows.some((a) => a.status === "disetujui")) return null;
   const [customers, messages] = await Promise.all([store.customers(), store.messages()]);
@@ -115,6 +118,7 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
     .sort((a, b) => Number(b.reply) - Number(a.reply) || a.created_at.localeCompare(b.created_at));
   for (const a of queue) {
     const manual = manualKinds.includes(a.kind);
+    if (quiet && !a.reply) continue;
     if (!manual && !settings.enabled) continue;
     if (a.not_after && a.not_after < today) {
       await change(store, a, { status: "dibatalkan", reason: "Sudah lewat waktunya." });
@@ -239,6 +243,21 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     saysProof = /bukti|transfer|bayar|setor|\btf\b|struk/i.test(msg.text);
   const file = msg.document ?? msg.image;
   // Router dokumen (Fase 2): isi berkas dibaca lebih dulu. Bukti bayar dan surat bertanda tangan tetap diproses seperti semula.
+  // Kejujuran Jennie (Fase 3D): minta bicara dengan orang selalu dipenuhi; ditanya bot atau manusia dijawab jujur. Tidak lewat model.
+  if (msg.text && !shared) {
+    const nama = firstName(customer?.name ?? "") || "Bapak/Ibu";
+    if (asksForHuman(msg.text)) {
+      const draft = await draftMessage(store, "reply_human_handoff", { nama });
+      await queueMessage(store, { lead_id: leadId, kind: "escalation_reply", trigger: "Minta bicara dengan orang", dedupe_key: `handoff:${msg.wa_id}`, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: {}, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + 86_400_000)) }, now);
+      await takeover(store, leadId, "agen", now);
+      await escalateToAdmin(store, { lead_id: leadId, key: `handoff-admin:${msg.wa_id}`, reason: "Nasabah minta bicara dengan orang. Percakapan diambil alih; balas dari Inbox.", trigger: "Minta bicara dengan orang" }, now);
+      return "answered" as const;
+    }
+    if (asksIfBot(msg.text)) {
+      await queueReply(store, leadId, "reply_is_bot", {}, `isbot:${msg.wa_id}`, now);
+      return "answered" as const;
+    }
+  }
   const docSay = (template: TemplateCode, vars: Vars, key: string) => queueReply(store, leadId, template, { nama: firstName(customer?.name ?? ""), ...vars }, key, now);
   if (file && customer && !shared && !saysProof && (mode === "normal" || mode === "bayangan")) {
     const outcome = await routeInboundFile(store, customer, msg, now, { live: enabled && !consent.paused && mode === "normal", shadow: mode === "bayangan", waiting, say: docSay }, deps.document);

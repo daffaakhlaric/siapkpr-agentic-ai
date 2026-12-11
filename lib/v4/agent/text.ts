@@ -79,6 +79,8 @@ export const defaultTemplates = {
   reply_dob_retry: "Maaf, tanggal lahir yang Anda sebutkan belum cocok dengan data kami. Boleh dicoba sekali lagi (tanggal-bulan-tahun)? Kalau nomor ini bukan milik Anda, balas salah nomor.",
   reply_identity_ok: "Terima kasih {nama}, identitas Anda sudah terkonfirmasi. Saya Jennie, pendamping Anda di SiapKPR. Tanya saja kapan pun soal jadwal, progres program, berkas, atau surat lewat chat ini.",
   reply_identity_manual: "Terima kasih. Tim kami akan memastikan identitas Anda terlebih dahulu, lalu saya lanjutkan lewat chat ini.",
+  reply_is_bot: "Saya Jennie, asisten digital SiapKPR, bukan manusia. Saya bisa bantu soal jadwal dan nominal pembayaran, progres program, berkas, dan surat. Kalau Anda mau bicara dengan tim kami, balas minta orang ya.",
+  reply_human_handoff: "Baik {nama}, saya sambungkan ke tim SiapKPR. Percakapan ini sekarang diambil alih tim kami dan akan dibalas pada jam kerja.",
   reply_doc_queued: hello + "berkasnya sudah kami terima. Tim kami cek dulu jenisnya, lalu kami kabari di sini.",
   escalation_reply: "Baik, sudah kami catat. Supaya ditangani dengan tepat, tim kami akan menghubungi Anda langsung.",
   docs_request: hello + "berkas pengajuan Anda masih kurang: {dokumen}. Kirim foto atau PDF-nya langsung ke chat ini ya." + stop,

@@ -200,3 +200,8 @@ TIDAK dikerjakan: membuat 4 lead sintetis lewat form sampai BI Checking. Alasann
 - Pesan pembukaan **ditahan** sampai gelombang dilepas (ukuran per hari, bawaan 20; program dan persetujuan BI aktif didahulukan). **Gelombang tidak bisa dilepas sebelum pengaturan "teks pembukaan disetujui legal" dicentang (bawaan mati).**
 - Tidak dibalas: tindak lanjut H+2 dan H+5, lalu tugas telepon admin H+8. Impor CSV hanya id dan nomor (pratinjau dulu). Kartu "Rencana agen" per nasabah dari `diagnose` (apa yang kurang, langkah berikutnya).
 - **Belum:** varian pesan berbasis hasil (bandit), irama melambat per nasabah, analitik "kekurangan paling menghambat" (butuh data kirim yang belum ada). Teks pembukaan menunggu legal.
+
+## Jennie, Fase 3D bagian pertama selesai lokal, belum di-deploy (11 Des 2026)
+- **Jam layanan:** balasan atas pesan nasabah (dan pesan admin) kini keluar 24 jam; jam tenang hanya menahan pesan proaktif. Mode simulasi dan bayangan mengabaikan jam tenang. API menolak jam tenang kosong di mode normal.
+- **Kejujuran (tidak lewat model, tidak bisa dimatikan):** "ini bot?" dijawab asisten digital; "minta orang" memicu takeover, tugas admin, dan balasan pemberitahuan. Validator jawaban menolak klaim pengalaman pribadi (`persona.ts`).
+- **Belum dikerjakan di 3D:** ingatan per nasabah (butuh tabel dan enkripsi, migrasi baru), otonomi bertingkat dengan naik-turun otomatis (butuh metrik Fase 6), variasi pembuka dan pemecahan gelembung dengan indikator mengetik (butuh dukungan transport), suara/gambar, editor persona berversi di tab Aturan, set evaluasi 50 percakapan. Nama "Jennie" sudah ada di templat pembukaan; templat pengingat lama masih "Halo {nama}".
