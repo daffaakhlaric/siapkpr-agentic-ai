@@ -100,6 +100,8 @@ export async function insert(
     .insert({ ...data, organization_id: c.org })
     .select()
     .single();
+  // Pesan ke pengguna tetap umum; penyebab sebenarnya (kode dan pesan Postgres) hanya masuk log server.
+  if (error) console.error(`insert ${table} gagal: ${error.code ?? "-"} ${error.message}`);
   if (error)
     throw new HttpError(
       409,
