@@ -123,7 +123,12 @@ async function use(name: TransportName) {
       void simSession.receive(m).catch(() => console.error("Pesan simulasi gagal diproses."));
       return;
     }
-    inbox = inbox.then(async (): Promise<unknown> => handleInbound(store, m, new Date(), { llm: classify, readProof, document: documentDeps, conversation: conversationDeps })).catch(() => console.error("Pesan masuk gagal diproses."));
+    inbox = inbox.then(async (): Promise<unknown> => {
+      const r = await handleInbound(store, m, new Date(), { llm: classify, readProof, document: documentDeps, conversation: conversationDeps });
+      // Status dibaca hanya untuk nomor nasabah yang pesannya sudah diproses.
+      if (r !== "ignored" && r !== "duplicate") await transport.markRead?.(m.wa_id).catch(() => {});
+      return r;
+    }).catch(() => console.error("Pesan masuk gagal diproses."));
   });
   transport.onReceipt((id, status) => store.updateMessageStatus(id, status).catch(() => {}));
   if (name === "baileys" && (await session.load())) await transport.connect(); // pulihkan sesi setelah restart

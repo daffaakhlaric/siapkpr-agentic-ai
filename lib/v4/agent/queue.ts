@@ -17,8 +17,8 @@ export async function change(store: AgentStore, a: AgentAction, patch: Partial<A
  * Usulan ke nasabah atau ke admin langsung disetujui; persetujuan langkah playbook (mis. paket ke bank) langsung selesai,
  * sehingga alur lanjut ke tugas admin. Eskalasi ("ditahan") tidak tersentuh: keluhan dan keringanan tetap ditangani manusia.
  */
-export function autoApprove<T extends { status: AgentAction["status"]; kind: string; autonomy: AgentAction["autonomy"]; reason: string | null }>(a: T): T {
-  if (a.status !== "diusulkan") return a;
+export function autoApprove<T extends { status: AgentAction["status"]; kind: string; autonomy: AgentAction["autonomy"]; reason: string | null; data?: Record<string, unknown> }>(a: T): T {
+  if (a.status !== "diusulkan" || a.data?.level_hold) return a;
   if (a.kind === "playbook_approval") return { ...a, status: "selesai", autonomy: "otomatis", reason: `${a.reason ? a.reason + ". " : ""}Disetujui otomatis (tanpa antrean persetujuan).` };
   return { ...a, status: "disetujui", autonomy: "otomatis" };
 }

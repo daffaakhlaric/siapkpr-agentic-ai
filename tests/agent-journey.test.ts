@@ -24,7 +24,7 @@ test("Save to Own: dari sambutan, tanda tangan surat, sampai target tercapai", a
     return transact(lead, actor, action, data);
   };
 
-  assert.match(outbound(s)[0], /program Save to Own Anda sudah aktif/);
+  assert.match(outbound(s)[0], /program Save to Own Anda sudah aktif/i);
 
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): surat langsung diantrekan untuk dikirim.
   await s.run({ type: "admin_request_signature" });

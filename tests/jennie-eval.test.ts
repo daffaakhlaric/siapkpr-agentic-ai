@@ -70,7 +70,7 @@ test("evaluasi Jennie: 50 percakapan sintetis lolos rubrik (natural, tepat, juju
     if (c.expect === "human" && !((await store.consent("l1"))!.paused && /tim SiapKPR/.test(body))) problems.push("tepat: tidak diambil alih");
     if (c.expect === "complaint" && classify(c.text) !== "complaint") problems.push("tepat: keluhan tidak dikenali");
     if (c.expect === "relief" && classify(c.text) !== "relief") problems.push("tepat: keringanan tidak dikenali");
-    if (c.expect === "other" && /asisten digital|tim SiapKPR/.test(body) && !/orang|admin|petugas/.test(c.text)) problems.push("tepat: dijawab sebagai hal lain");
+    if (c.expect === "other" && /bukan manusia|diambil alih/.test(body) && !/orang|admin|petugas/.test(c.text)) problems.push("tepat: dijawab sebagai hal lain");
     failures += problems.length;
     rows.push(`| ${c.style} | ${c.text.replace(/\|/g, "/")} | ${outcome} | ${problems.length ? problems.join("; ") : "lolos"} |`);
   }

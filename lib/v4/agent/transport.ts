@@ -8,6 +8,8 @@ export interface WhatsAppTransport {
   sendText(to: string, text: string): Promise<string>;
   /** indikator "sedang mengetik" selama ms milidetik; opsional */
   typing?(to: string, ms: number): Promise<void>;
+  /** menandai pesan masuk sebagai dibaca (centang biru); opsional */
+  markRead?(waId: string): Promise<void>;
   sendDocument(to: string, bytes: Uint8Array, fileName: string, mime: string, caption?: string): Promise<string>;
   onMessage(handler: (m: Inbound) => void | Promise<void>): void;
   onReceipt(handler: (waId: string, status: "terkirim" | "dibaca") => void | Promise<void>): void;

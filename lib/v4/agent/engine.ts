@@ -8,7 +8,7 @@ import { recordPaymentProof } from "./validation";
 import { syncContacts } from "./contacts";
 import { nextActions } from "../companion/lifecycle";
 import { answerDocQuestion, routeInboundFile, type DocumentDeps } from "../companion/document-intake";
-import { splitBubbles, typingDelay, varyOpener } from "../companion/message-shape";
+import { introduce, referToPrevious, splitBubbles, typingDelay, varyOpener } from "../companion/message-shape";
 import { runLevels } from "../companion/autonomy-admin";
 import { extractFacts, mergeFacts } from "../companion/memory";
 import { asksForHuman, asksIfBot } from "../companion/persona";
@@ -39,7 +39,7 @@ export async function plan(store: AgentStore, now: Date) {
   await openingFollowUps(store, now);
   await runLevels(store, now).catch(() => {});
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.
-  for (const a of (await store.actions()).filter((x) => x.status === "diusulkan")) {
+  for (const a of (await store.actions()).filter((x) => x.status === "diusulkan" && !x.data.level_hold)) {
     const next = autoApprove(a);
     await change(store, a, { status: next.status, autonomy: next.autonomy, reason: next.reason });
   }
@@ -80,7 +80,12 @@ export async function plan(store: AgentStore, now: Date) {
       const at = sendAt(settings, { now, inbound: messages.filter((m) => m.lead_id === due.lead_id && m.direction === "in").map((m) => m.at), billing: due.capability === "saving_reminder" || due.capability === "milestone_reminder", skipHolidays: book?.rules.includes("lewati_libur") });
       // Bila digeser melewati libur, batas relevansinya ikut digeser.
       const not_after = at && due.not_after && wibDate(at) > due.not_after ? wibDate(at) : due.not_after;
-      const row = await queueMessage(store, { ...common, not_after, status: held ? "ditahan" : autonomy === "usulan" ? "diusulkan" : "disetujui", reason: held, body: draft.body, recipient: "customer" }, now);
+      // Level otonomi (Fase 3D): level 0 hanya disusun (bayangan), level 1 menunggu klik admin. Level awal mengikuti perilaku sekarang, jadi ini hanya berlaku bila diturunkan atau dikunci.
+      const ls = (settings as { levels?: Record<string, { level: number; enforce?: boolean }> }).levels?.[due.capability];
+      const level = ls?.enforce ? ls.level : undefined;
+      const status = held ? "ditahan" : level === 0 ? "selesai" : level === 1 || autonomy === "usulan" ? "diusulkan" : "disetujui";
+      const levelData = !held && level === 0 ? { ...common.data, shadow: true } : !held && level === 1 ? { ...common.data, level_hold: true } : common.data;
+      const row = await queueMessage(store, { ...common, data: levelData, not_after, status, reason: held ?? (level === 0 ? "Level otonomi 0 (bayangan): disusun, tidak dikirim." : level === 1 ? "Level otonomi 1: menunggu persetujuan admin." : null), body: draft.body, recipient: "customer" }, now);
       if (row && at && row.status === "disetujui") await store.updateAction(row.id, { next_attempt_at: at.toISOString() });
     }
   }
@@ -188,6 +193,14 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
         let text = a.body!;
         if (settings.humanize && a.recipient === "customer" && !simulate) {
           const cust = customers.find((c) => c.lead_id === a.lead_id);
+          const nm = firstName(cust?.name ?? "");
+          const prior = rows.filter((x) => x.lead_id === a.lead_id && x.sent_at && x.id !== a.id);
+          const family = (k: string) => k.replace(/:[^:]+$/, "");
+          const before = ["saving_reminder", "milestone_reminder", "signature_request"].includes(a.kind) && !a.reply
+            ? prior.filter((x) => x.kind === a.kind && family(x.dedupe_key) === family(a.dedupe_key) && now.getTime() - Date.parse(x.sent_at!) < 14 * 86_400_000).sort((x, y) => y.sent_at!.localeCompare(x.sent_at!))[0]
+            : undefined;
+          if (before) text = referToPrevious(text, nm, before.sent_at!, now);
+          if (a.kind !== "manual" && !messages.some((m) => m.lead_id === a.lead_id && m.direction === "out" && m.author === "agent")) text = introduce(text, nm);
           text = varyOpener(text, firstName(cust?.name ?? ""), messages.filter((m) => m.lead_id === a.lead_id && m.direction === "out").sort((x, y) => y.at.localeCompare(x.at)).slice(0, 3).map((m) => m.body));
         }
         const bubbles = settings.humanize && a.recipient === "customer" && !simulate && wa.typing ? splitBubbles(text) : [text];

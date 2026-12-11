@@ -104,6 +104,8 @@ export class BaileysTransport implements WhatsAppTransport {
       let file: Inbound["document"];
       if (doc && Number(doc.fileLength || 0) <= 10 * 1024 * 1024)
         try { file = { bytes: new Uint8Array(await this.lib.downloadMediaMessage(m, "buffer", {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage })), mime: doc.mimetype || "application/octet-stream", name: String(doc.fileName || "dokumen").slice(0, 120) }; } catch {}
+      this.keys.set(String(m.key.id), m.key);
+      if (this.keys.size > 300) this.keys.delete(this.keys.keys().next().value as string);
       const audio = !!m.message.audioMessage;
       if (!text && !media && !file && !audio) continue;
       await this.handler?.({ from: digits(jid), text, wa_id: m.key.id, image: media, document: file, ...(audio ? { audio: true } : {}) });
@@ -118,6 +120,12 @@ export class BaileysTransport implements WhatsAppTransport {
     return String(sent.key.id);
   }
   sendText(to: string, text: string) { return this.send(to, { text }); }
+  private keys = new Map<string, unknown>();
+  async markRead(waId: string) {
+    const key = this.keys.get(waId);
+    if (!key || this.state.state !== "connected") return;
+    try { await this.sock.readMessages([key]); } catch {}
+  }
   async typing(to: string, ms: number) {
     if (this.state.state !== "connected") return;
     const jid = `${to}@s.whatsapp.net`;

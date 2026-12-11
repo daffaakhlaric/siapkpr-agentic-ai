@@ -36,3 +36,25 @@ export function varyOpener(body: string, name: string, previous: string[]): stri
   }
   return body;
 }
+
+export const INTRO = "saya Jennie, asisten digital SiapKPR";
+/** Perkenalan pada pesan pertama ke nomor ini. Pesan yang sudah menyebut Jennie atau yang diketik admin tidak diubah. */
+export function introduce(body: string, name: string): string {
+  if (/jennie/i.test(body)) return body;
+  const first = `Halo ${name}, `;
+  if (name && body.startsWith(first)) {
+    const rest = body.slice(first.length);
+    return `${first}${INTRO}. ${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
+  }
+  return `Halo, ${INTRO}. ${body}`;
+}
+
+const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+/** Pengingat berikutnya untuk hal yang sama merujuk pengingat sebelumnya ("sebagai tindak lanjut pesan kemarin"). */
+export function referToPrevious(body: string, name: string, previousSentAt: string, now: Date): string {
+  const days = Math.floor((now.getTime() - Date.parse(previousSentAt)) / 86_400_000);
+  const when = days <= 0 ? "tadi" : days === 1 ? "kemarin" : days <= 6 ? `${days} hari lalu` : `tanggal ${new Date(previousSentAt).getDate()} ${MONTHS[new Date(previousSentAt).getMonth()]}`;
+  const first = `Halo ${name}, `;
+  const link = `sebagai tindak lanjut pesan saya ${when}: `;
+  return name && body.startsWith(first) ? first + link + body.slice(first.length) : `${link.charAt(0).toUpperCase()}${link.slice(1)}${body}`;
+}

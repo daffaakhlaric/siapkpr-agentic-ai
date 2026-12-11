@@ -214,3 +214,9 @@ TIDAK dikerjakan: membuat 4 lead sintetis lewat form sampai BI Checking. Alasann
 - **Otonomi bertingkat** (`autonomy.ts`): level 0-3 per kemampuan, naik/turun otomatis sekali sehari menurut aturan prompt, batas maksimum per kemampuan, kunci pemilik, audit sampel 10%/2% dengan tinjauan admin, tampil di Kinerja. **Belum menahan pesan** (keputusan 10 Des: tanpa antrean persetujuan); bertindak sebagai pencatat, pemberi tahu, dan sampel audit.
 - **Evaluasi gaya:** 50 percakapan sintetis dengan rubrik, baseline di `docs/ui-check/jennie-eval/baseline.md` (jalur aturan; belum dijalankan dengan model karena `convAi` mati).
 - **Belum:** pengingat ke-2/ke-3 yang merujuk pengingat sebelumnya, status "dibaca", templat pengingat lama belum memakai perkenalan Jennie.
+
+## Jennie, sisa Fase 3D tuntas lokal (11 Des 2026)
+- Perkenalan 'saya Jennie, asisten digital SiapKPR' pada pesan pertama ke tiap nomor (semua templat lama, tanpa mengubah templat). Pengingat setoran, tugas, dan surat berikutnya untuk hal yang sama merujuk pesan sebelumnya ('sebagai tindak lanjut pesan saya kemarin').
+- Status dibaca: worker menandai pesan nasabah dibaca setelah diproses (hanya nomor nasabah; Baileys).
+- Level otonomi kini menahan pesan: level 0 = disusun saja, level 1 = menunggu klik admin, tetapi hanya setelah level diturunkan otomatis atau dikunci pemilik. Level awal tidak mengubah perilaku, jadi keputusan 10 Des (tanpa antrean persetujuan) tetap berlaku secara bawaan.
+- Migrasi 202612150001_agent_memory.sql masih menunggu izin penerapan ke production.

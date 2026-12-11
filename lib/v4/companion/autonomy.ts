@@ -17,7 +17,8 @@ export const LEVEL_CAPS: Partial<Record<Capability, Level>> = {
 export const capFor = (kind: string): Level => LEVEL_CAPS[kind as Capability] ?? 1;
 
 export type Stats = { events: number; reviewed: number; corrected: number; violations: number; complaints: number; sampled: number; sampleBad: number };
-export type LevelState = { level: Level; lock?: Level; changed_at: string; why: string };
+/** enforce: level benar-benar menahan pesan (level 0 bayangan, 1 menunggu klik admin). Menyala hanya setelah level diturunkan otomatis atau dikunci pemilik; level awal tidak mengubah perilaku. */
+export type LevelState = { level: Level; lock?: Level; changed_at: string; why: string; enforce?: boolean };
 
 const DAY = 86_400_000;
 /** Deterministik: satu tindakan selalu masuk atau tidak masuk sampel, supaya hasilnya tidak berubah tiap dihitung. */

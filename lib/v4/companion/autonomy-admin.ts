@@ -21,7 +21,7 @@ export async function runLevels(store: AgentStore, now: Date, force = false) {
   for (const c of capabilities) {
     const cur = levels[c.kind] ?? { level: initialLevel(c.kind, resolved[c.kind].autonomy), changed_at: now.toISOString(), why: "Level awal mengikuti perilaku sekarang." };
     const r = evaluateLevel(capabilityStats(actions, c.kind, now), cur.level, capFor(c.kind), cur.lock);
-    levels[c.kind] = r.change === "tetap" ? cur : { ...cur, level: r.level, changed_at: now.toISOString(), why: r.why };
+    levels[c.kind] = r.change === "tetap" ? cur : { ...cur, level: r.level, changed_at: now.toISOString(), why: r.why, ...(r.change === "turun" ? { enforce: true } : {}) };
     if (r.change !== "tetap") {
       changed++;
       await store.audit({ actor: "agen", lead_id: null, action_id: null, kind: "autonomy", body: null, reason: `${c.kind}: ${r.change} ke level ${r.level}`, result: r.why });
@@ -37,7 +37,7 @@ export async function setLevelLock(store: AgentStore, kind: string, lock: Level 
   const levels = await levelsOf(store);
   const resolved = resolvePolicies(await store.policies());
   const cur = levels[kind] ?? { level: initialLevel(kind, resolved[kind as keyof typeof resolved].autonomy), changed_at: now.toISOString(), why: "Level awal." };
-  const next: LevelState = { ...cur, ...(lock === null ? { lock: undefined } : { lock }), level: lock !== null && cur.level > lock ? lock : cur.level };
+  const next: LevelState = { ...cur, ...(lock === null ? { lock: undefined } : { lock }), level: lock !== null && cur.level > lock ? lock : cur.level, ...(lock !== null ? { enforce: true } : {}) };
   if (lock === null) delete next.lock;
   await store.saveSettings({ levels: { ...levels, [kind]: next } } as never);
   await store.audit({ actor, lead_id: null, action_id: null, kind: "autonomy_lock", body: null, reason: kind, result: lock === null ? "kunci dicabut" : `maksimum ${lock}` });
