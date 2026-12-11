@@ -169,7 +169,7 @@ test("berkas yang tidak dikenali tetap disimpan dan masuk antrean Dokumen masuk 
   await s.run({ type: "send_signed", format: "pdf" });
   assert.equal(s.store.files.length, 1);
   // Sebelum router dokumen (Fase 2) ini eskalasi umum; sekarang antrean khusus berkas dengan dugaan dan buktinya.
-  assert.ok(s.store.actionRows.some((a) => a.kind === ("doc_route" as any) && a.status === "ditahan" && a.data.state === "antrean"));
+  assert.ok(s.store.actionRows.some((a) => a.kind === ("doc_route" as any) && a.status === "ditahan" && ["antrean", "menunggu_jenis"].includes(String(a.data.state))));
 });
 
 test("program yang sudah lewat jatuh tempo pertamanya tidak disambut lagi", async () => {

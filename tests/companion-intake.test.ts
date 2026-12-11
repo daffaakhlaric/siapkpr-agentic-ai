@@ -163,12 +163,13 @@ test("slip gaji atas nama orang lain: tidak dicatat, masuk antrean admin, nasaba
   assert.match(replies(store).join("\n"), /belum cocok/i);
 });
 
-test("isi tidak dikenal: masuk antrean Dokumen masuk, nasabah diberi tahu berkas masuk", async () => {
+test("isi tidak dikenal: nasabah ditanya jenisnya dengan pilihan bernomor, bukan \"cek dulu\"", async () => {
   const store = await setup();
   const r = await handleInbound(store, doc(await textPdf([])), now);
-  assert.equal(r, "queued");
-  assert.equal(traces(store)[0].data.state, "antrean");
-  assert.match(replies(store).join("\n"), /sudah masuk/i);
+  assert.equal(r, "asked");
+  assert.equal(traces(store)[0].data.state, "menunggu_jenis");
+  assert.match(replies(store).join("\n"), /dokumen apa/i);
+  assert.doesNotMatch(replies(store).join("\n"), /cek dulu jenisnya/i);
   assert.equal(store.files.length, 1, "berkas tetap tersimpan untuk admin");
 });
 
@@ -274,5 +275,20 @@ test("jawaban model di luar daftar atau galat model diabaikan", async () => {
   assert.equal(traces(on)[0].data.kind, null);
   const on2 = await setup({ docAi: true });
   await handleInbound(on2, doc(await unknownDoc()), now, { document: { llmKind: async () => { throw new Error("jaringan"); } } });
-  assert.equal(traces(on2)[0].data.state, "antrean");
+  assert.equal(traces(on2)[0].data.state, "menunggu_jenis");
+});
+
+test("jawaban angka atas pertanyaan jenis: KTP dan surat kerja langsung dipetakan; rekening koran dan slip gaji menunggu periodenya dicocokkan admin", async () => {
+  const store = await setup();
+  await handleInbound(store, doc(await textPdf([])), now);
+  const r = await handleInbound(store, { ...doc(await textPdf([])), text: "3", document: undefined, wa_id: "ans1" } as never, new Date(now.getTime() + 60_000));
+  assert.equal(r, "mapped");
+  assert.ok(state(store).financial_documents?.some((d: { kind: string }) => d.kind === ("employment" as never)));
+  const store2 = await setup();
+  await handleInbound(store2, doc(await textPdf([])), now);
+  const r2 = await handleInbound(store2, { ...doc(await textPdf([])), text: "2", document: undefined, wa_id: "ans2" } as never, new Date(now.getTime() + 60_000));
+  assert.equal(r2, "queued");
+  assert.equal(traces(store2)[0].data.state, "antrean");
+  const late = await handleInbound(store2, { ...doc(await textPdf([])), text: "2", document: undefined, wa_id: "ans3" } as never, new Date(now.getTime() + 2 * 3600_000));
+  assert.notEqual(late, "queued", "pertanyaan jenis kedaluwarsa setelah 30 menit");
 });

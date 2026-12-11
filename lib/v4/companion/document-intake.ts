@@ -26,6 +26,9 @@ const PROOF_WORDS = /transfer berhasil|bukti transfer|rekening tujuan|no\.? ?ref
 const KNOWN_KINDS = ["statement", "salary", "employment", "ktp", "kk", "nib", "other"] as const;
 const DAY = 86_400_000;
 const ASK_TTL = 3 * DAY;
+/** Pertanyaan "ini dokumen apa?" hanya berlaku sebentar supaya angka balasan tidak salah dibaca untuk pertanyaan lain. */
+const KIND_TTL = 30 * 60_000;
+const KIND_CHOICES: DocKind[] = ["statement", "salary", "employment", "ktp", "other"];
 
 const periodText = (periods: string[]) => (!periods.length ? "" : periods.length === 1 ? ` ${monthLabel(periods[0])}` : ` ${monthLabel(periods[0])} sampai ${monthLabel(periods.at(-1)!)}`);
 const dokumenText = (kind: DocKind, periods: string[]) => `${kindLabels[kind]}${kind === "statement" || kind === "salary" ? periodText(periods) : ""}`;
@@ -189,6 +192,12 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
     else await opts.say("reply_doc_wrong_period", { dokumen: documentList(left.gaps.filter((g) => (kind === "salary" ? /slip gaji/i : /rekening koran/i).test(g))) || kindLabels[kind].toLowerCase() }, key);
     return "rejected";
   }
+  // Jenis tidak dikenali dari isi maupun keterangan: tanya nasabah, jangan "cek dulu".
+  if (!r.kind && !r.problem && path) {
+    await trace(store, leadId, msg.wa_id, now, "ditahan", "Berkas WhatsApp menunggu jenisnya dari nasabah", r, { state: "menunggu_jenis", path, name, decision });
+    await opts.say("reply_doc_ask_kind", { pilihan: KIND_CHOICES.map((k, i) => `${i + 1}. ${kindLabels[k]}`).join("\n") }, key);
+    return "asked";
+  }
   return queued(decision === "simpan" ? "Berkas belum bisa disimpan otomatis." : "Keyakinan di bawah ambang; admin memilih jenis dan periode.");
 }
 
@@ -201,7 +210,7 @@ export async function answerDocQuestion(store: AgentStore, customer: Customer, m
   const open = (await store.actions())
     .filter((a) => a.lead_id === leadId && a.kind === ("doc_route" as AgentAction["kind"]) && a.status === "ditahan" && a.data.state === "menunggu_jawaban" && now.getTime() - Date.parse(a.created_at) < ASK_TTL)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  if (!open) return null;
+  if (!open) return answerKindQuestion(store, customer, msg, now, say);
   const text = msg.text.trim();
   const candidates = (open.data.candidates ?? []) as Candidate[];
   const num = /^(\d)\b/.exec(text)?.[1];
@@ -216,6 +225,32 @@ export async function answerDocQuestion(store: AgentStore, customer: Customer, m
   if (!docId) return null;
   await store.updateAction(open.id, { status: "selesai", data: { ...open.data, state: "dipetakan", doc_id: docId, answer: choice.label, answered_at: now.toISOString() } });
   await replyMapped(store, leadId, kind, choice.periods, false, say, `doc:${msg.wa_id}`, now);
+  return "mapped";
+}
+
+/** Jawaban angka atas "ini dokumen apa?". Jenis yang bergantung bulan (rekening koran, slip gaji) tetap dicocokkan admin periodenya. */
+async function answerKindQuestion(store: AgentStore, customer: Customer, msg: Inbound, now: Date, say: Say): Promise<IntakeOutcome | null> {
+  const leadId = customer.lead_id;
+  const open = (await store.actions())
+    .filter((a) => a.lead_id === leadId && a.kind === ("doc_route" as AgentAction["kind"]) && a.status === "ditahan" && a.data.state === "menunggu_jenis" && now.getTime() - Date.parse(a.created_at) < KIND_TTL)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  if (!open) return null;
+  const num = /^\s*([1-5])\s*[.)]?\s*$/.exec(msg.text)?.[1];
+  if (!num) return null;
+  const kind = KIND_CHOICES[Number(num) - 1];
+  const path = String(open.data.path ?? "");
+  const key = `doc:${msg.wa_id}`;
+  if (kind === "statement" || kind === "salary") {
+    await store.updateAction(open.id, { data: { ...open.data, state: "antrean", kind, answer: kindLabels[kind], answered_at: now.toISOString() } });
+    await say("reply_doc_queued", {}, key);
+    return "queued";
+  }
+  const bytes = path ? await store.readFile(path) : null;
+  if (!bytes) return null;
+  const docId = await mapDocument(store, { leadId, path, bytes, mime: "application/octet-stream", name: String(open.data.name ?? "berkas"), kind, owner: "borrower", periods: [], meta: {} as RouteResult["meta"], note: "Jenis dipilih nasabah lewat WhatsApp." }, now);
+  if (!docId) return null;
+  await store.updateAction(open.id, { status: "selesai", data: { ...open.data, state: "dipetakan", doc_id: docId, kind, answer: kindLabels[kind], answered_at: now.toISOString() } });
+  await replyMapped(store, leadId, kind, [], false, say, key, now);
   return "mapped";
 }
 

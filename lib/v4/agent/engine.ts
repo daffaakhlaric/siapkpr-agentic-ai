@@ -339,6 +339,11 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     }
   }
   const docSay = (template: TemplateCode, vars: Vars, key: string) => queueReply(store, leadId, template, { nama: firstName(customer?.name ?? ""), ...vars }, key, now);
+  // Jawaban angka atas "ini dokumen apa?" atau pertanyaan bulan berkas didahulukan: pertanyaan itu baru saja diajukan.
+  if (customer && !shared && /^\s*[1-5]\s*[.)]?\s*$/.test(msg.text) && mode === "normal" && enabled && !consent.paused) {
+    const answered = await answerDocQuestion(store, customer, msg, now, docSay);
+    if (answered) return answered;
+  }
   // Jalur KTP (hanya bila pemilik menyetujui teks pemberitahuan): KTP setelah pemberitahuan = persetujuan, lalu OCR dan konfirmasi.
   if (customer && !shared && (msg.image || msg.text || ktpFile(msg)) && (mode === "normal" || mode === "bayangan")) {
     const ktp = await handleKtpInbound(store, customer, msg, now, enabled && !consent.paused && mode === "normal");

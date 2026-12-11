@@ -46,7 +46,7 @@ export const defaultTemplates = {
   reply_ktp_early: "Kak {nama}, fotonya sudah saya simpan. Sebelum saya proses, mohon baca dulu pemberitahuan di atas ya: dengan mengirim foto KTP setelah pesan itu, Kakak menyetujui pemeriksaan SLIK. Balas LANJUT kalau setuju memakai foto tadi, atau kirim ulang fotonya.",
   reply_ktp_received: "KTP-nya sudah saya terima, Kak {nama}. Saya baca datanya dulu ya, sebentar.",
   reply_ktp_confirm: "Nama {nama_ktp}, lahir {tgl}, NIK berakhiran {nik4}. Sudah betul, Kak? Balas YA kalau betul. Kalau ada yang keliru, tulis koreksinya ya.",
-  reply_ktp_unclear: "Kak {nama}, KTP-nya belum bisa saya baca. Mohon kirim ulang sebagai foto yang lurus, terang, dan tidak terpotong, ya.",
+  reply_ktp_unclear: "Kak {nama}, KTP-nya belum bisa saya baca penuh karena {alasan}. Mohon kirim ulang sebagai foto yang lurus, terang, dan tidak terpotong, ya.",
   reply_prospect_status: "{status}",
   reply_ktp_format: "Kak {nama}, KTP-nya belum bisa saya proses karena {alasan}. Mohon kirim ulang sebagai foto JPG atau PNG ya, maksimal 5 MB.",
   reply_ktp_done: "Siap, Kak {nama}. Riwayat kredit Kakak sedang saya periksa. Biasanya selesai hari ini, nanti hasilnya saya kirim di sini.",
