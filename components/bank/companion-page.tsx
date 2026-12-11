@@ -31,6 +31,27 @@ const isTab = (v: string | null): v is CompanionTab => companionTabs.some(([k]) 
 
 const templateLabel = (code: string) => code.replace(/_/g, " ");
 
+function LettersToDo({ rows }: { rows: any[] }) {
+  return (
+    <Card title="Surat menunggu Anda" sub="Agen menyiapkan surat dan menindaklanjuti nasabah. Dua keputusan ini tetap di tangan admin.">
+      <div className="bk-table-wrap">
+        <table className="bk-table">
+          <thead><tr><th>Nasabah</th><th>Surat</th><th>Tugas</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.declaration_id}>
+                <td><TextLink href={`/leads/${r.lead_id}?tab=sto`}>{r.name}</TextLink></td>
+                <td>{r.title}</td>
+                <td>{r.step === "periksa" ? <Badge tone="amber">Periksa isi surat</Badge> : <Badge tone="blue">Verifikasi tanda tangan</Badge>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 function Planned({ rows }: { rows: any[] }) {
   return (
     <Card title="Pesan terjadwal hari ini" sub="Dikirim bila nasabah sudah opt-in dan di luar jam senyap. Alasan dari jadwal program.">
@@ -201,6 +222,7 @@ function Body({ tab }: { tab: CompanionTab }) {
           <AgentSwitch d={o} />
           {c?.docsPending > 0 && <Notice tone="warn"><b>{c.docsPending} berkas WhatsApp menunggu dipetakan.</b> <TextLink href="/operations/companion?tab=dokumen">Buka Dokumen masuk</TextLink></Notice>}
           <AgentToday d={o} />
+          {c?.letters?.length > 0 && <LettersToDo rows={c.letters} />}
           {c?.planned && <Planned rows={c.planned} />}
           <AgentHistory d={o} />
         </>

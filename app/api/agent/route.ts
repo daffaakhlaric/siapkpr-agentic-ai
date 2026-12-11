@@ -12,6 +12,7 @@ import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
 import { companionBoard } from "@/lib/v4/companion/board";
 import { confirmIdentity, releaseWave, startOpening } from "@/lib/v4/companion/opening";
 import { importNumbers, numbersView } from "@/lib/v4/companion/numbers";
+import { lettersForAdmin } from "@/lib/v4/companion/letters";
 import { approvePersona, discardPersonaDraft, personaView, savePersonaDraft } from "@/lib/v4/companion/persona-admin";
 import { factLabels, mergeFacts, type FactKind } from "@/lib/v4/companion/memory";
 import { approveRelief, rejectRelief, validatePolicy } from "@/lib/v4/companion/relief";
@@ -159,7 +160,7 @@ export async function GET(req: Request) {
         // Pesan yang terjadwal hari ini beserta alasannya (sebelum diperiksa opt-in dan jam tenang saat dikirim).
         const planned = nextActions(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped }).filter((a) => a.template).slice(0, 100).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id) ?? "Nasabah", capability: a.capability, template: a.template, why: a.why, stage: a.stage }));
         const board = companionBoard(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped, risk: { medium: settings.riskMedium, high: settings.riskHigh } });
-        return ok({ migrated: true, settings, ...board, planned, docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
+        return ok({ migrated: true, settings, ...board, planned, letters: lettersForAdmin(customers), docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
       }
       if (resource === "overview") {
         const [settings, policyRows, actions, messages, customers] = await Promise.all([store.settings(), store.policies(), store.actions(), store.messages(), store.customers()]);

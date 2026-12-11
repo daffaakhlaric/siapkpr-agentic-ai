@@ -46,6 +46,19 @@ test("debt due asks for proof in month with final debt", () => {
   assert.ok(!/509|496/.test(body), "nominal utang tidak dikirim");
 });
 
+test("tagihan utang per milestone: H-7, H-3, hari H, tanpa nama kreditur atau nominal utang", () => {
+  for (const [today, code] of [["2026-12-29", "sto_debt_due"], ["2027-01-02", "sto_debt_h3"], ["2027-01-05", "sto_debt_h0"]] as const) {
+    const d = due(sto(), today).find((x) => x.template === code)!;
+    assert.ok(d, code);
+    assert.equal(d.capability, "milestone_reminder");
+    const body = render(defaultTemplates[code], d.vars).body!;
+    assert.match(body, /pinjaman ke-1/);
+    assert.match(body, /bukti lunas/);
+    assert.ok(!/Kredivo|Neo Commerce|509|496/.test(body), body);
+  }
+  assert.equal(due(sto(), "2027-01-01").filter((x) => x.template?.startsWith("sto_debt")).length, 0, "hari lain tidak diingatkan");
+});
+
 test("pending tasks message lists only undone admin tasks", () => {
   let s = sto();
   const d = () => due(s, "2026-12-31").find((x) => x.template === "sto_tasks_pending");
@@ -87,7 +100,7 @@ test("sto status summary", () => {
 });
 
 test("new sto templates pass the number checker and end with STOP", () => {
-  for (const code of ["sto_deposit_h3", "sto_deposit_h0", "sto_debt_due", "sto_tasks_pending", "sto_late", "monthly_sto"] as const) {
+  for (const code of ["sto_deposit_h3", "sto_deposit_h0", "sto_debt_due", "sto_debt_h3", "sto_debt_h0", "sto_tasks_pending", "sto_late", "monthly_sto"] as const) {
     const body = defaultTemplates[code];
     assert.match(body, /Balas STOP untuk berhenti\.$/, code);
     const vars = { nama: "Contoh", bulan: "1", nominal: "Rp 1.496.736", tanggal: "5 Jan 2027", pinjaman: "pinjaman ke-1", tugas: "(1) Membuka rekening NOBU.", total: "Rp 1.000.000", persen: "33%", target: "Rp 3.000.000", lunas: "1", utang: "2", berikutnya: "Rp 1.509.500, 5 Feb 2027" };
@@ -108,4 +121,21 @@ test("debt reminder names the loan by its SP number, not the creditor", () => {
   const body = render(defaultTemplates.sto_debt_due, d.vars).body!;
   assert.ok(!/Kredivo|Neo Commerce/.test(body), body);
   assert.match(body, /pinjaman ke-1 sesuai surat pernyataan/);
+});
+
+test("resume bulanan: PDF satu halaman, tanpa nama kreditur, nominal utang, atau nomor panjang; ikut pesan resume", async () => {
+  const { resumePdf, resumeSections } = await import("../lib/v4/agent/resume-pdf");
+  const c = customer(sto());
+  const text = resumeSections(c, "2027-01-02").flatMap(([t, l]) => [t, ...l]).join("\n");
+  assert.match(text, /Progres tabungan DP/);
+  assert.match(text, /Pembayaran bulan ini/);
+  assert.match(text, /Langkah bulan depan/);
+  assert.ok(!/Kredivo|Neo Commerce|kol\b/i.test(text), text);
+  assert.ok(!/\d{9,}/.test(text), "nomor panjang tidak muncul");
+  const bytes = await resumePdf(c, "2027-01-02");
+  assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), "%PDF");
+  const { PDFDocument } = await import("pdf-lib");
+  assert.equal((await PDFDocument.load(bytes)).getPageCount(), 1);
+  const monthly = listDueActions([c], "2027-01-01", { lastOut: {}, lastIn: {} }, 1).find((d) => d.capability === "monthly_summary");
+  assert.equal(monthly?.data.resume, true);
 });

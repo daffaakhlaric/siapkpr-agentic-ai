@@ -120,9 +120,20 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
     if (!target) return setMsg({ tone: "error", text: "Isi target DP." });
     setBusy(true);
     try {
-      await act("sto-save", { period, deposit_day: day, start: rows[0].due, target, initial: initial ?? 0, fee_basis: "property", fee_basis_amount: feeBasis, bank: bankName, developer: developerName, rows });
-      setMsg({ tone: "success", text: "Rencana tersimpan sebagai draf. Lanjutkan dengan membuat SP." });
+      const res = (await act("sto-save", { period, deposit_day: day, start: rows[0].due, target, initial: initial ?? 0, fee_basis: "property", fee_basis_amount: feeBasis, bank: bankName, developer: developerName, rows })) as { state?: State } | undefined;
+      setMsg({ tone: "success", text: "Rencana tersimpan sebagai draf. Menyiapkan SP..." });
       setEditing(false);
+      // Agen pendamping: SP disiapkan otomatis supaya admin tinggal memeriksa isinya. Gagal tidak membatalkan rencana.
+      try {
+        const programId = [...(res?.state?.programs ?? [])].reverse().find((x) => x.kind === "sto" && x.status === "draft")?.id;
+        if (!programId) throw new Error("program belum terbaca");
+        const created = (await act("declaration-auto-create", { type: "sto", program: programId, date: today() })) as { state?: State } | undefined;
+        const sp = [...(created?.state?.declarations ?? [])].reverse().find((d) => d.type === ("sto" as any) && d.status === "draft");
+        if (sp) await act("declaration-generate", { id: sp.id });
+        setMsg({ tone: "success", text: "Rencana tersimpan dan SP siap diperiksa di bagian 2." });
+      } catch (e2) {
+        setMsg({ tone: "success", text: "Rencana tersimpan. SP belum bisa disiapkan otomatis (" + (e2 instanceof Error ? e2.message : String(e2)) + "); buat dari bagian 2." });
+      }
     } catch (err) {
       setMsg({ tone: "error", text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -293,12 +304,13 @@ function SpCard({ id, state, programId, act, canWrite, running }: { id: string; 
       {sp?.fields.number && <p className="bk-sub bk-mono">Nomor: {sp.fields.number}</p>}
       {sp?.status === "rejected" && sp.rejection && <Notice tone="error">Alasan ditolak: {sp.rejection}</Notice>}
       {err && <Notice tone="error">{err}</Notice>}
+      {sp?.status === "generated" && !sp.content_reviewed_by && <Notice tone="warn"><b>Periksa isi surat.</b> Buka PDF, pastikan data dan tabel milestone benar. "Setujui dan kirim" menandai isi sudah Anda tinjau, lalu agen WhatsApp mengirim salinan (NIK disamarkan, tanpa baki debet), mengingatkan H+2 dan H+5, dan menerima surat bertanda tangan.</Notice>}
       {canWrite && !running && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           {!sp && <Button disabled={busy} onClick={() => void run(() => act("declaration-auto-create", { type: "sto", program: programId, date: today() }))}>Buat SP</Button>}
           {sp?.status === "draft" && <Button disabled={busy} onClick={() => void run(() => act("declaration-generate", { id: sp.id }))}>Buat PDF</Button>}
           {sp?.generated_path && <Button variant="secondary" disabled={busy} onClick={() => void openLeadFile(id, sp.generated_path!)}>Lihat PDF</Button>}
-          {sp?.status === "generated" && !sp.content_reviewed_by && <Button disabled={busy} onClick={() => void run(() => act("declaration-review", { id: sp.id }))}>Isi sudah saya tinjau</Button>}
+          {sp?.status === "generated" && !sp.content_reviewed_by && <Button disabled={busy} onClick={() => void run(async () => { await act("declaration-review", { id: sp.id }); await act("declaration-request-signature", { id: sp.id }); })}>Setujui dan kirim</Button>}
           {sp?.status === "generated" && sp.content_reviewed_by && <Button disabled={busy} onClick={() => void run(() => act("declaration-request-signature", { id: sp.id }))}>Kirim ke nasabah untuk tanda tangan</Button>}
           {sp?.status === "signed" && <Button disabled={busy} onClick={() => void run(() => act("declaration-verify", { id: sp.id }))}>Verifikasi tanda tangan</Button>}
           {sp?.signed_path && <Button variant="secondary" disabled={busy} onClick={() => void openLeadFile(id, sp.signed_path!)}>Lihat SP bertanda tangan</Button>}

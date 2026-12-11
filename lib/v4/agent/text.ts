@@ -17,6 +17,8 @@ export const defaultTemplates = {
   sto_deposit_h3: hello + "sekadar mengingatkan, setoran Save to Own bulan ke-{bulan} sebesar {nominal} jatuh tempo tiga hari lagi ({tanggal}). Setelah transfer, kirim foto buktinya dengan keterangan BUKTI ya." + stop,
   sto_deposit_h0: hello + "hari ini ({tanggal}) jadwal setoran Save to Own bulan ke-{bulan} sebesar {nominal}. Setelah transfer, kirim foto buktinya ke sini dengan keterangan BUKTI ya." + stop,
   sto_debt_due: hello + "sesuai rencana program, {pinjaman} sesuai surat pernyataan dijadwalkan lunas bulan ke-{bulan} (paling lambat {tanggal}). Setelah dilunasi, kirim foto bukti bayar atau bukti lunasnya ke sini ya." + stop,
+  sto_debt_h3: hello + "pengingat: {pinjaman} dijadwalkan lunas bulan ke-{bulan}, batasnya {tanggal} (3 hari lagi). Kalau sudah dilunasi, kirim bukti lunasnya ke sini ya." + stop,
+  sto_debt_h0: hello + "hari ini batas pelunasan {pinjaman} untuk bulan ke-{bulan}. Setelah dilunasi, kirim bukti lunasnya ke sini ya, nanti kami catat. Kalau ada kendala, kabari kami." + stop,
   sto_tasks_pending: hello + "masih ada tugas program bulan ke-{bulan} yang belum selesai: {tugas} Batasnya {tanggal}. Kalau sudah, kabari kami di sini." + stop,
   sto_late: hello + "setoran Save to Own bulan ke-{bulan} sebesar {nominal} ({tanggal}) belum kami terima. Kalau sudah transfer, boleh kirim foto buktinya? Ada kendala? Ceritakan saja." + stop,
   monthly_sto: hello + "ini rangkuman Save to Own Anda bulan ini. DP terkumpul {total} ({persen} dari target {target}), pinjaman lunas {lunas} dari {utang}. Berikutnya: {berikutnya}." + stop,

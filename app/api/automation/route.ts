@@ -7,6 +7,7 @@ import { reference } from "@/lib/v4/bank-queue";
 import { shiftDay } from "@/lib/v4/report-analytics";
 import { automationImpact } from "@/lib/v4/report-impact";
 import { automationView, kindName, playbookInput } from "@/lib/v4/agent/automation-view";
+import { resumePdf } from "@/lib/v4/agent/resume-pdf";
 import { packagePdf } from "@/lib/v4/agent/package-pdf";
 import { stopAll } from "@/lib/v4/agent/playbook-engine";
 import { needsApproval, resolvePlaybooks, ruleLabels, type Playbook, type PlaybookRow, type Rule } from "@/lib/v4/agent/playbooks";
@@ -46,6 +47,14 @@ export async function GET(req: Request) {
       if (!customer) throw new HttpError(404, "Nasabah tidak ditemukan.");
       await audit(c, "automation:package-pdf", id);
       return new Response(Buffer.from(await packagePdf(customer, reference(id), wibDate(now))), { headers: { ...noStore, "Content-Type": "application/pdf" } });
+    }
+    if (q.get("resource") === "resume") {
+      const id = z.uuid().parse(q.get("lead_id"));
+      await lead(c, id);
+      const customer = (await store.customers()).find((x) => x.lead_id === id);
+      if (!customer) throw new HttpError(404, "Nasabah tidak ditemukan.");
+      await audit(c, "automation:resume-pdf", id);
+      return new Response(Buffer.from(await resumePdf(customer, wibDate(now))), { headers: { ...noStore, "Content-Type": "application/pdf" } });
     }
     let base;
     try {

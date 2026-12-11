@@ -15,6 +15,7 @@ import { extractFacts, mergeFacts } from "../companion/memory";
 import { asksForHuman, asksIfBot } from "../companion/persona";
 import { handleOpeningReply, isPembukaan, openingFollowUps } from "../companion/opening";
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
+import { resumePdf } from "./resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
 import { DOC_WORDS, nextSteps, numbered, pendingDocuments } from "./next-steps";
 import { RESUME_MS, TAKEOVER_REASON } from "./inbox";
@@ -179,7 +180,11 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
     }
     if (wa.status().state !== "connected") continue;
     let file: { bytes: Uint8Array; name: string } | null = null;
-    if (a.data.attach) {
+    if (a.data.resume) {
+      const cust = customers.find((c) => c.lead_id === a.lead_id);
+      file = cust ? await resumePdf(cust, wibDate(now)).then((bytes) => ({ bytes, name: `Resume-${wibDate(now).slice(0, 7)}.pdf` })).catch(() => null) : null;
+      // Resume gagal dibuat: pesan teks tetap terkirim tanpa lampiran.
+    } else if (a.data.attach) {
       file = await declarationCopy(customers.find((c) => c.lead_id === a.lead_id), String(a.data.declarationId)).catch(() => null);
       if (!file) {
         await change(store, a, { status: "ditahan", reason: "Lampiran surat tidak bisa dibuat." });

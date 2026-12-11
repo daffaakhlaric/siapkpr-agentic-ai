@@ -124,11 +124,11 @@ export function listDueActions(customers: Customer[], today: string, log: { last
           const template = diff === 3 ? "sto_deposit_h3" : diff === 0 ? "sto_deposit_h0" : r === oldest && lateStep(diff) ? "sto_late" : null;
           if (template) add("saving_reminder", `sto:${sto.programId}:${r.month}:deposit:${diff}`, template, vars, template === "sto_late" ? `Setoran bulan ${r.month} terlambat` : `Setoran bulan ${r.month}`, data);
         }
-        // Pinjaman yang dijadwalkan lunas bulan ini: diingatkan seminggu sebelumnya, sekaligus minta bukti lunas.
+        // Pinjaman yang dijadwalkan lunas bulan ini: diingatkan H-7, H-3, dan hari H, sekaligus minta bukti lunas.
         const line = sto.schedule.find((x) => x.month === r.month);
         const lenders = ((line?.debts ?? []) as { facility: string; lender: string; final: boolean }[]).filter((d) => d.final && !c.state?.obligations.some((o) => `${o.owner}:${o.id}` === d.facility && o.closed));
-        if (diff === 7 && lenders.length)
-          add("milestone_reminder", `sto:${sto.programId}:${r.month}:debt:${diff}`, "sto_debt_due", { bulan: String(r.month), pinjaman: "pinjaman " + lenders.map((d) => `ke-${stoDebtNumbers(sto.program).get(d.facility) ?? "?"}`).join(" dan "), tanggal: tanggal(r.due) }, `Pelunasan utang bulan ${r.month}`, { ...data, kind: "debt" });
+        if ((diff === 7 || diff === 3 || diff === 0) && lenders.length)
+          add("milestone_reminder", `sto:${sto.programId}:${r.month}:debt:${diff}`, diff === 7 ? "sto_debt_due" : diff === 3 ? "sto_debt_h3" : "sto_debt_h0", { bulan: String(r.month), pinjaman: "pinjaman " + lenders.map((d) => `ke-${stoDebtNumbers(sto.program).get(d.facility) ?? "?"}`).join(" dan "), tanggal: tanggal(r.due) }, `Pelunasan utang bulan ${r.month}`, { ...data, kind: "debt" });
         const open = openAdminTasks(r);
         if (diff === 5 && open.length)
           add("milestone_reminder", `sto:${sto.programId}:${r.month}:tasks:${diff}`, "sto_tasks_pending", { bulan: String(r.month), tugas: open.map((t, i) => `(${i + 1}) ${t.label}.`).join(" "), tanggal: tanggal(r.due) }, `Tugas bulan ${r.month}`, { ...data, kind: "tasks" });
@@ -136,11 +136,11 @@ export function listDueActions(customers: Customer[], today: string, log: { last
     }
     if (Number(today.slice(8)) === summaryDay) {
       if (sto)
-        add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_sto", { total: rupiah(sto.collected), persen: `${sto.percent}%`, target: rupiah(sto.target ?? 0), lunas: String(sto.settled), utang: String(sto.facilities), berikutnya: nextText(sto.next) }, "Rangkuman bulanan Save to Own");
+        add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_sto", { total: rupiah(sto.collected), persen: `${sto.percent}%`, target: rupiah(sto.target ?? 0), lunas: String(sto.settled), utang: String(sto.facilities), berikutnya: nextText(sto.next) }, "Rangkuman bulanan Save to Own", { resume: true });
       else if (saving)
-        add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_saving", { total: rupiah(saving.collected), persen: `${saving.percent}%`, target: rupiah(saving.target), sisa: rupiah(saving.remaining), berikutnya: nextText(saving.next) }, "Resume bulanan", {}, 2);
+        add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_saving", { total: rupiah(saving.collected), persen: `${saving.percent}%`, target: rupiah(saving.target), sisa: rupiah(saving.remaining), berikutnya: nextText(saving.next) }, "Resume bulanan", { resume: true }, 2);
       else if (debt)
-        add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_debt", { selesai: String(debt.done), jumlah: String(debt.total), tersisa: String(debt.remaining), berikutnya: nextText(debt.next) }, "Resume bulanan", {}, 2);
+        add("monthly_summary", `monthly:${c.lead_id}:${today.slice(0, 7)}`, "monthly_debt", { selesai: String(debt.done), jumlah: String(debt.total), tersisa: String(debt.remaining), berikutnya: nextText(debt.next) }, "Resume bulanan", { resume: true }, 2);
     }
     if (c.bi_consent_expires && days(c.bi_consent_expires, today) < 30) {
       const ended = days(c.bi_consent_expires, today) < 0;
