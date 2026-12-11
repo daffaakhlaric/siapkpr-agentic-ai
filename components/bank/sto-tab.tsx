@@ -87,7 +87,8 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
   const developerName = developer || project?.developer || "";
   const ranked = order ? order.map((k) => all.find((d) => facilityKey(d) === k)!).filter(Boolean) : prioritizeDebts(all);
   const chosen = ranked.filter((d) => !skip.includes(facilityKey(d)));
-  const feeBasis = Number(e?.property?.price) || 0;
+  // Subsidi: menabung di bank, tidak ada fee SiapKPR di rencana.
+  const feeBasis = project?.kind === "subsidy" ? 0 : Number(e?.property?.price) || 0;
   const plan = planSto({ period, deposit_day: day, start: `${month}-${String(day).padStart(2, "0")}`, target: target ?? 0, initial: initial ?? 0, fee_basis_amount: feeBasis, budget, bank: bankName, debts: chosen, keepOrder: !!order });
   const rows: StoRow[] = plan.rows.map((r) => ({
     ...r,
@@ -204,7 +205,7 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
         </div>
       )}
 
-      {project && feeBasis > 0 && <DpBreakdown price={feeBasis} period={period} kind={project.kind} onUseDp={canWrite ? setTarget : undefined} />}
+      {project && (feeBasis > 0 || project.kind === "subsidy") && <DpBreakdown price={Number(e?.property?.price) || feeBasis} period={period} kind={project.kind} onUseDp={canWrite ? setTarget : undefined} />}
       {plan.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
       {plan.suggestedPeriod && canWrite && (
         <div><Button size="sm" variant="secondary" onClick={() => setPeriod(plan.suggestedPeriod!)}>Pakai periode {plan.suggestedPeriod} bulan</Button></div>
@@ -253,7 +254,7 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
 /** Blok milestone per bulan, hanya baca (draf tersimpan). */
 /** Rincian program DP (internal admin SiapKPR): DP 5% + fee 2%, pajak, dan net ke developer / SiapKPR. Nasabah hanya melihat cicilan bulanannya. */
 function DpBreakdown({ price, period, kind, onUseDp }: { price: number; period: number; kind: "commercial" | "subsidy"; onUseDp?: (dp: number) => void }) {
-  if (kind === "subsidy") return <Notice tone="info">Proyek subsidi: nabung di bank, perkiraan Rp 1,5 juta per bulan. Rincian pajak komersil tidak dipakai.</Notice>;
+  if (kind === "subsidy") return <Notice tone="info">Proyek subsidi: menabung di bank, kira-kira Rp 1,5 juta per bulan, tanpa fee SiapKPR. {onUseDp && <Button size="sm" variant="secondary" onClick={() => onUseDp(1_500_000 * period)}>Pakai Rp 1,5 juta × {period} bulan sebagai target</Button>}</Notice>;
   const r = dpProgram({ price, period, kind });
   return (
     <Card title="Rincian program DP (internal)" sub={`Harga Rp ${fmtNum(r.price)} · DP 5% = Rp ${fmtNum(r.dp)} · fee SiapKPR 2% = Rp ${fmtNum(r.fee)} · nasabah membayar Rp ${fmtNum(r.rows[0].customer)} per bulan`} action={onUseDp ? <Button size="sm" variant="secondary" onClick={() => onUseDp(r.dp)}>Pakai DP 5% sebagai target</Button> : undefined}>

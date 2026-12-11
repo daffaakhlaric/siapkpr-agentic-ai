@@ -242,9 +242,29 @@ test("unit master dipilih: harga dari unit, target DP komersil 5%, periode subsi
   await fillDocs(r.store, r.lead, "2026-12-14");
   await plan(r.store, at("2026-12-14T10:00:00"));
   const prog = r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.find((x) => x.kind === "sto");
-  assert.ok(prog, r.store.actionRows.find((a) => a.dedupe_key.startsWith(`program-build:${r.lead}`))?.reason ?? "program tidak dibuat");
+  assert.ok(prog, JSON.stringify(r.store.actionRows.filter((a) => /program/i.test(a.trigger)).map((a) => a.reason)));
   assert.equal((prog!.terms as any).target, 35_000_000, "5% dari harga unit");
   assert.equal((prog!.terms as any).fee_basis_amount, 700_000_000);
+});
+
+test("proyek subsidi: menabung di bank kira-kira Rp 1,5 juta per bulan, tanpa fee SiapKPR", async () => {
+  const r = await atPoints();
+  const unit = { type: "Tipe 36", price: 700_000_000, land: null, building: null, bedrooms: null, bathrooms: null, spec: "" };
+  r.store.projectRows[0] = { ...r.store.projectRows[0], bank_name: "NOBU", developer: "PT Contoh Land", units: [unit], kind: "subsidy" } as never;
+  const pid = r.store.projectRows[0].id;
+  { const p = (await r.store.prospects())[0]; await r.store.saveProspect({ ...p, project: r.store.projectRows[0].name, master_id: pid, unit: "Tipe 36" }); }
+  { const c = r.store.customerRows.find((x) => x.lead_id === r.lead)!; const e = initialEnrichment(c.state!); await r.store.transact(r.lead, r.store.agentActor!, "enrichment-save", { data: { ...e, property: { ...e.property, price: undefined, target: undefined } } } as never); }
+  r.store.snapshotRows.set(`${r.lead}:credits-borrower`, { credits: [] });
+  r.store.snapshotRows.set(`${r.lead}:detail`, { id_card_extract: { name: "Sari Contoh", nik: "3175000000000009", address: "Jl. Mawar 3 Bekasi", city: "Bekasi", birth_date: "1990-01-01", marital_status: "Kawin" } });
+  await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
+  await send(r.store, r.t, "keliling");
+  await fillDocs(r.store, r.lead, "2026-12-14");
+  await plan(r.store, at("2026-12-14T10:00:00"));
+  const prog = r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.find((x) => x.kind === "sto");
+  assert.ok(prog, JSON.stringify(r.store.actionRows.filter((a) => /program/i.test(a.trigger)).map((a) => a.reason)));
+  assert.equal((prog!.terms as any).target, 9_000_000, "Rp 1,5 juta x 6 bulan");
+  assert.equal((prog!.terms as any).fee_basis_amount, 0, "tanpa fee SiapKPR");
+  assert.ok(((prog!.schedule ?? []) as any[]).every((r) => !r.fee), "baris jadwal tanpa fee");
 });
 
 test("rantai program: data lengkap, agen menyusun draf program dan SP termasuk utang pasangan; SP tidak terkirim sebelum direview admin", async () => {

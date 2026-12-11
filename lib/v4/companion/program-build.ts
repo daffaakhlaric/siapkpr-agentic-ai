@@ -3,7 +3,7 @@
 // simpan draf, buat dan unggah PDF SP. YANG TETAP MANUSIA: admin memeriksa isi SP (Tinjau), lalu meminta tanda tangan; baru
 // jalur surat yang ada mengirimnya ke nasabah. Aktivasi program juga oleh admin.
 import { initialEnrichment } from "../enrichment";
-import { dpProgram, periodAllowed } from "../dp-program";
+import { SUBSIDY_SAVING_HINT, dpProgram, periodAllowed } from "../dp-program";
 import { jakartaDate } from "../birth-date";
 import { declarationPdf } from "../declaration-pdf";
 import { smartDocument } from "../smart-document";
@@ -41,9 +41,11 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const period = p.program?.period;
   // Harga dari unit master proyek bila prospek dipasangkan ke satu unit; target DP komersil = 5% harga (subsidi diisi admin).
   const unit = project?.units.find((u) => u.type === p.unit);
+  const subsidy = project?.kind === "subsidy";
   const price = Number(e.property?.price) || unit?.price || 0;
-  const target = Number(e.property?.target) || (price && period && project?.kind !== "subsidy" ? dpProgram({ price, period, kind: project?.kind }).dp : 0);
-  if (!period || !price || !target) return { ok: false, reason: "Periode, harga rumah, atau target DP belum lengkap." };
+  // Komersil: target = DP 5% harga. Subsidi: menabung di bank ±Rp 1,5 juta per bulan, tanpa fee SiapKPR.
+  const target = Number(e.property?.target) || (subsidy ? (period ? SUBSIDY_SAVING_HINT * period : 0) : price && period ? dpProgram({ price, period, kind: project?.kind }).dp : 0);
+  if (!period || (!price && !subsidy) || !target) return { ok: false, reason: "Periode, harga rumah, atau target DP belum lengkap." };
   if (!periodAllowed(project?.kind, period)) return { ok: false, reason: `Periode ${period} bulan tidak tersedia untuk proyek ${project?.kind === "subsidy" ? "subsidi (3 atau 6 bulan)" : "komersil (6 atau 12 bulan)"}. Pilih ulang periode di tab Program Save to Own.` };
   // Master proyek tidak wajib (sama seperti wizard): tanpa master, perumahan dari jawaban nasabah. Bank hanya dari master; nasabah tidak ditanya.
   const bank = project?.bank_name?.trim() || "";
@@ -64,8 +66,8 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const profile = state.profiles.find((x) => x.owner === "borrower") ?? { salary: Number(b.salary) || 0, additional: Number(b.additional) || 0, expenses: Number(b.expenses) || 0 };
   const budget = stoBudget(profile, open.reduce((a, o) => a + (o.monthly || 0), 0));
   const month = firstMonth(DEPOSIT_DAY, today);
-  const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: price, budget, bank, debts: prioritizeDebts(debts) });
-  const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: price, bank, developer, rows: plan.rows });
+  const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: subsidy ? 0 : price, budget, bank, debts: prioritizeDebts(debts) });
+  const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: subsidy ? 0 : price, bank, developer, rows: plan.rows });
   const programId = [...saved.state.programs].reverse().find((x) => x.kind === "sto" && x.status === "draft")?.id;
   if (!programId) return { ok: false, reason: "Program tidak terbaca setelah disimpan." };
   // SP: isian dari KTP (OCR SkorPintar) dan profil, sama dengan "buat SP otomatis" di layar program.

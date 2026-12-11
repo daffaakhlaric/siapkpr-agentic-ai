@@ -164,7 +164,7 @@ export const FIELDS: Field[] = [
     const n = parseBesar(t, 50_000_000, 20_000_000_000);
     return n === null ? null : { price: n };
   } },
-  { key: "target", scope: "property", ask: "Berapa dana uang muka (DP) yang ingin Kakak siapkan? Misalnya 60 juta.", blank: (_p, x) => !has(x.prop.target) && !(x.unitPrice && x.kind === "commercial"), parse: (t) => {
+  { key: "target", scope: "property", ask: "Berapa dana uang muka (DP) yang ingin Kakak siapkan? Misalnya 60 juta.", blank: (_p, x) => !has(x.prop.target) && x.kind !== "subsidy" && !x.unitPrice, parse: (t) => {
     const n = parseBesar(t, 1_000_000, 5_000_000_000);
     return n === null ? null : { target: n };
   } },

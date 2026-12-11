@@ -50,6 +50,6 @@ test("harga dan target tidak ditanyakan lagi bila unit master sudah dipilih (tar
   const x = (kind: "commercial" | "subsidy", unitPrice: number | null) => ({ kind, unitPrice, prop: {}, prospect: undefined, known: true }) as never;
   assert.equal(price.blank({}, x("commercial", 700_000_000)), false);
   assert.equal(target.blank({}, x("commercial", 700_000_000)), false);
-  assert.equal(target.blank({}, x("subsidy", 166_000_000)), true, "subsidi: target DP belum ada aturannya, tetap diisi manual");
+  assert.equal(target.blank({}, x("subsidy", 166_000_000)), false, "subsidi: target otomatis Rp 1,5 juta x periode");
   assert.equal(price.blank({}, x("commercial", null)), true);
 });
