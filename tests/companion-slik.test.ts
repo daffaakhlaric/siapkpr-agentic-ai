@@ -105,3 +105,37 @@ test("lulus: dikonfirmasi admin hanya bila kriteria terpenuhi; yang lulus tidak 
   assert.equal(store.actionRows.filter((a) => a.lead_id === "l1" && a.recipient === "customer").length, 0);
   assert.ok(store.actionRows.length >= before);
 });
+
+test("cek ulang SLIK: sakelar mati = usulan satu klik; sakelar nyala dan pagar lolos = dijalankan sekali; belum pasti tidak diulang", async () => {
+  const row = { at: "2026-12-01T00:00:00Z", raw: { credits: [credit("f1", "Active"), credit("f2", "Active")] } };
+  const claim = { id: "p", lead_id: "l1", kind: "escalation", trigger: "Konfirmasi kreditur", dedupe_key: "payoff:w1", status: "ditahan", autonomy: "usulan", reason: "", body: null, data: {}, recipient: "admin", reply: false, not_after: null, created_at: "2027-02-05T00:00:00Z", sent_at: null, attempts: 0, next_attempt_at: null } as any;
+  const mk = (outcome: "ok" | "uncertain") => {
+    const calls: string[] = [];
+    return { calls, bi: { upload: async () => ({ runId: "", name: null, dob: null, nik4: null }), confirm: async () => {}, check: async () => { calls.push("check"); return outcome === "ok" ? { status: "ok" as const } : { status: "uncertain" as const }; }, runs: async () => [], recordConsent: async () => {} } };
+  };
+  const now = new Date("2027-02-10T10:00:00+07:00");
+  // sakelar mati
+  let { store } = await setup([row]);
+  store.actionRows.push({ ...claim });
+  let m = mk("ok");
+  await slikCycle(store, now, m.bi);
+  assert.deepEqual(m.calls, []);
+  assert.equal(store.actionRows.find((a) => a.dedupe_key.startsWith("slik-recheck:"))!.data.runnable, true);
+  // sakelar nyala
+  ({ store } = await setup([row]));
+  store.settingsValue = { ...store.settingsValue, autoBi: { enabled: true, perDay: 3, perMonth: 10 } } as any;
+  store.actionRows.push({ ...claim });
+  m = mk("ok");
+  await slikCycle(store, now, m.bi);
+  await slikCycle(store, now, m.bi);
+  assert.deepEqual(m.calls, ["check"], "sekali saja walau siklus diulang");
+  // belum pasti
+  ({ store } = await setup([row]));
+  store.settingsValue = { ...store.settingsValue, autoBi: { enabled: true, perDay: 3, perMonth: 10 } } as any;
+  store.actionRows.push({ ...claim });
+  m = mk("uncertain");
+  await slikCycle(store, now, m.bi);
+  await slikCycle(store, now, m.bi);
+  assert.deepEqual(m.calls, ["check"]);
+  assert.match(store.actionRows.find((a) => a.dedupe_key.startsWith("slik-recheck:"))!.reason!, /uncertain/);
+});

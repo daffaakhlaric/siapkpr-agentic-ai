@@ -19,6 +19,7 @@ import { readEvidence } from "../lib/v4/companion/document-evidence";
 import type { DocumentDeps } from "../lib/v4/companion/document-intake";
 import { ocrAllPages } from "../lib/v4/statement-ocr";
 import { wibDate } from "../lib/v4/agent/policy";
+import { createBiRunner } from "../lib/v4/agent/bi-runner";
 import { SupabaseStore } from "../lib/v4/agent/supabase-store";
 import { SimSession } from "../lib/v4/agent/sim-session";
 import { simCommand } from "../lib/v4/agent/simulator";
@@ -165,7 +166,8 @@ async function loop() {
       // Worker mock (mis. di laptop) tidak menulis apa pun: database dipakai bersama server.
       if (allowed !== "mock") await recordStatus();
       if (allowed !== "mock" && Date.now() >= nextPlan) {
-        await plan(store, new Date());
+        const agentUser = env.WA_AGENT_USER_ID;
+        await plan(store, new Date(), { bi: agentUser ? createBiRunner(db, org!, agentUser) : undefined });
         // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.
         await tick(store, new Date()).catch((e) => console.error(e instanceof Error ? e.message : "Playbook gagal."));
         nextPlan = Date.now() + 15 * 60_000;

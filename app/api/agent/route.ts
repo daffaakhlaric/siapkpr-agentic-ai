@@ -12,6 +12,8 @@ import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
 import { companionBoard } from "@/lib/v4/companion/board";
 import { confirmIdentity, releaseWave, startOpening } from "@/lib/v4/companion/opening";
 import { importNumbers, numbersView } from "@/lib/v4/companion/numbers";
+import { createBiRunner } from "@/lib/v4/agent/bi-runner";
+import { executeBiCheck } from "@/lib/v4/companion/bi-flow";
 import { confirmGraduation, graduationList } from "@/lib/v4/companion/slik-cycle";
 import { lettersForAdmin } from "@/lib/v4/companion/letters";
 import { approvePersona, discardPersonaDraft, personaView, savePersonaDraft } from "@/lib/v4/companion/persona-admin";
@@ -161,7 +163,7 @@ export async function GET(req: Request) {
         // Pesan yang terjadwal hari ini beserta alasannya (sebelum diperiksa opt-in dan jam tenang saat dikirim).
         const planned = nextActions(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped }).filter((a) => a.template).slice(0, 100).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id) ?? "Nasabah", capability: a.capability, template: a.template, why: a.why, stage: a.stage }));
         const board = companionBoard(customers, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, stopped, graduated: new Set(settings.graduated ?? []), risk: { medium: settings.riskMedium, high: settings.riskHigh } });
-        return ok({ migrated: true, settings, ...board, planned, letters: lettersForAdmin(customers), graduation: await graduationList(store, customers, today), docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
+        return ok({ migrated: true, settings, ...board, planned, letters: lettersForAdmin(customers), graduation: await graduationList(store, customers, today), biWaiting: actions.filter((a) => (a.kind === ("ktp_job" as never) && (a.data.step === "ready_check")) || (a.dedupe_key.startsWith("slik-recheck:") && a.data.runnable === true && !a.data.done)).map((a) => ({ lead_id: a.lead_id, name: names.get(a.lead_id ?? "") ?? "Nasabah", kind: a.kind === ("ktp_job" as never) ? "ktp" : "recheck", why: a.reason ?? "" })), docsPending: docQueue(actions, customers).length, agents: AGENTS.map(({ id, label, displayName, status, phase, human_checkpoint, model }) => ({ id, label, displayName: displayName ?? null, status, phase, human_checkpoint, model })) });
       }
       if (resource === "overview") {
         const [settings, policyRows, actions, messages, customers] = await Promise.all([store.settings(), store.policies(), store.actions(), store.messages(), store.customers()]);
@@ -275,7 +277,7 @@ export async function GET(req: Request) {
 }
 
 const body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("settings"), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), reliefPolicy: z.object({ enabled: z.boolean(), maxDays: z.number().int().min(1).max(14), oncePerProgram: z.boolean() }).optional(), openingApproved: z.boolean().optional(), waveSize: z.number().int().min(1).max(200).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
+  z.object({ action: z.literal("settings"), slikNoticeApproved: z.boolean().optional(), autoBi: z.object({ enabled: z.boolean(), perDay: z.number().int().min(0).max(200), perMonth: z.number().int().min(0).max(5000) }).optional(), enabled: z.boolean().optional(), transport: z.enum(["mock", "baileys", "cloud-api"]).optional(), perMinute: z.number().int().min(1).max(30).optional(), docAuto: z.number().int().min(50).max(100).optional(), docAsk: z.number().int().min(30).max(95).optional(), docAi: z.boolean().optional(), convAi: z.boolean().optional(), reliefPolicy: z.object({ enabled: z.boolean(), maxDays: z.number().int().min(1).max(14), oncePerProgram: z.boolean() }).optional(), openingApproved: z.boolean().optional(), waveSize: z.number().int().min(1).max(200).optional(), perDay: z.number().int().min(1).max(2000).optional(), coldPerDay: z.number().int().min(0).max(200).optional(), quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), summaryDay: z.number().int().min(1).max(28).optional(), proofThreshold: z.number().min(50).max(100).optional(), riskMedium: z.number().int().min(1).max(20).optional(), riskHigh: z.number().int().min(1).max(30).optional(), manualMinutes: z.number().int().min(1).max(120).optional(), mode: z.enum(["normal", "simulasi", "bayangan"]).optional(), smartSend: z.boolean().optional(), payday: z.number().int().min(0).max(31).optional(), holidays: z.array(z.iso.date()).max(100).optional() }),
   z.object({ action: z.literal("ai-save"), base_url: z.string().max(300), model: z.string().max(120), api_key: z.string().max(400).optional(), clear_key: z.boolean().optional() }),
   z.object({ action: z.literal("project-save"), project: projectSchema }),
   z.object({ action: z.literal("proof-validate"), id: z.uuid(), amount: z.number().int().positive(), date: z.iso.date() }),
@@ -302,6 +304,7 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("numbers-import"), dry: z.boolean(), rows: z.array(z.object({ lead_id: z.uuid().or(z.string().max(60)), phone: z.string().max(30) })).min(1).max(500) }),
   z.object({ action: z.literal("wave-release") }),
   z.object({ action: z.literal("graduate"), lead_id: z.uuid() }),
+  z.object({ action: z.literal("bi-run"), lead_id: z.uuid(), recheck: z.boolean().default(false) }),
   z.object({ action: z.literal("persona-draft"), text: z.string().max(2000), examples: z.array(z.object({ customer: z.string().max(300), jennie: z.string().max(400) })).max(5).optional() }),
   z.object({ action: z.literal("persona-approve") }),
   z.object({ action: z.literal("level-lock"), kind: z.string().max(60), lock: z.number().int().min(0).max(3).nullable() }),
@@ -368,6 +371,17 @@ async function act(c: Context, v: z.infer<typeof body>) {
     case "optin": return optIn(store, v.lead_id, v.phone, v.source, c.user, now);
     case "number-set": return void (await startOpening(store, v.lead_id, v.phone, c.user, now));
     case "numbers-import": return { result: await importNumbers(store, v.rows, { dry: v.dry }, c.user, now) };
+    case "bi-run": {
+      // Klik admin = persetujuan eksplisit atas pemeriksaan berbayar. Pagar 30 hari, persetujuan nasabah, dan saldo token tetap berlaku.
+      if (!process.env.WA_AGENT_USER_ID) throw new HttpError(422, "WA_AGENT_USER_ID belum diatur.");
+      const out = await executeBiCheck(store, createBiRunner(c.db, c.org, process.env.WA_AGENT_USER_ID), v.lead_id, { explicit: true, recheck: v.recheck, key: crypto.randomUUID(), actor: c.user }, now);
+      if (out.status === "blocked") throw new HttpError(422, (out.blockers ?? []).join(" "));
+      if (out.status !== "ok") throw new HttpError(502, `BI Checking ${out.status === "uncertain" ? "belum pasti hasilnya; jangan diulang, rekonsiliasi di Cek SLIK" : "gagal"}. ${out.message ?? ""}`);
+      const job = (await store.actions()).find((a) => a.dedupe_key === `ktp-job:${v.lead_id}`);
+      for (const p of (await store.actions()).filter((a) => a.lead_id === v.lead_id && a.dedupe_key.startsWith("slik-recheck:") && a.data.runnable)) await store.updateAction(p.id, { data: { ...p.data, done: true } as never });
+      if (job) await store.updateAction(job.id, { data: { ...job.data, step: "done" } as never, reason: "BI Checking dijalankan admin." });
+      return;
+    }
     case "graduate": return confirmGraduation(store, v.lead_id, c.user, new Date());
     case "persona-draft": return savePersonaDraft(store, v.text, c.user, v.examples);
     case "level-lock": return setLevelLock(store, v.kind, v.lock as 0 | 1 | 2 | 3 | null, c.user, now);

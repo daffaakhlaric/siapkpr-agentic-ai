@@ -17,6 +17,8 @@ import { handleOpeningReply, isPembukaan, openingFollowUps } from "../companion/
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
 import { claimsPayoff, openDebtTasks, receivePayoffProof } from "../companion/payoff";
 import { slikCycle } from "../companion/slik-cycle";
+import type { BiRunner } from "../companion/bi-flow";
+import { askKtpCycle, handleKtpInbound, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
 import { DOC_WORDS, nextSteps, numbered, pendingDocuments } from "./next-steps";
@@ -37,12 +39,14 @@ const openStatuses = ["diusulkan", "disetujui", "ditahan"];
 const manualKinds: ActionKind[] = ["manual", "test"];
 export { draftMessage, escalateToAdmin, queueMessage, recordPaymentProof };
 
-export async function plan(store: AgentStore, now: Date) {
+export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner } = {}) {
   await syncContacts(store, now);
   await autoResume(store, now);
   await openingFollowUps(store, now);
   await runLevels(store, now).catch(() => {});
-  await slikCycle(store, now).catch(() => {});
+  await slikCycle(store, now, deps.bi).catch(() => {});
+  await askKtpCycle(store, now).catch(() => {});
+  await ktpPipeline(store, now, deps.bi).catch(() => {});
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.
   for (const a of (await store.actions()).filter((x) => x.status === "diusulkan" && !x.data.level_hold)) {
     const next = autoApprove(a);
@@ -314,6 +318,11 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     }
   }
   const docSay = (template: TemplateCode, vars: Vars, key: string) => queueReply(store, leadId, template, { nama: firstName(customer?.name ?? ""), ...vars }, key, now);
+  // Jalur KTP (hanya bila pemilik menyetujui teks pemberitahuan): KTP setelah pemberitahuan = persetujuan, lalu OCR dan konfirmasi.
+  if (customer && !shared && (msg.image || msg.text) && (mode === "normal" || mode === "bayangan")) {
+    const ktp = await handleKtpInbound(store, customer, msg, now, enabled && !consent.paused && mode === "normal");
+    if (ktp) return ktp;
+  }
   // Bukti lunas pinjaman: disimpan dan dibuka tugas "konfirmasi kreditur"; tidak otomatis menandai lunas.
   if (file && customer && !shared && claimsPayoff(msg.text) && openDebtTasks(customer, wibDate(now)) > 0 && !waiting)
     return receivePayoffProof(store, customer, msg, enabled && !consent.paused && mode === "normal", now);

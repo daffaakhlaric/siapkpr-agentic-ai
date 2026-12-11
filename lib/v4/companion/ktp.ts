@@ -1,0 +1,151 @@
+// Jalur KTP otomatis (Fase 3B langkah 3-4): pemberitahuan SLIK, KTP diterima SETELAH pemberitahuan = persetujuan,
+// OCR, konfirmasi nama dan tanggal lahir oleh nasabah, lalu BI Checking lewat pagar biaya.
+// Semua mati sampai pemilik menyalakan slikNoticeApproved (legal). Pemeriksaan berbayar hanya lewat executeBiCheck.
+import { randomUUID } from "node:crypto";
+import { wibDate } from "../agent/policy";
+import { draftMessage, escalateToAdmin, queueMessage } from "../agent/queue";
+import type { AgentStore } from "../agent/store";
+import { firstName, optedIn } from "../agent/tools";
+import type { Inbound } from "../agent/transport";
+import type { AgentAction, Customer, NewAction } from "../agent/types";
+import type { TemplateCode } from "../agent/text";
+import { executeBiCheck, type BiRunner } from "./bi-flow";
+import { parseDob } from "./opening";
+
+export const KTP_CONSENT_DAYS = 180;
+export type JobStep = "received" | "awaiting_confirm" | "confirmed" | "ready_check" | "done" | "failed" | "uncertain";
+export type JobData = { step: JobStep; path: string; msg_id: string; notice_at: string; ktp_at: string; key: string; run_id?: string; name?: string | null; dob?: string | null; nik4?: string | null; note?: string };
+
+const noticeKey = (lead: string) => `ktp-notice:${lead}`;
+const earlyKey = (lead: string) => `ktp-early:${lead}`;
+const jobKey = (lead: string) => `ktp-job:${lead}`;
+const DAY = 86_400_000;
+
+async function reply(store: AgentStore, leadId: string, template: TemplateCode, vars: Record<string, string>, key: string, now: Date) {
+  const draft = await draftMessage(store, template, vars);
+  await queueMessage(store, { lead_id: leadId, kind: "answer_question", trigger: "KTP", dedupe_key: key, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: {}, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + DAY)) }, now);
+}
+const job = async (store: AgentStore, leadId: string) => (await store.actions()).find((a) => a.dedupe_key === jobKey(leadId) && a.kind === "ktp_job") ?? null;
+const jobData = (a: AgentAction) => a.data as unknown as JobData;
+const setJob = (store: AgentStore, a: AgentAction, patch: Partial<JobData>, reason?: string) => store.updateAction(a.id, { data: { ...a.data, ...patch } as never, ...(reason ? { reason } : {}) });
+
+/** Kirim pemberitahuan SLIK ke nasabah yang belum pernah diperiksa. Tidak berjalan tanpa persetujuan legal teks. */
+export async function askForKtp(store: AgentStore, c: Customer, now: Date) {
+  const settings = await store.settings();
+  if (!settings.slikNoticeApproved) return false;
+  const consent = await store.consent(c.lead_id);
+  if (!optedIn(consent) || consent!.paused) return false;
+  if ((await store.slik(c.lead_id).catch(() => [])).length || c.bi_consent_expires) return false; // sudah pernah diperiksa
+  if ((c.state?.programs ?? []).some((p) => p.status !== "draft")) return false;
+  const draft = await draftMessage(store, "ktp_notice", { nama: firstName(c.name) });
+  const row = await queueMessage(store, { lead_id: c.lead_id, kind: "ktp_notice" as NewAction["kind"], trigger: "Minta KTP untuk SLIK", dedupe_key: noticeKey(c.lead_id), status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: {}, recipient: "customer", reply: false, not_after: wibDate(new Date(now.getTime() + 3 * DAY)) }, now);
+  return !!row;
+}
+
+/** Minta KTP ke nasabah yang belum pernah diperiksa, paling banyak waveSize per hari. */
+export async function askKtpCycle(store: AgentStore, now: Date) {
+  const settings = await store.settings();
+  if (!settings.enabled || !settings.slikNoticeApproved) return;
+  const today = wibDate(now);
+  let left = settings.waveSize - (await store.actions()).filter((a) => a.kind === ("ktp_notice" as AgentAction["kind"]) && a.created_at.slice(0, 10) === today).length;
+  for (const c of await store.customers()) {
+    if (left <= 0) break;
+    if (await askForKtp(store, c, now)) left--;
+  }
+}
+
+async function startJob(store: AgentStore, leadId: string, path: string, msgId: string, noticeAt: string, now: Date) {
+  const data: JobData = { step: "received", path, msg_id: msgId, notice_at: noticeAt, ktp_at: now.toISOString(), key: randomUUID() };
+  await queueMessage(store, { lead_id: leadId, kind: "ktp_job" as NewAction["kind"], trigger: "KTP diterima", dedupe_key: jobKey(leadId), status: "ditahan", autonomy: "usulan", reason: "KTP diterima setelah pemberitahuan; menunggu diproses.", body: null, data: data as never, recipient: "admin", reply: false, not_after: null }, now);
+}
+
+/**
+ * Pesan masuk dari nasabah pada jalur KTP. Mengembalikan "answered" bila ditangani, null bila bukan urusan jalur ini.
+ * KTP hanya dianggap persetujuan bila tiba SETELAH pemberitahuan terkirim; sebelum itu disimpan dan nasabah diminta mengonfirmasi.
+ */
+export async function handleKtpInbound(store: AgentStore, c: Customer, msg: Inbound, now: Date, live: boolean): Promise<"answered" | null> {
+  const settings = await store.settings();
+  if (!settings.slikNoticeApproved) return null;
+  const leadId = c.lead_id;
+  const actions = await store.actions();
+  const notice = actions.find((a) => a.dedupe_key === noticeKey(leadId));
+  const existing = await job(store, leadId);
+  const file = msg.image ?? null;
+  const nama = firstName(c.name);
+  // 1. Jawaban konfirmasi data KTP.
+  if (existing && jobData(existing).step === "awaiting_confirm" && msg.text) {
+    const said = msg.text.trim();
+    if (/^(ya|iya|y|benar|betul|sesuai|ok|oke)\b/i.test(said)) {
+      await setJob(store, existing, { step: "confirmed" }, "Nasabah mengonfirmasi data KTP.");
+      if (live) await reply(store, leadId, "reply_ktp_done", { nama }, `ktp-done:${msg.wa_id}`, now);
+      return "answered";
+    }
+    await escalateToAdmin(store, { lead_id: leadId, key: `ktp-fix:${msg.wa_id}`, reason: "Nasabah mengoreksi data KTP hasil OCR. Periksa dan konfirmasi manual di detail lead.", trigger: "Koreksi data KTP" }, now);
+    await setJob(store, existing, { step: "awaiting_confirm", note: "koreksi_manual" });
+    return "answered";
+  }
+  if (existing) return null;
+  // 2. "LANJUT" memakai foto yang tadi disimpan sebelum pemberitahuan.
+  const early = actions.find((a) => a.dedupe_key === earlyKey(leadId));
+  if (!file && early && notice?.sent_at && /^\s*lanjut\b/i.test(msg.text ?? "")) {
+    await startJob(store, leadId, String(early.data.path), String(early.data.msg_id), notice.sent_at, now);
+    if (live) await reply(store, leadId, "reply_ktp_received", { nama }, `ktp-recv:${msg.wa_id}`, now);
+    return "answered";
+  }
+  if (!file) return null;
+  // 3. Foto sebelum pemberitahuan terkirim: simpan, kirim pemberitahuan, jangan proses.
+  if (!notice?.sent_at) {
+    const saved = await store.saveFile(leadId, file.bytes, file.mime, "ktp-whatsapp", "ktp-whatsapp").catch(() => null);
+    if (!saved) return null;
+    await queueMessage(store, { lead_id: leadId, kind: "escalation", trigger: "KTP sebelum pemberitahuan", dedupe_key: earlyKey(leadId), status: "ditahan", autonomy: "usulan", reason: "KTP diterima sebelum pemberitahuan SLIK terkirim; belum diproses.", body: null, data: { path: saved.path, msg_id: msg.wa_id }, recipient: "admin", reply: false, not_after: null }, now);
+    if (!notice) await askForKtp(store, c, now);
+    if (live) await reply(store, leadId, "reply_ktp_early", { nama }, `ktp-early-r:${msg.wa_id}`, now);
+    return "answered";
+  }
+  // 4. Foto setelah pemberitahuan: persetujuan + proses.
+  const saved = await store.saveFile(leadId, file.bytes, file.mime, "ktp-whatsapp", "ktp-whatsapp").catch(() => null);
+  if (!saved) {
+    await escalateToAdmin(store, { lead_id: leadId, key: `ktp-save:${msg.wa_id}`, reason: "KTP masuk tetapi gagal disimpan. Minta kirim ulang.", trigger: "KTP gagal disimpan" }, now);
+    return "answered";
+  }
+  await startJob(store, leadId, saved.path, msg.wa_id, notice.sent_at, now);
+  if (live) await reply(store, leadId, "reply_ktp_received", { nama }, `ktp-recv:${msg.wa_id}`, now);
+  return "answered";
+}
+
+/** Menjalankan langkah berikutnya tiap pekerjaan KTP. Dipanggil dari plan(); tanpa pelaksana (bi) tidak melakukan apa pun. */
+export async function ktpPipeline(store: AgentStore, now: Date, bi?: BiRunner) {
+  if (!bi) return;
+  const settings = await store.settings();
+  if (!settings.slikNoticeApproved) return;
+  const customers = await store.customers();
+  for (const a of (await store.actions()).filter((x) => x.kind === ("ktp_job" as AgentAction["kind"]))) {
+    const d = jobData(a), c = customers.find((x) => x.lead_id === a.lead_id);
+    if (!c || !a.lead_id) continue;
+    const fail = async (why: string, step: JobStep = "failed") => { await setJob(store, a, { step }, why); await escalateToAdmin(store, { lead_id: a.lead_id!, key: `ktp-${step}:${a.id}:${d.step}`, reason: why, trigger: "Jalur KTP berhenti" }, now); };
+    try {
+      if (d.step === "received") {
+        // Persetujuan dicatat sebelum data kredit disentuh; bukti: id/hash pemberitahuan, id pesan KTP, kedua waktu.
+        const notice = (await store.actions()).find((x) => x.dedupe_key === noticeKey(a.lead_id!));
+        const noticeHash = (await import("node:crypto")).createHash("sha256").update(notice?.body ?? "").digest("hex");
+        await bi.recordConsent(a.lead_id, { notice_id: notice?.id ?? null, notice_hash: noticeHash, ktp_msg_id: d.msg_id, notice_at: d.notice_at, ktp_at: d.ktp_at, phone_hash: (await store.consent(a.lead_id))?.phone_hash ?? null, lead_id: a.lead_id }, new Date(now.getTime() + KTP_CONSENT_DAYS * DAY).toISOString());
+        const r = await bi.upload(a.lead_id, d.path, d.key);
+        if (!r.name && !r.dob) { await setJob(store, a, { step: "failed" }, "KTP tidak terbaca."); await reply(store, a.lead_id, "reply_ktp_unclear", { nama: firstName(c.name) }, `ktp-unclear:${a.id}`, now); continue; }
+        await setJob(store, a, { step: "awaiting_confirm", run_id: r.runId, name: r.name, dob: r.dob, nik4: r.nik4 }, "Menunggu nasabah mengonfirmasi data KTP.");
+        const dob = r.dob ? parseDob(r.dob) : null;
+        await reply(store, a.lead_id, "reply_ktp_confirm", { nama: firstName(c.name), nama_ktp: r.name ?? "(tidak terbaca)", tgl: dob ?? r.dob ?? "(tidak terbaca)", nik4: r.nik4 ?? "????" }, `ktp-confirm:${a.id}`, now);
+      } else if (d.step === "confirmed") {
+        await bi.confirm(a.lead_id, String(d.run_id), d.key + ":confirm");
+        await setJob(store, a, { step: "ready_check" }, "Data KTP terkonfirmasi; menunggu BI Checking.");
+      } else if (d.step === "ready_check") {
+        const out = await executeBiCheck(store, bi, a.lead_id, { explicit: false, recheck: false, key: d.key + ":check", actor: "agen" }, now);
+        if (out.status === "ok") await setJob(store, a, { step: "done" }, "BI Checking selesai.");
+        else if (out.status === "uncertain") await fail("BI Checking belum pasti hasilnya. Jangan diulang; rekonsiliasi di Cek SLIK.", "uncertain");
+        else if (out.status === "failed") await fail(`BI Checking gagal: ${out.message ?? "tanpa keterangan"}. Token dikembalikan bila gagal pasti.`);
+        else await setJob(store, a, { note: out.blockers?.join(" ") }, `Menunggu klik admin: ${out.blockers?.join(" ")}`);
+      }
+    } catch (e) {
+      await fail(`Langkah ${d.step} gagal: ${e instanceof Error ? e.message : "galat"}.`);
+    }
+  }
+}

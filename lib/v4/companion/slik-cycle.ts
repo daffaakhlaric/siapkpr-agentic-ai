@@ -5,6 +5,7 @@ import { draftMessage, escalateToAdmin, queueMessage } from "../agent/queue";
 import type { AgentStore } from "../agent/store";
 import { firstName, optedIn } from "../agent/tools";
 import type { Customer } from "../agent/types";
+import { executeBiCheck, type BiRunner } from "./bi-flow";
 import { biRecheck, compareSlik, graduation, slikSummaryText, toSlikSnapshot, type Graduation, type SlikComparison } from "./slik";
 
 const live = (c: Customer) => (c.state?.programs ?? []).some((p) => p.status === "active" || p.status === "completed");
@@ -18,7 +19,7 @@ export async function slikOf(store: AgentStore, c: Customer) {
   return { latest, prev, cmp: latest ? compareSlik(prev, latest, c) : null, at: snaps[0]?.at ?? null };
 }
 
-export async function slikCycle(store: AgentStore, now: Date) {
+export async function slikCycle(store: AgentStore, now: Date, bi?: BiRunner) {
   const settings = await store.settings();
   if (!settings.enabled) return;
   const today = wibDate(now);
@@ -46,13 +47,18 @@ export async function slikCycle(store: AgentStore, now: Date) {
     }
     const payoff = actions.filter((a) => a.lead_id === c.lead_id && a.dedupe_key.startsWith("payoff:")).map((a) => a.created_at).sort().at(-1) ?? null;
     const rc = biRecheck(c, { today, lastCheckAt: s.at, payoffClaimAt: payoff });
-    if (rc.due)
-      await escalateToAdmin(store, {
-        lead_id: c.lead_id,
-        key: `slik-recheck:${c.lead_id}:${rc.trigger}:${today.slice(0, 7)}`,
-        reason: rc.blockers.length ? `Usulan BI Checking ulang ditunda. ${rc.reason} ${rc.blockers.join(" ")}` : `Usulan BI Checking ulang (berbayar). ${rc.reason} Jalankan lewat Cek SLIK bila Anda setuju.`,
-        trigger: "Usulan BI Checking ulang",
-      }, now);
+    if (rc.due) {
+      const key = `slik-recheck:${c.lead_id}:${rc.trigger}:${today.slice(0, 7)}`;
+      let proposal = !actions.some((a) => a.dedupe_key === key);
+      // Pemeriksaan ulang otomatis hanya bila sakelar dinyalakan pemilik dan semua pagar lolos; selain itu usulan dengan satu klik admin.
+      if (proposal && !rc.blockers.length && bi && settings.autoBi?.enabled) {
+        const out = await executeBiCheck(store, bi, c.lead_id, { explicit: false, recheck: true, key: `recheck:${c.lead_id}:${today.slice(0, 7)}`, actor: "agen" }, now).catch(() => null);
+        if (out?.status === "ok") proposal = false, await escalateToAdmin(store, { lead_id: c.lead_id, key, reason: `BI Checking ulang otomatis selesai (${rc.reason})`, trigger: "BI Checking ulang selesai" }, now);
+        else if (out && out.status !== "blocked") proposal = false, await escalateToAdmin(store, { lead_id: c.lead_id, key, reason: `BI Checking ulang otomatis: ${out.status}. ${out.message ?? ""} Periksa di Cek SLIK; jangan diulang bila hasilnya belum pasti.`, trigger: "BI Checking ulang bermasalah" }, now);
+      }
+      if (proposal)
+        await queueMessage(store, { lead_id: c.lead_id, kind: "escalation", trigger: "Usulan BI Checking ulang", dedupe_key: key, status: "ditahan", autonomy: "usulan", reason: rc.blockers.length ? `Usulan BI Checking ulang ditunda. ${rc.reason} ${rc.blockers.join(" ")}` : `Usulan BI Checking ulang (berbayar). ${rc.reason} Tekan "Jalankan BI Checking" di Hari ini bila Anda setuju.`, body: null, data: { runnable: !rc.blockers.length, recheck: true }, recipient: "admin", reply: false, not_after: null }, now);
+    }
     if (allDone(c) && graduation(c, today, { cmp: s.cmp, at: s.at }).ready)
       await escalateToAdmin(store, { lead_id: c.lead_id, key: `graduation-ready:${c.lead_id}`, reason: "Semua kriteria lulus terpenuhi. Periksa buktinya lalu konfirmasi lulus di Hari ini.", trigger: "Siap lulus" }, now);
   }

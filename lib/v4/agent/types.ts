@@ -19,7 +19,7 @@ export type Capability =
   | "score_explain"
   | "program_update"
   | "signature_request";
-export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test" | "doc_route" | "conversation" | "opening";
+export type ActionKind = Capability | "playbook" | "playbook_approval" | "escalation" | "escalation_reply" | "manual" | "test" | "doc_route" | "conversation" | "opening" | "ktp_notice" | "ktp_job";
 export type Autonomy = "otomatis" | "usulan" | "mati";
 /** "disetujui" = siap dikirim worker; "mengirim" = sedang dikirim; "ditahan" = menunggu admin. */
 export type ActionStatus = "diusulkan" | "disetujui" | "mengirim" | "terkirim" | "ditahan" | "gagal" | "ditolak" | "dibatalkan" | "selesai";
@@ -58,6 +58,10 @@ export type Settings = {
   personaVersion: number;
   /** lead_id yang kelulusannya sudah dikonfirmasi admin; tahap `lulus`, pesan otomatis berhenti */
   graduated: string[];
+  /** teks pemberitahuan SLIK/KTP sudah disetujui legal; mati = jalur KTP otomatis tidak berjalan sama sekali */
+  slikNoticeApproved: boolean;
+  /** BI Checking (berbayar) otomatis oleh agen. Mati = agen menyiapkan semuanya lalu menunggu satu klik admin. */
+  autoBi: { enabled: boolean; perDay: number; perMonth: number };
   personaExamples: { customer: string; jennie: string }[];
   personaExamplesDraft: { customer: string; jennie: string }[] | null;
   /** jumlah pesan pembukaan yang boleh dilepas per hari */

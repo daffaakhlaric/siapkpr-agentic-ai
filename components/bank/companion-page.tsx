@@ -31,6 +31,85 @@ const isTab = (v: string | null): v is CompanionTab => companionTabs.some(([k]) 
 
 const templateLabel = (code: string) => code.replace(/_/g, " ");
 
+function BiWaiting({ rows }: { rows: any[] }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null),
+    [error, setError] = useState<string | null>(null);
+  async function run(r: any) {
+    if (!window.confirm("Jalankan BI Checking berbayar untuk nasabah ini? Token proyek akan terpotong.")) return;
+    setBusy(r.lead_id);
+    setError(null);
+    try {
+      await agentApi({ action: "bi-run", lead_id: r.lead_id, recheck: r.kind === "recheck" }, "POST");
+      await qc.invalidateQueries({ queryKey: ["agent"] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <Card title="BI Checking menunggu klik Anda" sub="Berbayar (memotong token). Agen sudah menyiapkan semuanya; satu klik menjalankannya. Pagar 30 hari, persetujuan nasabah, dan saldo token tetap diperiksa.">
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="bk-table-wrap">
+        <table className="bk-table">
+          <thead><tr><th>Nasabah</th><th>Jenis</th><th>Keterangan</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.lead_id + r.kind}>
+                <td><TextLink href={`/leads/${r.lead_id}`}>{r.name}</TextLink></td>
+                <td>{r.kind === "ktp" ? "Pemeriksaan pertama (KTP sudah dikonfirmasi)" : "Pemeriksaan ulang"}</td>
+                <td>{r.why}</td>
+                <td><Button size="sm" disabled={busy === r.lead_id} onClick={() => void run(r)}>Jalankan BI Checking</Button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+/** Dua sakelar mati bawaan: tanpa keduanya jalur KTP dan BI Checking otomatis tidak berjalan. */
+function SlikAutoCard({ settings }: { settings: { slikNoticeApproved: boolean; autoBi: { enabled: boolean; perDay: number; perMonth: number } } }) {
+  const qc = useQueryClient();
+  const [v, setV] = useState({ approved: settings.slikNoticeApproved, enabled: settings.autoBi.enabled, perDay: String(settings.autoBi.perDay), perMonth: String(settings.autoBi.perMonth) });
+  const [busy, setBusy] = useState(false),
+    [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  async function save() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await agentApi({ action: "settings", slikNoticeApproved: v.approved, autoBi: { enabled: v.enabled, perDay: Number(v.perDay), perMonth: Number(v.perMonth) } }, "POST");
+      await qc.invalidateQueries({ queryKey: ["agent"] });
+      setMsg({ tone: "success", text: "Tersimpan." });
+    } catch (e) {
+      setMsg({ tone: "error", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card title="KTP dan BI Checking otomatis" sub="Jennie meminta KTP, memproses OCR, meminta nasabah mengonfirmasi nama dan tanggal lahir, lalu menjalankan BI Checking. Keduanya mati bawaan.">
+      <label className="bk-auto-check">
+        <input type="checkbox" checked={v.approved} onChange={(e) => setV({ ...v, approved: e.target.checked })} />
+        Teks pemberitahuan SLIK sudah disetujui legal (tanpa ini jalur KTP tidak berjalan sama sekali). Teks bawaan masih sementara; periksa di Templat sebelum menyalakan.
+      </label>
+      <label className="bk-auto-check">
+        <input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} />
+        Jalankan BI Checking (berbayar) otomatis setelah KTP dikonfirmasi nasabah. Mati: agen menunggu satu klik Anda di Hari ini.
+      </label>
+      <Fields>
+        <Field label="Batas per hari"><Input type="number" min={0} max={200} value={v.perDay} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></Field>
+        <Field label="Batas per bulan"><Input type="number" min={0} max={5000} value={v.perMonth} onChange={(e) => setV({ ...v, perMonth: e.target.value })} /></Field>
+      </Fields>
+      <Notice>Pagar tetap berlaku: persetujuan nasabah, satu pemeriksaan per nasabah per 30 hari, saldo token, dan hasil yang belum pasti tidak pernah diulang otomatis. Batas dihitung dari seluruh BI Checking organisasi.</Notice>
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <div><Button size="sm" disabled={busy} onClick={() => void save()}>Simpan</Button></div>
+    </Card>
+  );
+}
+
 function GraduationCard({ rows }: { rows: any[] }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null),
@@ -259,6 +338,7 @@ function Body({ tab }: { tab: CompanionTab }) {
           {c?.docsPending > 0 && <Notice tone="warn"><b>{c.docsPending} berkas WhatsApp menunggu dipetakan.</b> <TextLink href="/operations/companion?tab=dokumen">Buka Dokumen masuk</TextLink></Notice>}
           <AgentToday d={o} />
           {c?.letters?.length > 0 && <LettersToDo rows={c.letters} />}
+          {c?.biWaiting?.length > 0 && <BiWaiting rows={c.biWaiting} />}
           {c?.graduation?.length > 0 && <GraduationCard rows={c.graduation} />}
           {c?.planned && <Planned rows={c.planned} />}
           <AgentHistory d={o} />
@@ -301,6 +381,7 @@ function Body({ tab }: { tab: CompanionTab }) {
           <AgentSwitch d={o} />
           <AiCard />
           <ConversationAi settings={o.settings} />
+          <SlikAutoCard key={JSON.stringify([o.settings.slikNoticeApproved, o.settings.autoBi])} settings={o.settings} />
           <AutomationGate state={automation}>{(data, send) => <Guardrails key={JSON.stringify(data.settings)} data={data} send={send} />}</AutomationGate>
         </>
       )}
