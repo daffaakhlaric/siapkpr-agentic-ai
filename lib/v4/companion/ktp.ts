@@ -1,7 +1,7 @@
 // Jalur KTP otomatis (Fase 3B langkah 3-4): pemberitahuan SLIK, KTP diterima SETELAH pemberitahuan = persetujuan,
 // OCR, konfirmasi nama dan tanggal lahir oleh nasabah, lalu BI Checking lewat pagar biaya.
 // Semua mati sampai pemilik menyalakan slikNoticeApproved (legal). Pemeriksaan berbayar hanya lewat executeBiCheck.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { wibDate } from "../agent/policy";
 import { draftMessage, escalateToAdmin, queueMessage } from "../agent/queue";
 import type { AgentStore } from "../agent/store";
@@ -13,6 +13,11 @@ import { executeBiCheck, type BiRunner } from "./bi-flow";
 import { parseDob } from "./opening";
 
 export const KTP_CONSENT_DAYS = 180;
+/** Kunci permintaan turunan yang tetap berformat UUID (SkorPintar mewajibkan UUID) dan stabil untuk pekerjaan yang sama, jadi aman diulang. */
+export function subKey(key: string, part: string) {
+  const h = createHash("sha256").update(`${key}:${part}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 export type JobStep = "received" | "awaiting_confirm" | "confirmed" | "ready_check" | "done" | "failed" | "uncertain";
 export type JobData = { step: JobStep; path: string; msg_id: string; notice_at: string; ktp_at: string; key: string; run_id?: string; name?: string | null; dob?: string | null; nik4?: string | null; note?: string };
 
@@ -179,10 +184,10 @@ export async function ktpPipeline(store: AgentStore, now: Date, bi?: BiRunner) {
         const dob = r.dob ? parseDob(r.dob) : null;
         await reply(store, a.lead_id, "reply_ktp_confirm", { nama: firstName(c.name), nama_ktp: r.name ?? "(tidak terbaca)", tgl: /^\d{4}-\d{2}-\d{2}$/.test(String(dob ?? r.dob)) ? tanggal(String(dob ?? r.dob)) : dob ?? r.dob ?? "(tidak terbaca)", nik4: r.nik4 ?? "????" }, `ktp-confirm:${a.id}`, now);
       } else if (d.step === "confirmed") {
-        await bi.confirm(a.lead_id, String(d.run_id), d.key + ":confirm");
+        await bi.confirm(a.lead_id, String(d.run_id), subKey(d.key, "confirm"));
         await setJob(store, a, { step: "ready_check" }, "Data KTP terkonfirmasi; menunggu BI Checking.");
       } else if (d.step === "ready_check") {
-        const out = await executeBiCheck(store, bi, a.lead_id, { explicit: false, recheck: false, key: d.key + ":check", actor: "agen" }, now);
+        const out = await executeBiCheck(store, bi, a.lead_id, { explicit: false, recheck: false, key: subKey(d.key, "check"), actor: "agen" }, now);
         if (out.status === "ok") await setJob(store, a, { step: "done" }, "BI Checking selesai.");
         else if (out.status === "uncertain") await fail("BI Checking belum pasti hasilnya. Jangan diulang; rekonsiliasi di Cek SLIK.", "uncertain");
         else if (out.status === "failed") await fail(`BI Checking gagal: ${out.message ?? "tanpa keterangan"}. Token dikembalikan bila gagal pasti.`);

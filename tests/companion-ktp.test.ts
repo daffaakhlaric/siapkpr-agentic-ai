@@ -144,3 +144,12 @@ test("tanpa akun agen (bi kosong) KTP yang diterima tidak diam: admin diberi tah
   assert.equal(store.actionRows.filter((a) => a.dedupe_key === "ktp-no-agent:l1").length, 1);
   assert.match(store.actionRows.find((a) => a.dedupe_key === "ktp-no-agent:l1")!.reason!, /WA_AGENT_USER_ID/);
 });
+
+test("kunci permintaan turunan berformat UUID dan stabil (SkorPintar mewajibkan UUID)", async () => {
+  const { subKey } = await import("../lib/v4/companion/ktp");
+  const { z } = await import("zod");
+  const key = "8ade6091-cd9b-4cc2-8423-27a0bf058982";
+  for (const part of ["confirm", "check"]) assert.equal(z.uuid().safeParse(subKey(key, part)).success, true);
+  assert.equal(subKey(key, "confirm"), subKey(key, "confirm"));
+  assert.notEqual(subKey(key, "confirm"), subKey(key, "check"));
+});
