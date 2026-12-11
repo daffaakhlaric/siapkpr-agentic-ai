@@ -44,9 +44,17 @@ export function triggerKey(p: Playbook, c: Customer, x: Pick<Context, "today" | 
   const programs = c.state?.programs ?? [];
   const id = `${p.code}:${c.lead_id}`;
   switch (t.type) {
-    case "dokumen_kurang":
-      // Dibatasi 30 hari supaya pengajuan lama tidak ditagih serentak saat playbook dinyalakan.
-      return age !== null && age >= t.days && age <= 30 && !programs.length && missingDocuments(c, x.today, true).length ? `docs:${id}` : null;
+    case "dokumen_kurang": {
+      if (!missingDocuments(c, x.today, true).length) return null;
+      // Tahap berjalan: dokumen bulanan yang kurang (mis. rekening koran) ditagih t.days hari setelah program aktif,
+      // satu kejadian per bulan supaya tidak ditagih ganda.
+      const activeSince = programs.filter((g) => g.status === "active").map((g) => g.activated_at ?? g.created_at).sort().at(-1);
+      if (activeSince) return daysBetween(wibDate(new Date(activeSince)), x.today) >= t.days ? `docs:${id}:${x.today.slice(0, 7)}` : null;
+      // Program selesai: tidak ditagih. Tahap onboarding (tanpa program atau baru draf): dibatasi 30 hari supaya
+      // pengajuan lama tidak ditagih serentak saat playbook dinyalakan.
+      if (programs.some((g) => g.status !== "draft")) return null;
+      return age !== null && age >= t.days && age <= 30 ? `docs:${id}` : null;
+    }
     case "pengajuan_baru":
       return age !== null && age <= 3 && !programs.length ? `new:${id}` : null;
     case "setoran_telat":

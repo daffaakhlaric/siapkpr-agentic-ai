@@ -62,8 +62,7 @@ const ownGroups: [string | null, OwnItem[]][] = [
   ]],
   ["OTOMATISASI", [
     { href: "/operations/inbox", label: "Inbox", icon: Inbox, count: (_, a) => a?.inbox ?? null },
-    { href: "/operations/automation", label: "Pusat otomasi", icon: Zap },
-    { href: "/operations/agent", label: "Agen AI", icon: Bot, count: (_, a) => a?.waiting ?? null },
+    { href: "/operations/companion", label: "Agen pendamping", icon: Bot, count: (_, a) => a?.waiting ?? null },
     { href: "/operations/whatsapp", label: "WhatsApp", icon: MessageCircle },
   ]],
 ];

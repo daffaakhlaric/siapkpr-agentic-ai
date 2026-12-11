@@ -111,7 +111,7 @@ export function AdminDashboardView({ d, period }: { d: AdminDashboardData; perio
       <div className="bk-grid c2" style={{ alignItems: "start" }}>
         <Card title="Perlu tindakan hari ini" sub="Dihitung dari data nasabah, urut dari yang paling mendesak">
           {priorities === null ? (
-            <Empty title="Prioritas harian tidak tersedia">Nyalakan kemampuan prioritas harian di <TextLink href="/operations/agent">Agen AI</TextLink>.</Empty>
+            <Empty title="Prioritas harian tidak tersedia">Nyalakan kemampuan prioritas harian di <TextLink href="/operations/companion?tab=aturan">Agen pendamping</TextLink>.</Empty>
           ) : !priorities.length ? (
             <Empty title="Tidak ada yang mendesak" />
           ) : (

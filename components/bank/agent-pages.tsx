@@ -47,7 +47,7 @@ const kindLabel: Record<string, string> = {
   saving_reminder: "Pengingat setoran", monthly_summary: "Resume bulanan", milestone_reminder: "Pengingat tugas milestone", payment_proof: "Bukti bayar masuk", rescore_news: "Kabar hasil rescore",
   consent_renewal: "Perpanjang persetujuan", silent_followup: "Follow up nasabah diam", answer_question: "Jawab pertanyaan", late_risk: "Risiko telat", admin_digest: "Ringkasan harian",
   program_update: "Kabar program", signature_request: "Surat pernyataan", playbook: "Playbook", playbook_approval: "Persetujuan playbook",
-  escalation: "Eskalasi", escalation_reply: "Balasan eskalasi", manual: "Pesan admin", test: "Pesan uji",
+  escalation: "Eskalasi", escalation_reply: "Balasan eskalasi", manual: "Pesan admin", test: "Pesan uji", doc_route: "Berkas WhatsApp", conversation: "Jawaban agen",
 };
 const Status = ({ value }: { value: string }) => <Badge tone={statusLabel[value]?.[1] ?? "grey"}>{statusLabel[value]?.[0] ?? value}</Badge>;
 const NotMigrated = ({ message }: { message: string }) => <Notice tone="warn">{message} Setelah itu halaman ini aktif. Tidak ada pesan yang dikirim.</Notice>;
@@ -83,108 +83,110 @@ function Proposal({ a, showName = true }: { a: any; showName?: boolean }) {
   );
 }
 
-export function AgentPage() {
-  const q = useAgent({ resource: "overview" }, { refetchInterval: 30_000 });
-  const { act, busy, error } = useAct();
-  const d = q.data;
+/** Ringkasan, prioritas, peringatan dini, dan eskalasi: apa yang perlu admin hari ini. */
+export function AgentToday({ d }: { d: any }) {
   return (
-    <Sheet>
-      <PageHeader
-        title="Agen AI follow up nasabah"
-        desc="Agen mengingatkan setoran dan tugas milestone, mengirim resume bulanan lewat WhatsApp, dan menyerahkan ke admin bila perlu. Angka selalu diambil dari database."
-        actions={
-          <>
-            <Button variant="secondary" href="/operations/simulator">Simulasi chat</Button>
-            <Button variant="secondary" href="/operations/whatsapp">Integrasi WhatsApp</Button>
-          </>
-        }
-      />
-      <QueryState q={q} />
-      {d && !d.migrated && <NotMigrated message={d.message} />}
-      {d?.migrated && (
-        <>
-          <Notice tone={d.settings.enabled ? "success" : "warn"}>
-            <b>{d.settings.enabled ? "Agen aktif." : "Agen mati."}</b> {d.settings.enabled ? "Pesan otomatis mengikuti kebijakan di bawah." : "Tidak ada pesan otomatis yang direncanakan atau dikirim."}{" "}
-            <button className="bk-link" disabled={busy} onClick={() => act({ action: "settings", enabled: !d.settings.enabled })}>{d.settings.enabled ? "Matikan agen" : "Nyalakan agen"}</button>
-          </Notice>
-          {error && <Notice tone="error">{error}</Notice>}
-          <Grid cols={4}>
-            <Stat label="Pesan terkirim" value={fmtNum(d.stats.sent)} note="30 hari terakhir" />
-            <Stat label="Dibalas nasabah" value={d.stats.replyRate === null ? "—" : d.stats.replyRate + "%"} note="dari nasabah yang dikirimi" />
-            <Stat label="Bukti bayar divalidasi" value={fmtNum(d.stats.proofs)} note={`${d.stats.proofsWaiting} perlu dicek`} />
-            <Stat label="Dieskalasi ke admin" value={fmtNum(d.stats.escalations)} note={`${d.stats.escalationsOpen} belum ditangani`} />
-          </Grid>
-          <AiCard />
-          {(d.priorities || d.warnings) && (
-            <Grid cols={2}>
-              {d.priorities && (
-                <Card title="Prioritas hari ini" sub="Lima nasabah paling perlu ditangani">
-                  {d.priorities.length ? d.priorities.map((p: any) => (
-                    <div key={p.lead_id} className="bk-proposal"><TextLink href={`/leads/${p.lead_id}`}>{p.name}</TextLink><p className="bk-sub">{p.reason}</p></div>
-                  )) : <Empty title="Tidak ada yang mendesak" />}
-                </Card>
-              )}
-              {d.warnings && (
-                <Card title="Peringatan dini" sub="Berisiko putus; tidak pernah dikirim ke nasabah">
-                  {d.warnings.length ? d.warnings.map((w: any) => (
-                    <div key={w.lead_id} className="bk-proposal">
-                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}><TextLink href={`/leads/${w.lead_id}`}>{w.name}</TextLink><Badge tone={w.level === "Tinggi" ? "red" : "amber"}>{w.level}</Badge></div>
-                      <p className="bk-sub">{w.reasons.join("; ")}</p>
-                    </div>
-                  )) : <Empty title="Tidak ada tanda risiko" />}
-                </Card>
-              )}
-            </Grid>
-          )}
-          {d.escalations.length > 0 && (
-            <Card title="Perlu ditangani admin" sub="Eskalasi dan tanda risiko">
-              {d.escalations.map((a: any) => <Proposal key={a.id} a={a} />)}
+    <>
+      <Grid cols={4}>
+        <Stat label="Pesan terkirim" value={fmtNum(d.stats.sent)} note="30 hari terakhir" />
+        <Stat label="Dibalas nasabah" value={d.stats.replyRate === null ? "—" : d.stats.replyRate + "%"} note="dari nasabah yang dikirimi" />
+        <Stat label="Bukti bayar divalidasi" value={fmtNum(d.stats.proofs)} note={`${d.stats.proofsWaiting} perlu dicek`} />
+        <Stat label="Dieskalasi ke admin" value={fmtNum(d.stats.escalations)} note={`${d.stats.escalationsOpen} belum ditangani`} />
+      </Grid>
+      {d.escalations.length > 0 && (
+        <Card title="Perlu ditangani admin" sub="Eskalasi dan tanda risiko">
+          {d.escalations.map((a: any) => <Proposal key={a.id} a={a} />)}
+        </Card>
+      )}
+      {(d.priorities || d.warnings) && (
+        <Grid cols={2}>
+          {d.priorities && (
+            <Card title="Prioritas hari ini" sub="Lima nasabah paling perlu ditangani">
+              {d.priorities.length ? d.priorities.map((p: any) => (
+                <div key={p.lead_id} className="bk-proposal"><TextLink href={`/leads/${p.lead_id}`}>{p.name}</TextLink><p className="bk-sub">{p.reason}</p></div>
+              )) : <Empty title="Tidak ada yang mendesak" />}
             </Card>
           )}
-          {/* Tanpa antrean persetujuan (keputusan 10 Des 2026): semua kemampuan berjalan otomatis, cukup dinyalakan atau dimatikan. */}
-          <Card title="Kemampuan agen" sub="Semua berjalan otomatis tanpa antrean persetujuan. Matikan yang tidak dipakai. Alur bertahap diatur di Pusat otomasi.">
-            <div className="bk-table-wrap">
-              <table className="bk-table">
-                <thead><tr><th>Kemampuan</th><th>Pemicu</th><th>Otonomi</th><th>Aktif</th></tr></thead>
-                <tbody>
-                  {d.capabilities.map((c: any) => (
-                    <tr key={c.kind}>
-                      <td><b>{c.label}</b></td>
-                      <td>{c.trigger}</td>
-                      <td style={{ minWidth: 150 }}>
-                        {c.fixed ? <span className="bk-sub">{c.fixed}</span> : <Select aria-label={`Otonomi ${c.label}`} value={c.autonomy} placeholder={null as any} disabled={busy} onChange={(autonomy) => act({ action: "policy", kind: c.kind, active: c.active, autonomy })} options={[["otomatis", "Otomatis"], ["mati", "Mati"]]} />}
-                      </td>
-                      <td>{c.fixed ? "Selalu" : <Check checked={c.active} disabled={busy} onChange={(active) => act({ action: "policy", kind: c.kind, active, autonomy: c.autonomy })}><span className="bk-sr">{c.label}</span></Check>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-          <Card title="Riwayat tindakan agen" sub="Tercatat di audit agen">
-            {!d.history.length ? (
-              <Empty title="Belum ada tindakan" />
-            ) : (
-              <div className="bk-table-wrap">
-                <table className="bk-table">
-                  <thead><tr><th>Waktu</th><th>Nasabah</th><th>Tindakan</th><th>Hasil</th></tr></thead>
-                  <tbody>
-                    {d.history.map((a: any) => (
-                      <tr key={a.id}>
-                        <td>{fmtWhen(a.sent_at || a.created_at)}</td>
-                        <td>{a.name}</td>
-                        <td>{kindLabel[a.kind] ?? a.kind}<small>{a.trigger}</small></td>
-                        <td><Status value={a.status} />{a.reason && <small>{a.reason}</small>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-        </>
+          {d.warnings && (
+            <Card title="Peringatan dini" sub="Berisiko putus; tidak pernah dikirim ke nasabah">
+              {d.warnings.length ? d.warnings.map((w: any) => (
+                <div key={w.lead_id} className="bk-proposal">
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}><TextLink href={`/leads/${w.lead_id}`}>{w.name}</TextLink><Badge tone={w.level === "Tinggi" ? "red" : "amber"}>{w.level}</Badge></div>
+                  <p className="bk-sub">{w.reasons.join("; ")}</p>
+                </div>
+              )) : <Empty title="Tidak ada tanda risiko" />}
+            </Card>
+          )}
+        </Grid>
       )}
-    </Sheet>
+    </>
+  );
+}
+
+/** Tanpa antrean persetujuan (keputusan 10 Des 2026): semua kemampuan berjalan otomatis, cukup dinyalakan atau dimatikan. */
+export function AgentCapabilities({ d }: { d: any }) {
+  const { act, busy, error } = useAct();
+  return (
+    <Card title="Kemampuan" sub="Siklus pendamping. Semua berjalan otomatis tanpa antrean persetujuan; matikan yang tidak dipakai.">
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="bk-table-wrap">
+        <table className="bk-table">
+          <thead><tr><th>Kemampuan</th><th>Pemicu</th><th>Otonomi</th><th>Aktif</th></tr></thead>
+          <tbody>
+            {d.capabilities.map((c: any) => (
+              <tr key={c.kind}>
+                <td><b>{c.label}</b></td>
+                <td>{c.trigger}</td>
+                <td style={{ minWidth: 150 }}>
+                  {c.fixed ? <span className="bk-sub">{c.fixed}</span> : <Select aria-label={`Otonomi ${c.label}`} value={c.autonomy} placeholder={null as any} disabled={busy} onChange={(autonomy) => act({ action: "policy", kind: c.kind, active: c.active, autonomy })} options={[["otomatis", "Otomatis"], ["mati", "Mati"]]} />}
+                </td>
+                <td>{c.fixed ? "Selalu" : <Check checked={c.active} disabled={busy} onChange={(active) => act({ action: "policy", kind: c.kind, active, autonomy: c.autonomy })}><span className="bk-sr">{c.label}</span></Check>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+export function AgentHistory({ d }: { d: any }) {
+  return (
+    <Card title="Riwayat tindakan agen" sub="Tercatat di audit agen">
+      {!d.history.length ? (
+        <Empty title="Belum ada tindakan" />
+      ) : (
+        <div className="bk-table-wrap">
+          <table className="bk-table">
+            <thead><tr><th>Waktu</th><th>Nasabah</th><th>Tindakan</th><th>Hasil</th></tr></thead>
+            <tbody>
+              {d.history.map((a: any) => (
+                <tr key={a.id}>
+                  <td>{fmtWhen(a.sent_at || a.created_at)}</td>
+                  <td>{a.name}</td>
+                  <td>{kindLabel[a.kind] ?? a.kind}<small>{a.trigger}</small></td>
+                  <td><Status value={a.status} />{a.reason && <small>{a.reason}</small>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Sakelar utama agen. */
+export function AgentSwitch({ d }: { d: any }) {
+  const { act, busy, error } = useAct();
+  return (
+    <>
+      <Notice tone={d.settings.enabled ? "success" : "warn"}>
+        <b>{d.settings.enabled ? "Agen aktif." : "Agen mati."}</b> {d.settings.enabled ? "Pesan otomatis mengikuti kebijakan di tab Aturan." : "Tidak ada pesan otomatis yang direncanakan atau dikirim."}{" "}
+        <button className="bk-link" disabled={busy} onClick={() => act({ action: "settings", enabled: !d.settings.enabled })}>{d.settings.enabled ? "Matikan agen" : "Nyalakan agen"}</button>
+      </Notice>
+      {error && <Notice tone="error">{error}</Notice>}
+    </>
   );
 }
 
@@ -218,7 +220,7 @@ function LinkPanel({ worker, transport }: { worker: any; transport: string }) {
 }
 
 /** Kunci API dan model untuk agen: dipakai langsung oleh worker di lokal maupun server, tanpa mengubah env. */
-function AiCard() {
+export function AiCard() {
   const q = useAgent<any>({ resource: "ai" });
   const { act, busy, error } = useAct();
   const [v, setV] = useState<{ base_url: string; model: string; key: string } | null>(null);
@@ -289,31 +291,6 @@ function AiCard() {
   );
 }
 
-function LimitsForm({ settings }: { settings: any }) {
-  const { act, busy, error } = useAct();
-  const [v, setV] = useState({ perMinute: String(settings.perMinute), perDay: String(settings.perDay), coldPerDay: String(settings.coldPerDay), quietStart: settings.quietStart, quietEnd: settings.quietEnd, summaryDay: String(settings.summaryDay), riskMedium: String(settings.riskMedium), riskHigh: String(settings.riskHigh) });
-  const field = (key: keyof typeof v, label: string, type = "number") => (
-    <Field label={label}><Input type={type} value={v[key]} onChange={(e) => setV({ ...v, [key]: e.target.value })} /></Field>
-  );
-  return (
-    <Card title="Batas laju dan keamanan" sub={`Jeda acak antar pesan ${settings.jitterMin} sampai ${settings.jitterMax} detik`}>
-      <Fields>
-        {field("perMinute", "Maks pesan per menit")}
-        {field("perDay", "Maks pesan per hari")}
-        {field("coldPerDay", "Maks per hari ke nomor yang belum pernah membalas")}
-        {field("summaryDay", "Tanggal resume bulanan")}
-        {field("quietStart", "Jam senyap mulai (WIB)", "time")}
-        {field("quietEnd", "Jam senyap selesai (WIB)", "time")}
-        {field("riskMedium", "Ambang risiko Sedang (poin)")}
-        {field("riskHigh", "Ambang risiko Tinggi (poin)")}
-      </Fields>
-      {error && <Notice tone="error">{error}</Notice>}
-      <Button size="sm" disabled={busy} onClick={() => act({ action: "settings", perMinute: Number(v.perMinute), perDay: Number(v.perDay), coldPerDay: Number(v.coldPerDay), summaryDay: Number(v.summaryDay), quietStart: v.quietStart, quietEnd: v.quietEnd, riskMedium: Number(v.riskMedium), riskHigh: Number(v.riskHigh) })}>Simpan batas</Button>
-      <p className="bk-sub">Pesan hanya ke nasabah yang sudah opt-in. Balasan STOP mematikan semua pesan otomatis.</p>
-    </Card>
-  );
-}
-
 export function WhatsAppPage() {
   const q = useAgent({ resource: "whatsapp" }, { refetchInterval: 5000 });
   const { act, busy, error } = useAct();
@@ -357,7 +334,7 @@ export function WhatsAppPage() {
               {d.coverage.shared > 0 && <Notice tone="warn">{d.coverage.shared} nasabah memakai nomor yang sama dengan nasabah lain. Periksa datanya: pengingat mereka masuk ke satu nomor.</Notice>}
             </Card>
           </Grid>
-          <LimitsForm settings={d.settings} />
+          <Notice>Batas pesan, jam senyap, dan mode agen ada di <TextLink href="/operations/companion?tab=pengaturan">Agen pendamping, tab Pengaturan</TextLink>. Halaman ini hanya untuk koneksi WhatsApp.</Notice>
           <Card title="Templat pesan" sub="Pratinjau dengan data contoh">
             {d.templates.map((t: any) => (
               <div key={t.code} className="bk-proposal">
@@ -455,6 +432,18 @@ export function ConversationTab({ id, canWrite }: { id: string; canWrite: boolea
           )}
         </div>
       </Grid>
+      {d.traces?.length > 0 && (
+        <Card title="Jejak agen" sub="Apa yang dibaca dan alat yang dipakai agen untuk nasabah ini; berkas yang dipetakan dan jawaban percakapan">
+          <ul className="bk-doc-list">
+            {d.traces.map((t: any) => (
+              <li key={t.id} className="bk-doc-item">
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}><b>{t.title}</b><span className="bk-sub">{fmtWhen(t.at)}</span></div>
+                <p className="bk-sub">{t.detail}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {d.pending.length > 0 && (
         <Card title="Pesan agen yang menunggu" sub="Untuk nasabah ini">
           {d.pending.map((a: any) => (a.status === "disetujui" ? <p key={a.id} className="bk-sub">{kindLabel[a.kind] ?? a.kind}: di antrean kirim.</p> : <Proposal key={a.id} a={a} showName={false} />))}

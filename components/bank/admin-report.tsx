@@ -87,7 +87,7 @@ function ImpactCard({ impact }: { impact: Impact }) {
     <section className="bk-card" aria-label="Dampak otomasi">
       <div>
         <h2 className="bk-h2">Dampak otomasi</h2>
-        <p className="bk-sub">Ukuran manfaat agen AI pada periode ini. <Link className="bk-link" href="/operations/automation">Buka Pusat otomasi</Link></p>
+        <p className="bk-sub">Ukuran manfaat agen AI pada periode ini. <Link className="bk-link" href="/operations/companion?tab=kinerja">Buka Agen pendamping</Link></p>
       </div>
       <div className="bk-rep-impact">
         {tiles.map(([value, label, note]) => (

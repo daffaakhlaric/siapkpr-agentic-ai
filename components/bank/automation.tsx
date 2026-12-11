@@ -75,14 +75,14 @@ function Proposal({ a, send, canEdit }: { a: QueueItem; send: Send; canEdit: boo
   );
 }
 
-function Guardrails({ data, send }: { data: AutomationData; send: Send }) {
+export function Guardrails({ data, send }: { data: AutomationData; send: Send }) {
   const s = data.settings;
-  const [form, setForm] = useState({ perDay: String(s.perDay), quietStart: s.quietStart, quietEnd: s.quietEnd, manualMinutes: String(s.manualMinutes), payday: String(s.payday), holidays: s.holidays.join(", ") }),
+  const [form, setForm] = useState({ perMinute: String(s.perMinute), perDay: String(s.perDay), coldPerDay: String(s.coldPerDay), summaryDay: String(s.summaryDay), riskMedium: String(s.riskMedium), riskHigh: String(s.riskHigh), quietStart: s.quietStart, quietEnd: s.quietEnd, manualMinutes: String(s.manualMinutes), payday: String(s.payday), holidays: s.holidays.join(", ") }),
     [confirm, setConfirm] = useState(false);
   const field = (key: keyof typeof form) => ({ value: form[key], disabled: !data.canEdit, onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value }), "aria-label": key });
   const modes = [["normal", "Normal"], ["simulasi", "Simulasi"], ["bayangan", "Bayangan"]] as const;
   return (
-    <Card title="Pagar pengaman" sub="Batas yang tidak bisa dilewati agen">
+    <Card title="Batas dan pagar pengaman" sub={`Batas yang tidak bisa dilewati agen. Jeda acak antar pesan ${s.jitterMin} sampai ${s.jitterMax} detik.`}>
       <div className="bk-auto-mode">
         <span>Mode agen</span>
         <span role="group" aria-label="Mode agen">
@@ -93,7 +93,12 @@ function Guardrails({ data, send }: { data: AutomationData; send: Send }) {
       </div>
       <p className="bk-sub">{s.mode === "simulasi" ? "Simulasi: semua dicatat seperti biasa, tidak ada yang dikirim." : s.mode === "bayangan" ? "Bayangan: agen hanya mencatat apa yang akan dilakukan; admin bekerja seperti biasa." : "Normal: pesan otomatis dikirim sesuai otonomi tiap playbook."}</p>
       <div className="bk-auto-form">
-        <Field label="Batas pesan per hari"><Input type="number" min={1} max={2000} {...field("perDay")} /></Field>
+        <Field label="Maks pesan per menit"><Input type="number" min={1} max={30} {...field("perMinute")} /></Field>
+        <Field label="Maks pesan per hari"><Input type="number" min={1} max={2000} {...field("perDay")} /></Field>
+        <Field label="Maks per hari ke nomor yang belum pernah membalas"><Input type="number" min={0} max={200} {...field("coldPerDay")} /></Field>
+        <Field label="Tanggal resume bulanan"><Input type="number" min={1} max={28} {...field("summaryDay")} /></Field>
+        <Field label="Ambang risiko Sedang (poin)"><Input type="number" min={1} max={20} {...field("riskMedium")} /></Field>
+        <Field label="Ambang risiko Tinggi (poin)"><Input type="number" min={1} max={30} {...field("riskHigh")} /></Field>
         <Field label="Jam tenang mulai (WIB)"><Input type="time" {...field("quietStart")} /></Field>
         <Field label="Jam tenang selesai"><Input type="time" {...field("quietEnd")} /></Field>
         <Field label="Menit manual per tindakan" help="Untuk perkiraan jam dihemat"><Input type="number" min={1} max={120} {...field("manualMinutes")} /></Field>
@@ -104,7 +109,7 @@ function Guardrails({ data, send }: { data: AutomationData; send: Send }) {
         <input type="checkbox" checked={s.smartSend} disabled={!data.canEdit} onChange={(e) => void send("agent", { action: "settings", smartSend: e.target.checked })} />
         Jam kirim cerdas (jam dari kebiasaan membalas, hindari libur dan gajian)
       </label>
-      {data.canEdit && <Button variant="secondary" onClick={() => void send("agent", { action: "settings", perDay: Number(form.perDay), quietStart: form.quietStart, quietEnd: form.quietEnd, manualMinutes: Number(form.manualMinutes), payday: Number(form.payday), holidays: form.holidays.split(/[\s,;]+/).filter(Boolean) })}>Simpan batas</Button>}
+      {data.canEdit && <Button variant="secondary" onClick={() => void send("agent", { action: "settings", perMinute: Number(form.perMinute), perDay: Number(form.perDay), coldPerDay: Number(form.coldPerDay), summaryDay: Number(form.summaryDay), riskMedium: Number(form.riskMedium), riskHigh: Number(form.riskHigh), quietStart: form.quietStart, quietEnd: form.quietEnd, manualMinutes: Number(form.manualMinutes), payday: Number(form.payday), holidays: form.holidays.split(/[\s,;]+/).filter(Boolean) })}>Simpan batas</Button>}
       <dl className="bk-rep-list">
         <div><dt>Tindakan keuangan</dt><dd><b>Di luar lima cek, selalu admin</b></dd></div>
         <div><dt>Pesan tanpa opt-in</dt><dd><b>Diblokir</b></dd></div>
@@ -129,32 +134,26 @@ function Guardrails({ data, send }: { data: AutomationData; send: Send }) {
   );
 }
 
-export function AutomationView({ data, send }: { data: AutomationData; send: Send }) {
+/** Aturan agen pendamping: playbook tambahan di atas siklus, dan koreksi admin. Batas dan pagar ada di tab Pengaturan. */
+export function AutomationRules({ data, send }: { data: AutomationData; send: Send }) {
   const [selected, setSelected] = useState("pemulihan"),
     [editing, setEditing] = useState<Playbook | "new" | null>(null);
   const k = data.cards;
   const book = data.books.find((b) => b.code === selected) ?? data.books[0];
   const editable = (b: (typeof data.books)[number]) => data.canEdit && (data.migrated || !!b.handledBy);
+  /** Playbook gabungan (onboarding + penagihan dokumen) diatur sebagai satu, tetapi tersimpan per kode. */
+  const sendAll = (b: (typeof data.books)[number], body: Record<string, unknown>) => Promise.all(b.members.map((code) => send("automation", { ...body, code })));
   const stats: [string, string, string, string?][] = [
     ["Playbook aktif", fmtNum(k.active), `${k.automatic} otomatis, ${k.proposal} butuh persetujuan, ${k.inactive} nonaktif`],
     ["Tindakan 30 hari", fmtNum(k.actions), k.success === null ? "Belum ada pesan otomatis" : `${k.success}% berhasil tanpa campur tangan`],
     ["Waktu admin dihemat", `${k.hoursSaved.toLocaleString("id-ID")} jam`, "perkiraan 30 hari dibanding manual", "green"],
   ];
   return (
-    <Sheet className="bk-rep">
-      <header className="bk-head">
-        <div>
-          <span className="bk-eyebrow">Operasional SiapKPR</span>
-          <h1>Pusat otomasi</h1>
-          <p>Atur alur yang dikerjakan agen sendiri (tanpa antrean persetujuan) dan pantau hasilnya.</p>
-        </div>
-        <div className="bk-head-actions">
-          <Button variant="secondary" href="/operations/agent">Riwayat tindakan</Button>
-          {data.canEdit && data.migrated && <Button onClick={() => setEditing("new")}>+ Playbook baru</Button>}
-        </div>
-      </header>
-      {!data.migrated && <Notice tone="warn">Tabel playbook belum dibuat (migrasi 202612110001). Pengingat setoran, validasi bukti, dan resume bulanan tetap berjalan; empat playbook lain belum aktif.</Notice>}
-      {!data.settings.enabled && <Notice tone="warn">Agen sedang mati. Playbook tidak berjalan sampai dinyalakan di Pagar pengaman.</Notice>}
+    <div className="bk-rep" style={{ display: "grid", gap: 16 }}>
+      <Notice>Siklus pendamping (pengingat setoran, validasi bukti, resume bulanan, surat, dan tagihan milestone) berjalan otomatis dan diatur di kartu <b>Kemampuan</b>. Di sini hanya <b>aturan tambahan</b> di atas siklus.</Notice>
+      {data.canEdit && data.migrated && <div><Button onClick={() => setEditing("new")}>+ Aturan tambahan baru</Button></div>}
+      {!data.migrated && <Notice tone="warn">Tabel playbook belum dibuat (migrasi 202612110001). Siklus pendamping tetap berjalan; aturan tambahan belum aktif.</Notice>}
+      {!data.settings.enabled && <Notice tone="warn">Agen sedang mati. Aturan tidak berjalan sampai dinyalakan di tab Pengaturan.</Notice>}
 
       <div className="bk-auto-stats">
         {stats.map(([label, value, note, tone]) => (
@@ -178,7 +177,7 @@ export function AutomationView({ data, send }: { data: AutomationData; send: Sen
                     <small>Pemicu: {b.triggerText}</small>
                   </th>
                   <td onClick={(e) => e.stopPropagation()}>
-                    <select className={"bk-auto-level " + b.autonomy} aria-label={`Otonomi ${b.name}`} value={b.autonomy} disabled={!editable(b)} onChange={(e) => void send("automation", { action: "autonomy", code: b.code, autonomy: e.target.value })}>
+                    <select className={"bk-auto-level " + b.autonomy} aria-label={`Otonomi ${b.name}`} value={b.autonomy} disabled={!editable(b)} onChange={(e) => void sendAll(b, { action: "autonomy", autonomy: e.target.value })}>
                       <option value="otomatis">Otomatis</option>
                       <option value="mati">Mati</option>
                     </select>
@@ -188,7 +187,7 @@ export function AutomationView({ data, send }: { data: AutomationData; send: Sen
                   <td onClick={(e) => e.stopPropagation()}>
                     {(() => {
                       const on = b.active && b.autonomy !== "mati" && (data.migrated || !!b.handledBy);
-                      return <button type="button" role="switch" aria-checked={on} aria-label={`Aktifkan ${b.name}`} className={"bk-switch" + (on ? " on" : "")} disabled={!editable(b)} onClick={() => void send("automation", { action: "toggle", code: b.code, active: !on })}><span>{on ? "Ya" : "Tidak"}</span></button>;
+                      return <button type="button" role="switch" aria-checked={on} aria-label={`Aktifkan ${b.name}`} className={"bk-switch" + (on ? " on" : "")} disabled={!editable(b)} onClick={() => void sendAll(b, { action: "toggle", active: !on })}><span>{on ? "Ya" : "Tidak"}</span></button>;
                     })()}
                   </td>
                 </tr>
@@ -199,18 +198,23 @@ export function AutomationView({ data, send }: { data: AutomationData; send: Sen
       </Card>
 
       {book && (
-        <Card title={`Alur: ${book.name}`} sub={book.handledBy ? "Dikerjakan kemampuan agen yang sudah ada" : "Bisa diubah tanpa kode"} action={!book.handledBy && data.canEdit && data.migrated ? <Button size="sm" variant="secondary" onClick={() => setEditing(book)}>Ubah langkah</Button> : undefined}>
-          <Flow book={book} />
-          {book.rules.length > 0 && (
-            <ul className="bk-auto-rules">
-              {book.rules.map((r: Rule) => <li key={r}><span>Aturan: {ruleLabels[r]}</span>{data.canEdit && <button type="button" className="bk-link" onClick={() => void send("automation", { action: "rule", code: book.code, rule: r, on: false })}>Cabut</button>}</li>)}
-            </ul>
-          )}
+        <Card title={`Alur: ${book.name}`} sub={book.members.length > 1 ? "Dua alur yang dikelola bersama: sambutan pengajuan baru, lalu penagihan dokumen di tahap onboarding dan berjalan" : book.handledBy ? "Dikerjakan kemampuan agen yang sudah ada" : "Bisa diubah tanpa kode"}>
+          {book.parts.map((part) => (
+            <div key={part.code} style={{ display: "grid", gap: 8 }}>
+              {book.parts.length > 1 && <b>{part.name}</b>}
+              <Flow book={part} />
+              {!part.handledBy && data.canEdit && data.migrated && <div><Button size="sm" variant="secondary" onClick={() => setEditing(part)}>Ubah langkah{book.parts.length > 1 ? `: ${part.name}` : ""}</Button></div>}
+              {part.rules.length > 0 && (
+                <ul className="bk-auto-rules">
+                  {part.rules.map((r: Rule) => <li key={part.code + r}><span>Aturan: {ruleLabels[r]}</span>{data.canEdit && <button type="button" className="bk-link" onClick={() => void send("automation", { action: "rule", code: part.code, rule: r, on: false })}>Cabut</button>}</li>)}
+                </ul>
+              )}
+            </div>
+          ))}
         </Card>
       )}
 
       <div className="bk-rep-two">
-        <Guardrails key={JSON.stringify(data.settings)} data={data} send={send} />
         <Card title="Agen belajar dari koreksi admin" sub="Koreksi Anda menjadi aturan baru setelah disetujui">
           <p className="bk-sub">{fmtNum(data.learning.corrections)} koreksi admin 7 hari terakhir</p>
           <b className="bk-auto-big">{data.learning.proposals.length} aturan diusulkan</b>
@@ -227,11 +231,13 @@ export function AutomationView({ data, send }: { data: AutomationData; send: Sen
         </Card>
       </div>
       {editing && <PlaybookEditor book={editing === "new" ? null : editing} close={() => setEditing(null)} save={(playbook) => send("automation", { action: "save", playbook })} />}
-    </Sheet>
+    </div>
   );
 }
 
-function OwnAutomation() {
+export type AutomationState = ReturnType<typeof useAutomation>;
+/** Data Pusat otomasi dan fungsi kirim aksi. Dipakai tab Aturan dan Pengaturan di halaman Agen pendamping. */
+export function useAutomation() {
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const q = useQuery({ queryKey: ["automation"], queryFn: async () => (await call("/api/automation")).json() as Promise<AutomationData | { agentReady: false; message: string }> });
@@ -248,18 +254,18 @@ function OwnAutomation() {
       return message;
     }
   };
-  if (!q.data) return <Sheet><QueryState q={q} /></Sheet>;
-  if (!q.data.agentReady) return <Sheet><Notice tone="warn">{q.data.message}</Notice></Sheet>;
+  return { q, send, error };
+}
+
+/** Memuat data lalu menampilkan isi lewat `children`; menangani pemuatan, galat, dan agen yang belum siap. */
+export function AutomationGate({ state, children }: { state: AutomationState; children: (data: AutomationData, send: Send) => React.ReactNode }) {
+  const { q, send, error } = state;
+  if (!q.data) return <QueryState q={q} />;
+  if (!q.data.agentReady) return <Notice tone="warn">{q.data.message}</Notice>;
   return (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      <AutomationView data={q.data} send={send} />
+      {children(q.data, send)}
     </>
   );
-}
-
-export function AutomationPage() {
-  const w = useQuery({ queryKey: ["v2", "workspace"], queryFn: () => api({ resource: "workspace" }) });
-  if (w.isLoading) return <Skeleton />;
-  return isInternal(w.data?.role) ? <OwnAutomation /> : <Sheet><Notice tone="warn">Pusat otomasi hanya untuk admin SiapKPR.</Notice></Sheet>;
 }

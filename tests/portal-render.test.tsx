@@ -16,13 +16,14 @@ test("kerangka SiapKPR tanpa merek BTN, token, dan VVIP; kerangka BTN tetap", ()
   assert.match(own, /Admin SiapKPR/);
   assert.match(own, /portal-siapkpr/);
   // Menu diringkas: Dashboard paling atas, yang jarang dipakai dilipat di LAINNYA.
-  for (const label of ["Dashboard", "Nasabah", "Pengajuan baru", "Bukti bayar", "Jadwal rescore", "Master proyek", "Laporan &amp; analitik", "Pusat otomasi", "Agen AI", "WhatsApp", "LAINNYA"]) assert.ok(own.includes(label), label);
+  for (const label of ["Dashboard", "Nasabah", "Pengajuan baru", "Bukti bayar", "Jadwal rescore", "Master proyek", "Laporan &amp; analitik", "Agen pendamping", "WhatsApp", "LAINNYA"]) assert.ok(own.includes(label), label);
+  assert.ok(!/Pusat otomasi|>Agen AI</.test(own), "dua menu lama sudah digabung menjadi Agen pendamping");
   assert.ok(own.indexOf("Dashboard") < own.indexOf("Pengajuan baru"));
   assert.ok(!/Detail nasabah|Nasabah SkorPintar|Simulasi chat|Audit log/.test(own));
   const btn = wrap(<BankFrame portal="btn" email="a@btn.co.id" onSignOut={() => {}}>isi</BankFrame>);
   assert.match(btn, /BTN/);
   assert.match(btn, /Token &amp; pemakaian/);
-  assert.ok(!/Jadwal rescore|Master proyek|LAINNYA|Agen AI|WhatsApp/.test(btn));
+  assert.ok(!/Jadwal rescore|Master proyek|LAINNYA|Agen AI|Agen pendamping|WhatsApp/.test(btn));
 });
 
 test("tab program hanya untuk admin SiapKPR", () => {

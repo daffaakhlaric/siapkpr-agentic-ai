@@ -235,7 +235,7 @@ test("halaman Pusat otomasi: angka dari log, tanpa data tetap nol", () => {
   const now = at("2026-12-09T09:00:00");
   const books = resolvePlaybooks([]);
   const empty = automationView({ books, actions: [], runs: [], proofs: [], settings: defaultSettings, now, hoursSaved: 0 });
-  assert.deepEqual([empty.cards.actions, empty.cards.success, empty.cards.waiting, empty.cards.hoursSaved, empty.cards.active], [0, null, 0, 0, 7]);
+  assert.deepEqual([empty.cards.actions, empty.cards.success, empty.cards.waiting, empty.cards.hoursSaved, empty.cards.active], [0, null, 0, 0, 3]);
   const log = (status: string, extra: Record<string, unknown> = {}) => ({ id: status, lead_id: "l", kind: "saving_reminder" as const, trigger: "t", status: status as any, reason: null, recipient: "customer" as const, data: extra, created_at: "2026-12-07T02:00:00.000Z", sent_at: null });
   const view = automationView({ books, actions: [log("terkirim"), log("terkirim", { approved: true }), log("diusulkan")], runs: [], proofs: [{ status: "otomatis", received_at: "2026-12-07T02:00:00.000Z" }], settings: defaultSettings, now, hoursSaved: 1 });
   assert.deepEqual([view.cards.actions, view.cards.success, view.cards.waiting, view.cards.waitingOld, view.cards.hoursSaved], [3, 50, 1, 1, 1]);
