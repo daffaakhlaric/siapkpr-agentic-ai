@@ -9,6 +9,7 @@ import { smartDocument } from "../smart-document";
 import { stoBudget, planSto, prioritizeDebts, slikDebtsToImport, type StoDebtInput } from "../sto-plan";
 import { spNumber } from "../sto-sp";
 import { createHash } from "node:crypto";
+import { missingDocuments } from "../agent/playbook-engine";
 import { escalateToAdmin } from "../agent/queue";
 import type { AgentStore } from "../agent/store";
 import type { Customer } from "../agent/types";
@@ -84,6 +85,8 @@ export async function programCycle(store: AgentStore, now: Date) {
     if (p.program?.tried_at && now.getTime() - Date.parse(p.program.tried_at) < 6 * 3_600_000) continue;
     const c = customers.find((x) => x.lead_id === p.lead_id);
     if (!c) continue;
+    // Surat pernyataan baru disusun setelah dokumen wajib lengkap (urutan onboarding: dokumen lalu surat).
+    if (missingDocuments(c, jakartaDate(now), true).length) continue;
     await store.saveProspect({ ...p, program: { ...p.program, tried_at: now.toISOString() } });
     let r: Result;
     try { r = await buildProgramDraft(store, c, p, now); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : "Galat tak dikenal." }; }

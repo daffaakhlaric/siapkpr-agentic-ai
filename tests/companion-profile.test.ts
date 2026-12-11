@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dispatch, handleInbound, plan } from "../lib/v4/agent/engine";
+import { missingDocuments } from "../lib/v4/agent/playbook-engine";
 import { MemoryStore } from "../lib/v4/agent/store";
 import { MockTransport } from "../lib/v4/agent/transport";
 import { initialEnrichment } from "../lib/v4/enrichment";
@@ -36,6 +37,18 @@ async function ready() {
   return { store, t, lead };
 }
 const borrower = (store: MemoryStore, lead: string) => initialEnrichment(store.customerRows.find((c) => c.lead_id === lead)!.state!).borrower as Record<string, any>;
+/** Mengisi semua kekurangan dokumen wajib seolah nasabah sudah mengirim dan router memetakannya. */
+const KIND: [RegExp, string][] = [[/^Rekening koran/, "statement"], [/^Slip gaji/, "salary"], [/^Bukti penghasilan/, "income"], [/^Surat keterangan kerja/, "employment"], [/^NIB/, "nib"]];
+async function fillDocs(store: MemoryStore, lead: string, today: string) {
+  for (let i = 0; i < 40; i++) {
+    const c = store.customerRows.find((x) => x.lead_id === lead)!;
+    const gaps = missingDocuments(c, today, true);
+    if (!gaps.length) return;
+    const m = /^(.*?) (\d{4}-\d{2})$/.exec(gaps[0]);
+    const kind = KIND.find(([re]) => re.test(gaps[0]))![1];
+    await store.transact(lead, store.agentActor!, "financial-document-save", { kind, owner: "borrower", month: m ? m[2] : today.slice(0, 7), path: `t/${i}`, name: `d${i}.pdf`, metadata: {} } as never);
+  }
+}
 const flush = async (store: MemoryStore, t: MockTransport, from: string) => { await plan(store, at(from)); await dispatch(store, t, at(from)); };
 let clock = 0;
 const send = async (store: MemoryStore, t: MockTransport, text: string, extra: Record<string, unknown> = {}, deps: Record<string, unknown> = {}) => {
@@ -224,6 +237,7 @@ test("rantai program: data lengkap, agen menyusun draf program dan SP termasuk u
   r.store.snapshotRows.set(`${r.lead}:detail`, { id_card_extract: { name: "Sari Contoh", nik: "3175000000000009", address: "Jl. Mawar 3 Bekasi", city: "Bekasi", birth_date: "1990-01-01", marital_status: "Kawin" } });
   await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
   await send(r.store, r.t, "keliling");
+  await fillDocs(r.store, r.lead, "2026-12-14");
   await plan(r.store, at("2026-12-14T10:00:00"));
   const c = r.store.customerRows.find((x) => x.lead_id === r.lead)!;
   const failTask = r.store.actionRows.find((a) => a.dedupe_key.startsWith(`program-build:${r.lead}`));
@@ -253,6 +267,7 @@ test("program tidak dibuat bila bank atau perumahan belum diketahui: masuk admin
   await send(r.store, r.t, "keliling");
   const p = (await r.store.prospects())[0];
   await r.store.saveProspect({ ...p, project: null, program: { ...p.program, developer: undefined } });
+  await fillDocs(r.store, r.lead, "2026-12-14");
   await plan(r.store, at("2026-12-14T10:00:00"));
   const c = r.store.customerRows.find((x) => x.lead_id === r.lead)!;
   assert.equal(c.state!.programs.some((x) => x.kind === "sto"), false);
@@ -272,4 +287,26 @@ test("jawaban bebas mengisi beberapa isian sekaligus dan dikonfirmasi singkat; i
   assert.equal(b.dependent_category, "spouse2");
   assert.match(String(b.tenure), /3 tahun/);
   assert.match(r, /Perusahaan atau usaha/, "pertanyaan berikutnya melompati yang sudah terisi, mulai dari bidang usaha");
+});
+
+test("dokumen: diminta satu jenis per pesan dengan bulan disebut namanya; surat pernyataan baru disusun setelah dokumen lengkap", async () => {
+  const r = await atPoints();
+  r.store.projectRows[0] = { ...r.store.projectRows[0], bank_name: "NOBU", developer: "PT Contoh Land" } as never;
+  { const p = (await r.store.prospects())[0]; await r.store.saveProspect({ ...p, project: "perumahan contoh" }); }
+  r.store.snapshotRows.set(`${r.lead}:credits-borrower`, { credits: [] });
+  r.store.snapshotRows.set(`${r.lead}:detail`, { id_card_extract: { name: "Sari Contoh", nik: "3175000000000009", address: "Jl. Mawar 3 Bekasi", city: "Bekasi", birth_date: "1990-01-01", marital_status: "Kawin", gender: "Perempuan" } });
+  await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
+  await send(r.store, r.t, "keliling");
+  await plan(r.store, at("2026-12-14T10:00:00"));
+  await dispatch(r.store, r.t, at("2026-12-14T10:01:00")); await dispatch(r.store, r.t, at("2026-12-14T10:30:00"));
+  const asks = r.t.sent.filter((m) => /^Berikutnya /.test(m.text));
+  assert.equal(asks.length, 1, "satu permintaan: " + JSON.stringify(r.t.sent.map((m) => m.text.slice(0, 40))) + " " + JSON.stringify(r.store.actionRows.filter((a) => a.dedupe_key.startsWith("docs-")).map((a) => [a.dedupe_key, a.status])));
+  assert.match(asks[0].text, /rekening koran .*(Juli|Agustus|Juni|Desember)/i);
+  assert.doesNotMatch(asks[0].text, /slip gaji/i, "satu jenis per pesan");
+  assert.equal(r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.some((x) => x.kind === "sto"), false, "SP menunggu dokumen lengkap");
+  await plan(r.store, at("2026-12-14T11:00:00"));
+  assert.equal(r.t.sent.filter((m) => /^Berikutnya /.test(m.text)).length, 1, "tidak diulang");
+  await fillDocs(r.store, r.lead, "2026-12-14");
+  await plan(r.store, at("2026-12-14T12:00:00"));
+  assert.equal(r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.some((x) => x.kind === "sto"), true, "dokumen lengkap: draf program dan SP dibuat");
 });
