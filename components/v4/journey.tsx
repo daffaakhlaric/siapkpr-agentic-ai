@@ -283,6 +283,22 @@ export function Journey({
         );
       retry.current = null;
       msg("Perubahan tersimpan.");
+      // Agen pendamping: aktivasi program Save to Own lama atau pelunasan utang menyiapkan draf surat supaya admin tinggal memeriksa.
+      if (!demo && action === "activate") {
+        const prog = next.programs.find((p: { id: string; kind: string }) => p.id === data.program);
+        if (prog && (prog.kind === "saving" || prog.kind === "debt")) {
+          try {
+            let st = (await v4Request(leadId, { lead_id: leadId, expected: next.version, id: crypto.randomUUID(), action: "declaration-auto-create", data: { type: prog.kind === "saving" ? "saving" : "recovery", program: prog.id, date: clock } })).state;
+            const d = [...(st.declarations ?? [])].reverse().find((x) => x.program === prog.id && x.status === "draft");
+            if (d) st = (await v4Request(leadId, { lead_id: leadId, expected: st.version, id: crypto.randomUUID(), action: "declaration-generate", data: { id: d.id } })).state;
+            set(st);
+            onState?.(st);
+            msg("Program aktif. Draf surat siap diperiksa di Pernyataan & Persetujuan dan di Hari ini (Agen pendamping).");
+          } catch (e2) {
+            msg("Program aktif. Draf surat belum bisa disiapkan otomatis: " + (e2 instanceof Error ? e2.message : String(e2)));
+          }
+        }
+      }
       return true;
     } catch (e) {
       msg(e instanceof Error ? e.message : "Gagal menyimpan");

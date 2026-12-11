@@ -46,8 +46,9 @@ test("tool: ringkasan tabungan dari data, arah rescore tanpa angka", () => {
 });
 
 test("pengingat H-3 jatuh tempo; sudah dibayar tidak diingatkan", () => {
+  // Dua setoran sebelumnya terverifikasi tepat waktu: nadanya "tepat".
   const due = listDueActions([saver()], "2026-12-15", { lastOut: {}, lastIn: {} });
-  assert.deepEqual(due.map((d) => d.template), ["saving_h3"]);
+  assert.deepEqual(due.map((d) => d.template), ["saving_h3_tepat"]);
   assert.equal(due[0].vars.persen, "33%");
   const paid = saver();
   (paid.state as any).payments.push({ id: "x", program: "p1", month: 3, status: "pending", proof: "x", amount: 1 });

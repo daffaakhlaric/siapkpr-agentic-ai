@@ -139,3 +139,38 @@ test("resume bulanan: PDF satu halaman, tanpa nama kreditur, nominal utang, atau
   const monthly = listDueActions([c], "2027-01-01", { lastOut: {}, lastIn: {} }, 1).find((d) => d.capability === "monthly_summary");
   assert.equal(monthly?.data.resume, true);
 });
+
+test("bukti lunas: disimpan, admin diminta konfirmasi kreditur, pinjaman tidak otomatis lunas", async () => {
+  const { handleInbound, optIn, dispatch } = await import("../lib/v4/agent/engine");
+  const { MemoryStore } = await import("../lib/v4/agent/store");
+  const { MockTransport } = await import("../lib/v4/agent/transport");
+  const store = new MemoryStore([customer(sto())]);
+  store.settingsValue = { ...store.settingsValue, enabled: true, mode: "normal", quietStart: "20:00", quietEnd: "07:00", perMinute: 1000, coldPerDay: 1000, perDay: 100000 } as any;
+  await optIn(store, "lead-1", "081200000001", "formulir", "a", new Date("2026-12-01T09:00:00+07:00"));
+  const t = new MockTransport();
+  await t.connect();
+  const now = new Date("2026-12-30T10:00:00+07:00");
+  const before = JSON.stringify((await store.customers())[0].state!.obligations);
+  const out = await handleInbound(store, { from: "6281200000001", text: "ini bukti lunas Kredivo", wa_id: "p1", image: { bytes: new Uint8Array([1, 2, 3]), mime: "image/jpeg" } }, now);
+  assert.equal(out, "escalated");
+  assert.ok(store.files.some((f) => f.category === "payoff-proof"));
+  assert.ok(store.actionRows.some((a) => a.kind === "escalation" && /Konfirmasi kreditur/.test(a.trigger)));
+  assert.equal(JSON.stringify((await store.customers())[0].state!.obligations), before, "status utang tidak berubah");
+  await dispatch(store, t, new Date(now.getTime() + 30_000));
+  assert.match(t.sent[0]?.text ?? "", /bukti lunasnya sudah kami terima/i);
+  assert.ok(!/Kredivo/.test(t.sent[0].text));
+});
+
+test("nada pengingat setoran mengikuti kebiasaan bayar: tepat waktu, biasa, sering telat", () => {
+  const withPayments = (dates: [number, string][]) => {
+    const s = sto();
+    const rows = getStoStatus(customer(s), "2027-01-01")!.rows;
+    s.payments = dates.map(([month, date], i) => ({ id: "p" + i, program: s.programs[0].id, month, date, amount: rows[month - 1].total, status: "verified", allocation: { saving: rows[month - 1].total, fee: 0, debt: 0, unapplied: 0 } })) as any;
+    return customer(s);
+  };
+  const tpl = (c: Customer, today: string) => listDueActions([c], today, { lastOut: {}, lastIn: {} }, 99).find((d) => d.template?.startsWith("sto_deposit"))?.template;
+  assert.equal(tpl(withPayments([[1, "2027-01-05"], [2, "2027-02-04"]]), "2027-03-02"), "sto_deposit_h3_tepat");
+  assert.equal(tpl(withPayments([[1, "2027-01-09"], [2, "2027-02-10"]]), "2027-03-02"), "sto_deposit_h3_bantu");
+  assert.equal(tpl(withPayments([[1, "2027-01-05"]]), "2027-02-02"), "sto_deposit_h3");
+  assert.equal(tpl(withPayments([[1, "2027-01-09"], [2, "2027-02-10"]]), "2027-03-05"), "sto_deposit_h0_bantu");
+});

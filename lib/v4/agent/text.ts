@@ -5,6 +5,14 @@ const hello = "Halo {nama}, ";
 
 export const defaultTemplates = {
   program_welcome: hello + "program {program} Anda sudah aktif. Kami akan menemani sampai selesai. Pembayaran pertama {nominal}, jatuh tempo {tanggal}. Kalau ada yang ingin ditanyakan, balas saja di sini." + stop,
+  saving_h3_tepat: hello + "terima kasih sudah rutin tepat waktu. Setoran Save to Own ke-{ke} sebesar {nominal} jatuh tempo tiga hari lagi ({tanggal}); terkumpul {total} ({persen} dari target DP)." + stop,
+  saving_h0_tepat: hello + "hari ini ({tanggal}) setoran ke-{ke} sebesar {nominal}. Kirim foto buktinya dengan keterangan BUKTI kalau sudah transfer ya." + stop,
+  saving_h3_bantu: hello + "setoran Save to Own ke-{ke} sebesar {nominal} jatuh tempo tiga hari lagi ({tanggal}). Kalau tanggal itu terasa berat, kabari kami lebih awal supaya bisa dicarikan jalannya bersama. Terkumpul {total} ({persen} dari target DP)." + stop,
+  saving_h0_bantu: hello + "hari ini ({tanggal}) jadwal setoran ke-{ke} sebesar {nominal}. Kalau belum bisa hari ini, tidak apa-apa, kabari kami di sini. Kalau sudah transfer, kirim foto buktinya dengan keterangan BUKTI ya." + stop,
+  sto_deposit_h3_tepat: hello + "terima kasih sudah rutin tepat waktu. Setoran Save to Own bulan ke-{bulan} sebesar {nominal} jatuh tempo tiga hari lagi ({tanggal})." + stop,
+  sto_deposit_h0_tepat: hello + "hari ini ({tanggal}) setoran Save to Own bulan ke-{bulan} sebesar {nominal}. Kirim foto buktinya dengan keterangan BUKTI kalau sudah transfer ya." + stop,
+  sto_deposit_h3_bantu: hello + "setoran Save to Own bulan ke-{bulan} sebesar {nominal} jatuh tempo tiga hari lagi ({tanggal}). Kalau tanggal itu terasa berat, kabari kami lebih awal supaya bisa dicarikan jalannya bersama." + stop,
+  sto_deposit_h0_bantu: hello + "hari ini ({tanggal}) jadwal setoran Save to Own bulan ke-{bulan} sebesar {nominal}. Kalau belum bisa hari ini, tidak apa-apa, kabari kami di sini. Kalau sudah transfer, kirim foto buktinya dengan keterangan BUKTI ya." + stop,
   saving_h3: hello + "sekadar mengingatkan, setoran Save to Own ke-{ke} sebesar {nominal} jatuh tempo tiga hari lagi ({tanggal}). Sejauh ini sudah terkumpul {total} ({persen} dari target DP)." + stop,
   saving_h1: hello + "besok ({tanggal}) jatuh tempo setoran ke-{ke} sebesar {nominal}. Sudah terkumpul {total} ({persen} dari target DP), sedikit lagi bertambah." + stop,
   saving_h0: hello + "hari ini ({tanggal}) jadwal setoran ke-{ke} sebesar {nominal}. Setelah transfer, kirim foto buktinya ke sini dengan keterangan BUKTI ya." + stop,
@@ -67,6 +75,7 @@ export const defaultTemplates = {
   reply_docs_complete: hello + "berkas Anda sudah lengkap. Tim kami lanjut memeriksa dan mengabari langkah berikutnya.",
   // Router dokumen (Fase 2): jawaban atas berkas yang dikirim nasabah.
   reply_doc_recorded_as: hello + "{dokumen} sudah kami terima dan dicatat sesuai isi berkas, bukan sesuai keterangan yang Anda tulis. Masih kurang: {sisa}. Kirim ke chat ini ya.",
+  reply_payoff_received: hello + "bukti lunasnya sudah kami terima, terima kasih. Tim kami akan mengonfirmasinya ke pihak pemberi pinjaman; hasilnya kami kabari di sini.",
   reply_doc_ask_period: hello + "berkasnya sudah masuk, terima kasih. Ini {dokumen} bulan apa? Balas {pilihan}.",
   reply_doc_dup: hello + "berkas ini sudah pernah kami terima, jadi tidak perlu dikirim lagi. {sisa}",
   reply_doc_password: hello + "PDF-nya dikunci sandi sehingga belum bisa kami buka. Mohon kirim versi tanpa sandi, atau unduh ulang dari aplikasi bank lalu kirim lagi.",

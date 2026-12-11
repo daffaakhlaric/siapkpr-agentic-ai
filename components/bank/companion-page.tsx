@@ -40,7 +40,7 @@ function LettersToDo({ rows }: { rows: any[] }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.declaration_id}>
-                <td><TextLink href={`/leads/${r.lead_id}?tab=sto`}>{r.name}</TextLink></td>
+                <td><TextLink href={r.type === "sto" ? `/leads/${r.lead_id}?tab=sto` : `/leads/${r.lead_id}`}>{r.name}</TextLink></td>
                 <td>{r.title}</td>
                 <td>{r.step === "periksa" ? <Badge tone="amber">Periksa isi surat</Badge> : <Badge tone="blue">Verifikasi tanda tangan</Badge>}</td>
               </tr>

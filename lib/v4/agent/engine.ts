@@ -15,6 +15,7 @@ import { extractFacts, mergeFacts } from "../companion/memory";
 import { asksForHuman, asksIfBot } from "../companion/persona";
 import { handleOpeningReply, isPembukaan, openingFollowUps } from "../companion/opening";
 import { CONVERSATION_INTENTS, converseInbound, type ConversationDeps } from "../companion/conversation-intake";
+import { claimsPayoff, openDebtTasks, receivePayoffProof } from "../companion/payoff";
 import { resumePdf } from "./resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
 import { DOC_WORDS, nextSteps, numbered, pendingDocuments } from "./next-steps";
@@ -309,6 +310,9 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     }
   }
   const docSay = (template: TemplateCode, vars: Vars, key: string) => queueReply(store, leadId, template, { nama: firstName(customer?.name ?? ""), ...vars }, key, now);
+  // Bukti lunas pinjaman: disimpan dan dibuka tugas "konfirmasi kreditur"; tidak otomatis menandai lunas.
+  if (file && customer && !shared && claimsPayoff(msg.text) && openDebtTasks(customer, wibDate(now)) > 0 && !waiting)
+    return receivePayoffProof(store, customer, msg, enabled && !consent.paused && mode === "normal", now);
   if (file && customer && !shared && !saysProof && (mode === "normal" || mode === "bayangan")) {
     const outcome = await routeInboundFile(store, customer, msg, now, { live: enabled && !consent.paused && mode === "normal", shadow: mode === "bayangan", waiting, say: docSay }, deps.document);
     if (outcome !== "skipped") return outcome;

@@ -28,9 +28,9 @@ Updated 2026-11-10. Implementation extends the existing Next.js and Supabase app
 - No production OCR/BI calls or billable checks have been performed.
 
 
-## V4 — 11 November 2026
+## V4 ï¿½ 11 November 2026
 
-Program V4, transaksi atomik, ledger, DBR, RAC versi baru, milestone dua track, demo A–F, dan SP PDF ditambahkan. Migrasi 202611110001_v4_journey.sql telah diterapkan. Rincian implementasi, pengujian dan blocker produksi: docs/V4_IMPLEMENTATION.md; langkah demo: DEMO_GUIDE.md. Formula SLIK tetap draf, belum ada pengiriman pesan otomatis atau integrasi transfer bank.
+Program V4, transaksi atomik, ledger, DBR, RAC versi baru, milestone dua track, demo Aï¿½F, dan SP PDF ditambahkan. Migrasi 202611110001_v4_journey.sql telah diterapkan. Rincian implementasi, pengujian dan blocker produksi: docs/V4_IMPLEMENTATION.md; langkah demo: DEMO_GUIDE.md. Formula SLIK tetap draf, belum ada pengiriman pesan otomatis atau integrasi transfer bank.
 
 ## Address verification dummy dan skor geolokasi km
 - Layanan dummy, jarak rumah-kantor dan proyek-kantor, skor km berbobot 2%. Lihat docs/ADDRESS-VERIFICATION.md.
@@ -231,4 +231,7 @@ TIDAK dikerjakan: membuat 4 lead sintetis lewat form sampai BI Checking. Alasann
 - **Hari ini:** kartu "Surat menunggu Anda" (`lib/v4/companion/letters.ts`): surat yang perlu diperiksa dan surat bertanda tangan yang perlu diverifikasi.
 - **Tagihan utang per milestone:** H-7, H-3, dan hari H (`sto_debt_due`, `sto_debt_h3`, `sto_debt_h0`), menyebut pinjaman menurut nomor di SP, tanpa nama kreditur atau nominal.
 - **Resume PDF bulanan:** `lib/v4/agent/resume-pdf.ts`, satu halaman, terlampir pada pesan resume bulanan di `summaryDay`. Nomor panjang disamarkan; tugas pelunasan disebut menurut SP (tanpa nama kreditur, Kol). Admin bisa mengunduh dengan `GET /api/automation?resource=resume&lead_id=`. Gagal dibuat: pesan teks tetap terkirim.
-- **Belum / catatan:** pengingat setoran masih templat dengan variasi pembuka (Fase 3D); kalimat yang disusun model dan nada berbeda untuk nasabah yang sering telat belum dikerjakan. Bukti lunas yang dipetakan sebagai bukti pelunasan membuka tugas "konfirmasi kreditur" belum dikerjakan (bersama Fase 5). Alur ini belum dicoba di browser.
+- **Sisa Fase 4 (selesai, 11 Des 2026):**
+  - **Draf surat untuk program lain:** aktivasi Save to Own lama atau pelunasan utang di Journey menyiapkan draf surat (create + PDF) otomatis. Bila isian sumber belum lengkap (mis. pekerjaan, penghasilan) pesannya ditampilkan dan draf dibuat manual seperti dulu. Tombol "Setujui dan kirim" baru ada di kartu SP Save to Own terpadu; untuk jenis lain pemeriksaan dan permintaan tanda tangan tetap lewat panel Pernyataan & Persetujuan. Template legal yang belum disetujui tetap menahan permintaan tanda tangan.
+  - **Nada pengingat setoran:** `payerTone` membaca setoran terverifikasi. Dua setoran tepat waktu: nada apresiasi (`*_tepat`). Dua atau lebih terlambat: nada membantu, mengajak kabar lebih awal (`*_bantu`). Selain itu templat biasa. Berlaku untuk H-3 dan hari H (Save to Own dan Save to Own terpadu). Kalimat yang disusun model tetap menunggu keputusan `convAi`.
+  - **Bukti lunas:** foto atau PDF dengan keterangan "lunas/pelunasan" dari nasabah yang masih punya tugas pelunasan terbuka disimpan (kategori payoff-proof), admin mendapat tugas "Konfirmasi kreditur", dan nasabah dibalas bahwa tim akan mengonfirmasi. Status utang tidak berubah sampai admin atau SLIK (Fase 5) mengonfirmasi.

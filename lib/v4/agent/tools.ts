@@ -73,6 +73,21 @@ const nextText = (next: { total: number; due: string } | null) => (next ? `${rup
 
 export type Due = { capability: Capability; lead_id: string; key: string; template: TemplateCode | null; vars: Vars; trigger: string; not_after: string | null; data: Record<string, unknown>; /** menggantikan otonomi kebijakan */ autonomy?: "otomatis"; /** catatan untuk admin bila tanpa pesan */ reason?: string };
 /** Setelah jatuh tempo: H+1, H+3, lalu tiap tujuh hari sampai lunas. */
+/**
+ * Kebiasaan bayar dari catatan terverifikasi: "tepat" bila minimal dua setoran semuanya tepat waktu, "sering telat" bila
+ * minimal dua setoran dibayar setelah jatuh tempo (atau ada yang telat dan satu lagi masih menunggak). Selain itu biasa.
+ */
+export function payerTone(c: Customer, programId: string, rows: { month: number; due: string; status: string }[]): "tepat" | "biasa" | "sering_telat" {
+  const paid = (c.state?.payments ?? []).filter((p) => p.program === programId && p.status === "verified");
+  const dueOf = new Map(rows.map((r) => [r.month, r.due]));
+  const late = paid.filter((p) => dueOf.has(p.month) && p.date > dueOf.get(p.month)!).length;
+  const overdue = rows.filter((r) => r.status === "overdue").length;
+  if (late >= 2 || (late >= 1 && overdue >= 1)) return "sering_telat";
+  if (paid.length >= 2 && late === 0 && overdue === 0) return "tepat";
+  return "biasa";
+}
+const toneSuffix = { tepat: "_tepat", biasa: "", sering_telat: "_bantu" } as const;
+
 const lateStep = (diff: number) => (diff === -1 ? 1 : diff === -3 ? 2 : diff < 0 && diff % 7 === 0 ? 3 : 0);
 const addDays = (date: string, n: number) => new Date(Date.parse(date) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -92,7 +107,8 @@ export function listDueActions(customers: Customer[], today: string, log: { last
         const diff = days(r.due, today);
         // Hanya tunggakan tertua yang ditagih, supaya tidak beruntun.
         const late = r === oldest ? lateStep(diff) : 0;
-        const template = diff === 3 ? "saving_h3" : diff === 1 ? "saving_h1" : diff === 0 ? "saving_h0" : late ? (["saving_late", "saving_late_2", "saving_late_3"] as const)[late - 1] : null;
+        const tone = toneSuffix[payerTone(c, saving.programId, saving.rows)];
+        const template = diff === 3 ? (`saving_h3${tone}` as TemplateCode) : diff === 1 ? "saving_h1" : diff === 0 ? (`saving_h0${tone}` as TemplateCode) : late ? (["saving_late", "saving_late_2", "saving_late_3"] as const)[late - 1] : null;
         if (template)
           add("saving_reminder", `saving:${saving.programId}:${r.month}:${diff}`, template, { ke: String(r.month), nominal: rupiah(r.total), tanggal: tanggal(r.due), total: rupiah(saving.collected), persen: `${saving.percent}%` }, diff >= 0 ? `H-${diff} setoran ${r.month}` : `H+${-diff} setoran ${r.month}`, { programId: saving.programId, month: r.month });
       }
@@ -121,7 +137,8 @@ export function listDueActions(customers: Customer[], today: string, log: { last
         const data = { programId: sto.programId, month: r.month };
         if (r.status !== "paid" && r.status !== "pending") {
           const vars = { bulan: String(r.month), nominal: rupiah(r.total), tanggal: tanggal(r.due) };
-          const template = diff === 3 ? "sto_deposit_h3" : diff === 0 ? "sto_deposit_h0" : r === oldest && lateStep(diff) ? "sto_late" : null;
+          const tone = toneSuffix[payerTone(c, sto.programId, sto.rows)];
+          const template = diff === 3 ? (`sto_deposit_h3${tone}` as TemplateCode) : diff === 0 ? (`sto_deposit_h0${tone}` as TemplateCode) : r === oldest && lateStep(diff) ? "sto_late" : null;
           if (template) add("saving_reminder", `sto:${sto.programId}:${r.month}:deposit:${diff}`, template, vars, template === "sto_late" ? `Setoran bulan ${r.month} terlambat` : `Setoran bulan ${r.month}`, data);
         }
         // Pinjaman yang dijadwalkan lunas bulan ini: diingatkan H-7, H-3, dan hari H, sekaligus minta bukti lunas.
