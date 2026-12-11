@@ -9,6 +9,8 @@ import { isReadableKind } from "@/lib/v4/document-reading";
 import { STATEMENT_PARSER_ID } from "@/lib/v4/statement-parser";
 import { ComparePanel } from "./bank-compare";
 import { DOCUMENT_EXTRACTOR_REVISION } from "@/lib/v4/document-extract";
+import { kindLabels, monthLabel } from "@/lib/v4/companion/document-router";
+import { suggestDocument, type DocSuggestion } from "./doc-suggest";
 import { Badge, Busy, Button, Card, Dropzone, Empty, Field, Input, Notice, Segmented, Select, type Tone } from "./ui";
 
 type Act = (action: string, data: any) => Promise<unknown>;
@@ -85,7 +87,13 @@ export function usePeriods() {
   const [to, setTo] = useState(shiftMonth(thisMonth(), -1));
   const periods = mode === "multi" ? monthRange(from, to) : null;
   const picker = <PeriodPicker mode={mode} setMode={setMode} month={month} setMonth={setMonth} from={from} setFrom={setFrom} to={to} setTo={setTo} />;
-  return { mode, month, setMonth, periods, picker };
+  /** Isi bulan dari saran: satu bulan atau rentang. */
+  const apply = (ps: string[]) => {
+    if (!ps.length) return;
+    if (ps.length === 1) { setMode("single"); setMonth(ps[0]); }
+    else { setMode("multi"); setFrom(ps[0]); setTo(ps[ps.length - 1]); }
+  };
+  return { mode, month, setMonth, periods, picker, apply };
 }
 /** Pilihan kelengkapan dokumen: 3, 6, atau 12 bulan, terpisah untuk rekening koran dan slip gaji. Disimpan sebagai kebijakan dokumen lead. */
 export function CoveragePicker({ state, role, act }: { state: State; role: string; act: Act }) {
@@ -198,6 +206,8 @@ export function DocumentManager({ leadId, state, role, act, readErrors: shared }
     [owner, setOwner] = useState<"borrower" | "co_borrower">("borrower");
   const per = usePeriods();
   const multiOk = kind === "statement" || kind === "salary";
+  /** Berkas yang isinya sudah dibaca: isian terisi dari isi berkas, petugas mengonfirmasi sebelum menyimpan. */
+  const [pending, setPending] = useState<{ file: File; s: DocSuggestion } | null>(null);
   const docs = (state.financial_documents || []).filter((d) => d.status !== "superseded").sort((a, b) => b.created_at.localeCompare(a.created_at));
   // Bila halaman induk sudah membaca otomatis (detail lead), jangan jalankan pembaca kedua.
   const own = useAutoRead(state, role, act, busy, !shared);
@@ -230,7 +240,29 @@ export function DocumentManager({ leadId, state, role, act, readErrors: shared }
         </Field>
       </div>
       <CoveragePicker state={state} role={role} act={act} />
-      <Dropzone title={`Unggah ${documentTitles[kind] || "dokumen"}`} hint="PDF, JPG, atau PNG, maksimal 10 MB. Unggah tidak memotong token." accept={accepts(kind)} disabled={busy || role === "auditor"} onFile={(f) => run(() => uploadAndSave(act, leadId, f, kind, owner, per.month, multiOk ? per.periods : null), "Dokumen tersimpan dan dibaca otomatis.")} />
+      <Dropzone title={`Unggah ${documentTitles[kind] || "dokumen"}`} hint="PDF, JPG, atau PNG, maksimal 10 MB. Unggah tidak memotong token." accept={accepts(kind)} disabled={busy || role === "auditor"} onFile={(f) => run(async () => {
+        // PDF dibaca isinya dulu (hanya admin SiapKPR; selain itu null dan alurnya tetap seperti semula).
+        const s = f.type === "application/pdf" ? await suggestDocument(leadId, f) : null;
+        if (s?.kind) {
+          setKind(s.kind);
+          if (s.owner) setOwner(s.owner);
+          per.apply(s.periods);
+          setPending({ file: f, s });
+          return;
+        }
+        await uploadAndSave(act, leadId, f, kind, owner, per.month, multiOk ? per.periods : null);
+      }, "Dokumen tersimpan dan dibaca otomatis.")} />
+      {pending && (
+        <Notice tone={pending.s.warning ? "warn" : "info"}>
+          <b>Isi berkas terbaca sebagai {pending.s.kind ? kindLabels[pending.s.kind] : "dokumen"}{pending.s.periods.length ? " " + (pending.s.periods.length === 1 ? monthLabel(pending.s.periods[0]) : `${monthLabel(pending.s.periods[0])} sampai ${monthLabel(pending.s.periods[pending.s.periods.length - 1])}`) : ""}</b> (keyakinan {Math.round(pending.s.confidence * 100)}%). Isian di atas sudah disesuaikan; periksa, ubah bila perlu, lalu simpan.
+          {pending.s.warning && <> <b>Perhatian:</b> {pending.s.warning}</>}
+          <details><summary className="bk-sub">Bukti pembacaan</summary><ul>{pending.s.evidence.map((e) => <li key={e}>{e}</li>)}</ul></details>
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <Button size="sm" disabled={busy} onClick={() => run(async () => { const f = pending.file; setPending(null); await uploadAndSave(act, leadId, f, kind, owner, per.month, multiOk ? per.periods : null); }, "Dokumen tersimpan dan dibaca otomatis.")}>Simpan dengan isian ini</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPending(null)}>Batal</Button>
+          </div>
+        </Notice>
+      )}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {docs.length > 0 && role !== "auditor" && (
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

@@ -164,11 +164,12 @@ test("berkas gagal disimpan: admin dikabari dan nasabah diminta kirim ulang", as
   assert.match(last(s), /kirim ulang/);
 });
 
-test("berkas yang bukan surat ditunggu tetap disimpan untuk admin", async () => {
+test("berkas yang tidak dikenali tetap disimpan dan masuk antrean Dokumen masuk untuk admin", async () => {
   const s = await Simulator.create("saving", "2026-12-01");
   await s.run({ type: "send_signed", format: "pdf" });
   assert.equal(s.store.files.length, 1);
-  assert.ok(s.view().escalations.some((e) => /Dokumen/.test(e.reason!)));
+  // Sebelum router dokumen (Fase 2) ini eskalasi umum; sekarang antrean khusus berkas dengan dugaan dan buktinya.
+  assert.ok(s.store.actionRows.some((a) => a.kind === ("doc_route" as any) && a.status === "ditahan" && a.data.state === "antrean"));
 });
 
 test("program yang sudah lewat jatuh tempo pertamanya tidak disambut lagi", async () => {
