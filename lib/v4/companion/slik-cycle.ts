@@ -46,13 +46,14 @@ export async function slikCycle(store: AgentStore, now: Date, bi?: BiRunner) {
       }
     }
     const payoff = actions.filter((a) => a.lead_id === c.lead_id && a.dedupe_key.startsWith("payoff:")).map((a) => a.created_at).sort().at(-1) ?? null;
-    const rc = biRecheck(c, { today, lastCheckAt: s.at, payoffClaimAt: payoff });
+    const times = await store.slikTimes(c.lead_id).catch(() => [] as string[]);
+    const rc = biRecheck(c, { today, checkTimes: times, payoffClaimAt: payoff });
     if (rc.due) {
-      const key = `slik-recheck:${c.lead_id}:${rc.trigger}:${today.slice(0, 7)}`;
+      const key = `slik-recheck:${c.lead_id}:${rc.nth}`; // satu usulan per jatah pemeriksaan ke-k
       let proposal = !actions.some((a) => a.dedupe_key === key);
       // Pemeriksaan ulang otomatis hanya bila sakelar dinyalakan pemilik dan semua pagar lolos; selain itu usulan dengan satu klik admin.
       if (proposal && !rc.blockers.length && bi && settings.autoBi?.enabled) {
-        const out = await executeBiCheck(store, bi, c.lead_id, { explicit: false, recheck: true, key: `recheck:${c.lead_id}:${today.slice(0, 7)}`, actor: "agen" }, now).catch(() => null);
+        const out = await executeBiCheck(store, bi, c.lead_id, { explicit: false, recheck: true, key: `recheck:${c.lead_id}:${rc.nth}`, actor: "agen" }, now).catch(() => null);
         if (out?.status === "ok") proposal = false, await escalateToAdmin(store, { lead_id: c.lead_id, key, reason: `BI Checking ulang otomatis selesai (${rc.reason})`, trigger: "BI Checking ulang selesai" }, now);
         else if (out && out.status !== "blocked") proposal = false, await escalateToAdmin(store, { lead_id: c.lead_id, key, reason: `BI Checking ulang otomatis: ${out.status}. ${out.message ?? ""} Periksa di Cek SLIK; jangan diulang bila hasilnya belum pasti.`, trigger: "BI Checking ulang bermasalah" }, now);
       }

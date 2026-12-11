@@ -108,11 +108,11 @@ test("pesan konfirmasi KTP hanya menampilkan 4 digit akhir NIK", async () => {
   assert.ok(!/\d{8,}/.test(confirm));
 });
 
-test("pagar biaya: 30 hari per nasabah, batas harian dan bulanan menghitung yang sedang diproses dan belum pasti", () => {
+test("pagar biaya: 28 hari per nasabah, batas harian dan bulanan menghitung yang sedang diproses dan belum pasti", () => {
   const now = at("2026-12-12T10:00:00");
   const ok = { enabled: true, perDay: 2, perMonth: 3 };
   assert.equal(biGate(ok, [], "l1", now, { explicit: false }).ok, true);
-  assert.match(biGate(ok, [{ lead_id: "l1", status: "uncertain", created_at: "2026-12-01T00:00:00Z" }], "l1", now, { explicit: true }).blockers.join(), /30 hari/);
+  assert.match(biGate(ok, [{ lead_id: "l1", status: "uncertain", created_at: "2026-12-01T00:00:00Z" }], "l1", now, { explicit: true }).blockers.join(), /28 hari/);
   assert.equal(biGate(ok, [{ lead_id: "l1", status: "failed", created_at: "2026-12-01T00:00:00Z" }], "l1", now, { explicit: true }).ok, true, "yang gagal pasti tidak dihitung");
   const two = ["processing", "succeeded"].map((status, i) => ({ lead_id: "x" + i, status, created_at: "2026-12-12T01:00:00Z" }));
   assert.match(biGate(ok, two, "l1", now, { explicit: false }).blockers.join(), /harian/);

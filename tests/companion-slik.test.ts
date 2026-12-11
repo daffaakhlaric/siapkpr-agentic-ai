@@ -39,16 +39,32 @@ test("perbandingan SLIK: lunas dihitung dari fasilitas target, fasilitas baru te
   assert.ok(!/Kredivo|Neo|kol/i.test(text));
 });
 
-test("cek ulang SLIK: pemicu, syarat 30 hari dan persetujuan; usulan saja", () => {
+test("jadwal BI Checking: sekali per bulan program sejak pemeriksaan pertama, sebanyak lama program", () => {
+  const c = cust(); // program 3 bulan
+  const first = "2026-12-20T03:00:00Z";
+  const at = (today: string, times: string[], claim: string | null = null) => biRecheck(c, { today, checkTimes: times, payoffClaimAt: claim });
+  assert.equal(at("2027-01-19", [first]).due, false, "belum sebulan");
+  const m1 = at("2027-01-20", [first]);
+  assert.deepEqual([m1.due, m1.trigger, m1.nth, m1.total], [true, "bulanan", 1, 3]);
+  assert.equal(at("2027-02-20", [first, "2027-01-20T03:00:00Z"]).nth, 2);
+  assert.equal(at("2027-03-20", [first, "2027-01-20T03:00:00Z", "2027-02-20T03:00:00Z"]).nth, 3);
+  assert.equal(at("2027-04-20", [first, "2027-01-20T03:00:00Z", "2027-02-20T03:00:00Z", "2027-03-20T03:00:00Z"]).due, false, "3 pemeriksaan ulang untuk program 3 bulan, tidak lebih");
+  assert.equal(at("2027-01-20", []).due, false, "tanpa pemeriksaan pertama tidak ada jangkar");
+  // Tertinggal: satu per satu, dengan jarak minimal 28 hari.
+  const late = at("2027-03-25", [first]);
+  assert.equal(late.nth, 1);
+  assert.deepEqual(at("2027-03-25", [first, "2027-03-20T03:00:00Z"]).blockers.length, 1);
+});
+
+test("jadwal bulanan menjepit akhir bulan; pengakuan lunas memakai satu jatah; persetujuan wajib berlaku", async () => {
+  const { addMonths } = await import("../lib/v4/companion/slik");
+  assert.equal(addMonths("2027-01-31", 1), "2027-02-28");
+  assert.equal(addMonths("2026-12-20", 3), "2027-03-20");
   const c = cust();
-  assert.equal(biRecheck(c, { today: "2027-01-10", lastCheckAt: "2026-12-20T00:00:00Z", payoffClaimAt: null }).due, false);
-  const claim = biRecheck(c, { today: "2027-01-10", lastCheckAt: "2026-12-20T00:00:00Z", payoffClaimAt: "2027-01-08T00:00:00Z" });
-  assert.equal(claim.trigger, "milestone");
-  assert.match(claim.blockers.join(" "), /Kurang dari 30 hari/);
-  const later = biRecheck(c, { today: "2027-02-10", lastCheckAt: "2026-12-20T00:00:00Z", payoffClaimAt: "2027-01-08T00:00:00Z" });
-  assert.deepEqual(later.blockers, []);
-  assert.match(biRecheck(cust("2027-01-01"), { today: "2027-02-10", lastCheckAt: null, payoffClaimAt: "2027-01-08T00:00:00Z" }).blockers.join(" "), /Persetujuan BI Checking tidak berlaku/);
-  assert.equal(biRecheck(c, { today: "2027-03-10", lastCheckAt: "2026-12-20T00:00:00Z", payoffClaimAt: null }).trigger, "akhir_program");
+  const claim = biRecheck(c, { today: "2027-01-10", checkTimes: ["2026-12-20T03:00:00Z"], payoffClaimAt: "2027-01-08T00:00:00Z" });
+  assert.deepEqual([claim.trigger, claim.nth, claim.blockers.length], ["milestone", 1, 1]); // baru 21 hari: kurang dari 28
+  assert.match(claim.blockers.join(), /28 hari/);
+  assert.match(biRecheck(cust("2027-01-01"), { today: "2027-02-10", checkTimes: ["2026-12-20T03:00:00Z"], payoffClaimAt: null }).blockers.join(), /Persetujuan BI Checking tidak berlaku/);
 });
 
 test("kriteria lulus: setiap butir punya bukti; belum siap tanpa SLIK terbaru", () => {

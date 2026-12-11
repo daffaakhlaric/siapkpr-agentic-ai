@@ -62,6 +62,8 @@ export interface AgentStore {
   memory(leadId: string): Promise<Fact[]>;
   /** dua hasil BI Checking debitur terakhir (terbaru dulu), tanpa kedaluwarsa; kosong bila belum pernah diperiksa */
   slik(leadId: string): Promise<{ at: string; raw: unknown }[]>;
+  /** waktu semua hasil BI Checking debitur, terlama dulu (tanpa membuka isinya) */
+  slikTimes(leadId: string): Promise<string[]>;
   saveMemory(leadId: string, facts: Fact[]): Promise<void>;
   knowledgeVersions(): Promise<KnowledgeVersion[]>;
   saveKnowledgeVersion(v: KnowledgeVersion): Promise<void>;
@@ -155,6 +157,7 @@ export class MemoryStore implements AgentStore {
   knowledgeRows: KnowledgeVersion[] = [];
   memoryRows = new Map<string, Fact[]>();
   slikRows = new Map<string, { at: string; raw: unknown }[]>();
+  async slikTimes(leadId: string) { return (this.slikRows.get(leadId) ?? []).map((r) => r.at).sort(); }
   async slik(leadId: string) { return structuredClone(this.slikRows.get(leadId) ?? []).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 2); }
   async memory(leadId: string) { return structuredClone(this.memoryRows.get(leadId) ?? []); }
   async saveMemory(leadId: string, facts: Fact[]) { this.memoryRows.set(leadId, structuredClone(facts)); }

@@ -43,28 +43,46 @@ export function compareSlik(prev: SlikSnapshot | null, latest: SlikSnapshot, c: 
 export const slikSummaryText = (cmp: SlikComparison) =>
   `${cmp.settled} dari ${cmp.targets} pinjaman yang perlu diselesaikan sudah tercatat lunas di SLIK per ${tanggal(cmp.checkedAt.slice(0, 10))}`;
 
-export type RecheckInput = { today: string; lastCheckAt: string | null; payoffClaimAt: string | null };
-export type Recheck = { due: boolean; trigger: "milestone" | "akhir_program" | "menuju_lulus" | null; reason: string; blockers: string[] };
+/** Tanggal yang sama k bulan kemudian; dijepit ke akhir bulan (31 Jan + 1 bulan = 28 Feb). */
+export function addMonths(date: string, k: number): string {
+  const d = new Date(Date.parse(date.slice(0, 10)));
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + k);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d.toISOString().slice(0, 10);
+}
+
+/** Lama program dalam bulan (jumlah baris jadwal terpanjang di program aktif atau selesai). */
+export const programMonths = (c: Customer) => Math.max(0, ...(c.state?.programs ?? []).filter((p) => p.status === "active" || p.status === "completed").map((p) => (p.schedule as unknown[]).length));
+
+export type RecheckInput = { today: string; /** waktu semua hasil BI Checking nasabah, terlama dulu */ checkTimes: string[]; payoffClaimAt: string | null };
+export type Recheck = { due: boolean; trigger: "bulanan" | "milestone" | null; reason: string; blockers: string[]; /** pemeriksaan ulang ke-k dari N */ nth?: number; total?: number };
 
 /**
- * Kapan SLIK perlu diperiksa ulang: (1) setelah nasabah mengaku melunasi pinjaman dan belum ada pemeriksaan sesudahnya,
- * (2) bulan terakhir program, (3) sebelum menuju lulus. Syarat: persetujuan masih berlaku dan minimal 30 hari sejak pemeriksaan terakhir.
+ * Jadwal BI Checking selama program: program dimulai sejak BI Checking PERTAMA, dan nasabah diperiksa ulang sekali per bulan program
+ * (program 3 bulan = 3 kali, di tanggal yang sama tiap bulan sejak pemeriksaan pertama). Jumlah total dibatasi sebanyak bulan program,
+ * jadi biayanya pasti. Pemeriksaan lebih awal karena nasabah mengaku melunasi pinjaman memakai salah satu jatah itu.
+ * Syarat: persetujuan masih berlaku dan jarak minimal 28 hari dari pemeriksaan sebelumnya (dua tanggal bulanan bisa hanya 28 hari, Februari).
  */
 export function biRecheck(c: Customer, input: RecheckInput): Recheck {
-  const { today, lastCheckAt, payoffClaimAt } = input;
-  const programs = c.state?.programs ?? [];
-  const live = programs.filter((p) => p.status === "active" || p.status === "completed");
-  if (!live.length) return { due: false, trigger: null, reason: "", blockers: [] };
+  const { today, checkTimes, payoffClaimAt } = input;
+  const total = programMonths(c);
+  const none: Recheck = { due: false, trigger: null, reason: "", blockers: [] };
+  if (!total || !checkTimes.length) return none; // tanpa pemeriksaan pertama tidak ada jangkar jadwal
+  const done = checkTimes.length - 1;
+  if (done >= total) return none;
+  const nth = done + 1, last = checkTimes.at(-1)!;
   let trigger: Recheck["trigger"] = null, reason = "";
-  if (payoffClaimAt && (!lastCheckAt || payoffClaimAt > lastCheckAt)) { trigger = "milestone"; reason = "Nasabah mengaku sudah melunasi pinjaman dan belum ada pemeriksaan SLIK sesudahnya."; }
-  const lastDue = live.flatMap((p) => (p.schedule as { due: string }[]).map((r) => r.due)).sort().at(-1);
-  if (!trigger && live.every((p) => p.status === "completed") && (!lastCheckAt || lastCheckAt < addDays(today, -30))) { trigger = "menuju_lulus"; reason = "Semua program selesai; SLIK akhir diperlukan sebelum kelulusan."; }
-  if (!trigger && lastDue && today >= addDays(lastDue, -30) && (!lastCheckAt || lastCheckAt.slice(0, 10) < addDays(lastDue, -30))) { trigger = "akhir_program"; reason = "Memasuki bulan terakhir program."; }
-  if (!trigger) return { due: false, trigger: null, reason: "", blockers: [] };
+  const dueDate = addMonths(checkTimes[0], nth);
+  if (today >= dueDate) { trigger = "bulanan"; reason = `Jadwal bulanan: pemeriksaan ulang ke-${nth} dari ${total} (jatuh tempo ${tanggal(dueDate)}).`; }
+  else if (payoffClaimAt && payoffClaimAt > last) { trigger = "milestone"; reason = `Nasabah mengaku sudah melunasi pinjaman dan belum ada pemeriksaan sesudahnya (memakai jatah ke-${nth} dari ${total}).`; }
+  if (!trigger) return none;
   const blockers: string[] = [];
   if (!c.bi_consent_expires || c.bi_consent_expires.slice(0, 10) < today) blockers.push("Persetujuan BI Checking tidak berlaku; perpanjang dulu lewat alur persetujuan.");
-  if (lastCheckAt && days(lastCheckAt, today) < 30) blockers.push(`Kurang dari 30 hari sejak pemeriksaan terakhir; paling cepat ${tanggal(addDays(lastCheckAt, 30))}.`);
-  return { due: true, trigger, reason, blockers };
+  if (days(last, today) < 28) blockers.push(`Kurang dari 28 hari sejak pemeriksaan terakhir; paling cepat ${tanggal(addDays(last, 28))}.`);
+  return { due: true, trigger, reason, blockers, nth, total };
 }
 
 export type GraduationItem = { key: "tugas" | "dp" | "slik_lunas" | "tanpa_baru" | "dokumen" | "skor"; label: string; met: boolean; evidence: string };

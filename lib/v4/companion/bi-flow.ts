@@ -18,7 +18,7 @@ export interface BiRunner {
   recordConsent(leadId: string, evidence: Record<string, unknown>, expiresAt: string): Promise<void>;
 }
 
-export const MIN_DAYS_BETWEEN = 30;
+export const MIN_DAYS_BETWEEN = 28;
 const COUNTED = ["processing", "succeeded", "uncertain"];
 const DAY = 86_400_000;
 
@@ -31,7 +31,7 @@ export function biGate(autoBi: Settings["autoBi"] | undefined, runs: BiRunRow[],
   const blockers: string[] = [];
   const counted = runs.filter((r) => COUNTED.includes(r.status));
   const last = counted.filter((r) => r.lead_id === leadId).map((r) => r.created_at).sort().at(-1);
-  if (last && now.getTime() - Date.parse(last) < MIN_DAYS_BETWEEN * DAY) blockers.push("Kurang dari 30 hari sejak BI Checking terakhir nasabah ini.");
+  if (last && now.getTime() - Date.parse(last) < MIN_DAYS_BETWEEN * DAY) blockers.push("Kurang dari 28 hari sejak BI Checking terakhir nasabah ini.");
   if (!o.explicit) {
     if (!autoBi?.enabled) blockers.push("BI Checking otomatis dimatikan.");
     const day = counted.filter((r) => wibDate(new Date(r.created_at)) === wibDate(now)).length;
