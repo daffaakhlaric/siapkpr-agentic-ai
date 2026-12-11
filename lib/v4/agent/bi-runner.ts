@@ -23,7 +23,7 @@ export function createBiRunner(db: unknown, org: string, userId: string, role = 
       const run = runs.filter((r) => ["borrower", "ktp"].includes(r.scope ?? "")).at(-1);
       const f = run?.extracted_fields ?? {};
       const nik = String(f.nik ?? "");
-      return { runId: run?.id ?? "", name: (f.name ?? f.nama ?? null) as string | null, dob: (f.date_of_birth ?? f.tanggal_lahir ?? null) as string | null, nik4: nik.length >= 4 ? nik.slice(-4) : null };
+      return { runId: run?.id ?? "", name: (f.full_name ?? f.name ?? f.nama ?? null) as string | null, dob: (f.date_of_birth ?? f.tanggal_lahir ?? null) as string | null, nik4: nik.length >= 4 ? nik.slice(-4) : null };
     },
     async confirm(leadId, runId, key) {
       const { l, api } = await ctx(leadId);
@@ -31,7 +31,7 @@ export function createBiRunner(db: unknown, org: string, userId: string, role = 
       // Nama lead pengganti sementara ("Prospek ····1234") diganti nama di KTP yang sudah dikonfirmasi nasabah sendiri.
       if (/^Prospek ····/.test(l.name)) {
         const run = ((await api.ocrRuns(l.external_id!)).data.ocr_runs as { id: string; extracted_fields?: Record<string, unknown> }[]).find((r) => r.id === runId);
-        const name = String(run?.extracted_fields?.name ?? run?.extracted_fields?.nama ?? "").trim();
+        const name = String(run?.extracted_fields?.full_name ?? run?.extracted_fields?.name ?? run?.extracted_fields?.nama ?? "").trim();
         if (name) await update(c, "leads", leadId, { name: name.slice(0, 120) });
       }
     },
