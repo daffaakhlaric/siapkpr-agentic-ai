@@ -3,6 +3,7 @@
 // simpan draf, buat dan unggah PDF SP. YANG TETAP MANUSIA: admin memeriksa isi SP (Tinjau), lalu meminta tanda tangan; baru
 // jalur surat yang ada mengirimnya ke nasabah. Aktivasi program juga oleh admin.
 import { initialEnrichment } from "../enrichment";
+import { milestoneInput, type MilestoneAi } from "./milestones-ai";
 import { SUBSIDY_SAVING_HINT, dpProgram, periodAllowed } from "../dp-program";
 import { jakartaDate } from "../birth-date";
 import { declarationPdf } from "../declaration-pdf";
@@ -16,7 +17,7 @@ import type { AgentStore } from "../agent/store";
 import type { Customer } from "../agent/types";
 import type { Prospect } from "./prospect";
 
-type Result = { ok: true; programId: string; declarationId: string; warnings: string[] } | { ok: false; reason: string };
+type Result = { ok: true; programId: string; /** kosong bila hanya draf program yang dibuat (SP menunggu dokumen lengkap) */ declarationId?: string; warnings: string[] } | { ok: false; reason: string };
 const DEPOSIT_DAY = 5;
 
 /** Bulan setoran pertama: bulan ini bila tanggal setor belum lewat, selain itu bulan depan (sama dengan layar program). */
@@ -26,13 +27,16 @@ function firstMonth(day: number, now: string) {
 }
 const fresh = async (store: AgentStore, lead: string) => (await store.customers()).find((x) => x.lead_id === lead)!;
 
-export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prospect, now: Date): Promise<Result> {
+export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prospect, now: Date, opts: { sp?: boolean; milestones?: MilestoneAi } = {}): Promise<Result> {
+  const withSp = opts.sp !== false;
   const actor = store.agentActor;
   if (!actor) return { ok: false, reason: "Akun agen belum diatur." };
   const lead = c.lead_id, today = jakartaDate(now);
   let cur = await fresh(store, lead);
   if (!cur.state) return { ok: false, reason: "Data nasabah belum ada." };
   if (cur.state.programs.some((x) => x.kind === "sto" && x.status !== "draft")) return { ok: false, reason: "Sudah ada program Save to Own yang berjalan." };
+  // Draf yang sudah dibuat agen dipakai ulang (program lebih dulu, SP menyusul setelah dokumen lengkap); tidak membuat draf kedua.
+  const reuse = p.program?.draft_id ? cur.state.programs.find((x) => x.id === p.program!.draft_id && x.kind === "sto" && x.status === "draft") : undefined;
   const e = initialEnrichment(cur.state);
   // Proyek: bank dan developer di SP harus dari master proyek yang cocok, bukan dari proyek lead lain.
   const projects = await store.projects().catch(() => []);
@@ -66,13 +70,29 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const profile = state.profiles.find((x) => x.owner === "borrower") ?? { salary: Number(b.salary) || 0, additional: Number(b.additional) || 0, expenses: Number(b.expenses) || 0 };
   const budget = stoBudget(profile, open.reduce((a, o) => a + (o.monthly || 0), 0));
   const month = firstMonth(DEPOSIT_DAY, today);
-  const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: subsidy ? 0 : price, budget, bank, debts: prioritizeDebts(debts) });
-  const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: subsidy ? 0 : price, bank, developer, rows: plan.rows });
-  const programId = [...saved.state.programs].reverse().find((x) => x.kind === "sto" && x.status === "draft")?.id;
+  const warnings: string[] = [];
+  let programId: string | undefined = reuse?.id;
+  if (!reuse) {
+    const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: subsidy ? 0 : price, budget, bank, debts: prioritizeDebts(debts) });
+    // Tugas tambahan per bulan yang disesuaikan dengan kondisi nasabah (usulan model, hanya bila diizinkan). Gagal tidak menghalangi program.
+    if (opts.milestones) {
+      const short = plan.warnings.some((w) => /tidak cukup/.test(w));
+      const got = await opts.milestones(milestoneInput(plan.rows, period, subsidy ? "subsidy" : "commercial", short, open.map((o) => ({ id: o.id, kol: o.kol })), missingDocuments(cur, today, true))).catch(() => new Map<number, string[]>());
+      for (const r of plan.rows) (got.get(r.month) ?? []).forEach((label, i) => r.tasks.push({ id: `m${r.month}-ai-${i + 1}`, kind: "custom", label }));
+    }
+    const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: subsidy ? 0 : price, bank, developer, rows: plan.rows });
+    programId = [...saved.state.programs].reverse().find((x) => x.kind === "sto" && x.status === "draft")?.id;
+    warnings.push(...plan.warnings, ...(plan.suggestedPeriod && plan.suggestedPeriod !== period ? [`Periode yang disarankan mesin: ${plan.suggestedPeriod} bulan (dipilih nasabah: ${period}).`] : []));
+    const latest = (await store.prospects()).find((x) => x.lead_id === lead);
+    if (latest && programId) await store.saveProspect({ ...latest, program: { ...latest.program, draft_id: programId } });
+  }
   if (!programId) return { ok: false, reason: "Program tidak terbaca setelah disimpan." };
+  // Surat pernyataan baru disusun setelah dokumen wajib lengkap (urutan onboarding: dokumen lalu surat); programnya sudah bisa dilihat admin.
+  if (!withSp) return { ok: true, programId, warnings };
+  const savedState = (await fresh(store, lead)).state!;
   // SP: isian dari KTP (OCR SkorPintar) dan profil, sama dengan "buat SP otomatis" di layar program.
   const detail = (await store.snapshot(lead, "detail")) as Record<string, unknown> | null;
-  const doc = smartDocument(saved.state, { name: cur.name }, detail, { type: "sto", program: programId, date: today });
+  const doc = smartDocument(savedState, { name: cur.name }, detail, { type: "sto", program: programId, date: today });
   if (doc.missing.length) return { ok: false, reason: `Draf program tersimpan, tetapi SP belum bisa dibuat. Lengkapi: ${doc.missing.join(", ")}.` };
   const seq = await store.nextSpNumber(Number(today.slice(0, 4)));
   doc.fields.number = spNumber(seq, doc.fields.date);
@@ -82,24 +102,31 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const bytes = await declarationPdf(sp, sp.program_snapshot);
   const file = await store.saveFile(lead, bytes, "application/pdf", sp.template.title + ".pdf", "declaration-generated");
   await store.transact(lead, actor, "declaration-generated", { id: sp.id, path: file.path, hash: createHash("sha256").update(bytes).digest("hex") });
-  return { ok: true, programId, declarationId: sp.id, warnings: [...plan.warnings, ...(plan.suggestedPeriod && plan.suggestedPeriod !== period ? [`Periode yang disarankan mesin: ${plan.suggestedPeriod} bulan (dipilih nasabah: ${period}).`] : [])] };
+  return { ok: true, programId, declarationId: sp.id, warnings };
 }
 
 /** Dari plan(): prospek yang setuju dan datanya lengkap dibuatkan draf program dan SP, sekali; gagal dicoba lagi paling cepat 6 jam. */
-export async function programCycle(store: AgentStore, now: Date) {
+export async function programCycle(store: AgentStore, now: Date, deps: { milestones?: MilestoneAi } = {}) {
   let n = 0;
   const [prospects, customers] = await Promise.all([store.prospects(), store.customers()]);
   for (const p of prospects.filter((x) => x.status === "aktif" && x.agreed_at && x.funnel.data_at && x.funnel.slik_at && !x.program?.built_at)) {
-    if (p.program?.tried_at && now.getTime() - Date.parse(p.program.tried_at) < 6 * 3_600_000) continue;
     const c = customers.find((x) => x.lead_id === p.lead_id);
     if (!c) continue;
-    // Surat pernyataan baru disusun setelah dokumen wajib lengkap (urutan onboarding: dokumen lalu surat).
-    if (missingDocuments(c, jakartaDate(now), true).length) continue;
+    // Draf program (dan milestone-nya) dibuat lebih dulu; surat pernyataan baru disusun setelah dokumen wajib lengkap.
+    const docsOk = missingDocuments(c, jakartaDate(now), true).length === 0;
+    if (!docsOk && p.program?.draft_id) continue;
+    // Gagal dicoba lagi paling cepat 6 jam, kecuali SP yang tinggal menunggu dokumen lengkap.
+    if (p.program?.tried_at && now.getTime() - Date.parse(p.program.tried_at) < 6 * 3_600_000 && !(docsOk && p.program.draft_id)) continue;
     await store.saveProspect({ ...p, program: { ...p.program, tried_at: now.toISOString() } });
     let r: Result;
-    try { r = await buildProgramDraft(store, c, p, now); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : "Galat tak dikenal." }; }
+    try { r = await buildProgramDraft(store, c, p, now, { sp: docsOk, milestones: deps.milestones }); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : "Galat tak dikenal." }; }
     if (!r.ok) {
       await escalateToAdmin(store, { lead_id: p.lead_id, key: `program-build:${p.lead_id}:${now.toISOString().slice(0, 10)}`, reason: `Agen belum bisa menyiapkan program dan SP untuk prospek ini. ${r.reason} Perbaiki di detail lead; agen mencoba lagi otomatis.`, trigger: "Program prospek perlu admin" }, now);
+      continue;
+    }
+    if (!r.declarationId) {
+      await escalateToAdmin(store, { lead_id: p.lead_id, key: `prospect-draft:${p.lead_id}`, reason: `Draf program Save to Own beserta milestone per bulan sudah disiapkan agen (tab Program, status draf). SP disusun otomatis setelah dokumen wajib nasabah lengkap.${r.warnings.length ? " Catatan mesin: " + r.warnings.join(" ") : ""}`, trigger: "Draf program siap diperiksa" }, now);
+      n++;
       continue;
     }
     const latest = (await store.prospects()).find((x) => x.lead_id === p.lead_id)!;

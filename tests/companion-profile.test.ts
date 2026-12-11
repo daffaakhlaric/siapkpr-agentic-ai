@@ -259,12 +259,15 @@ test("proyek subsidi: menabung di bank kira-kira Rp 1,5 juta per bulan, tanpa fe
   await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
   await send(r.store, r.t, "keliling");
   await fillDocs(r.store, r.lead, "2026-12-14");
-  await plan(r.store, at("2026-12-14T10:00:00"));
+  r.store.settingsValue = { ...r.store.settingsValue, convAi: true } as never;
+  await plan(r.store, at("2026-12-14T10:00:00"), { milestones: async () => new Map([[1, ["Siapkan slip gaji tiga bulan terakhir"]]]) });
   const prog = r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.find((x) => x.kind === "sto");
   assert.ok(prog, JSON.stringify(r.store.actionRows.filter((a) => /program/i.test(a.trigger)).map((a) => a.reason)));
   assert.equal((prog!.terms as any).target, 9_000_000, "Rp 1,5 juta x 6 bulan");
   assert.equal((prog!.terms as any).fee_basis_amount, 0, "tanpa fee SiapKPR");
   assert.ok(((prog!.schedule ?? []) as any[]).every((r) => !r.fee), "baris jadwal tanpa fee");
+  const tasks = ((prog!.schedule ?? []) as any[]).flatMap((r) => r.tasks);
+  assert.ok(tasks.some((t) => t.kind === "custom" && t.id === "m1-ai-1" && /slip gaji/.test(t.label)), "milestone tambahan dari agen masuk ke bulan 1");
 });
 
 test("rantai program: data lengkap, agen menyusun draf program dan SP termasuk utang pasangan; SP tidak terkirim sebelum direview admin", async () => {
@@ -342,10 +345,10 @@ test("dokumen: diminta satu jenis per pesan dengan bulan disebut namanya; surat 
   assert.equal(asks.length, 1, "satu permintaan: " + JSON.stringify(r.t.sent.map((m) => m.text.slice(0, 40))) + " " + JSON.stringify(r.store.actionRows.filter((a) => a.dedupe_key.startsWith("docs-")).map((a) => [a.dedupe_key, a.status])));
   assert.match(asks[0].text, /rekening koran .*(Juli|Agustus|Juni|Desember)/i);
   assert.doesNotMatch(asks[0].text, /slip gaji/i, "satu jenis per pesan");
-  assert.equal(r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.some((x) => x.kind === "sto"), false, "SP menunggu dokumen lengkap");
+  { const st = r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!; assert.equal(st.programs.filter((x) => x.kind === "sto").length, 1, "draf program dan milestone sudah dibuat, satu saja"); assert.equal((st.declarations ?? []).some((d) => d.type === ("sto" as never)), false, "SP menunggu dokumen lengkap"); assert.ok(r.store.actionRows.some((x) => x.dedupe_key === `prospect-draft:${r.lead}`), "admin diberi tahu draf program siap"); }
   await plan(r.store, at("2026-12-14T11:00:00"));
   assert.equal(r.t.sent.filter((m) => /^Berikutnya /.test(m.text)).length, 1, "tidak diulang");
   await fillDocs(r.store, r.lead, "2026-12-14");
   await plan(r.store, at("2026-12-14T12:00:00"));
-  assert.equal(r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.some((x) => x.kind === "sto"), true, "dokumen lengkap: draf program dan SP dibuat");
+  { const st = r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!; assert.equal(st.programs.filter((x) => x.kind === "sto").length, 1, "memakai draf yang sama, tidak membuat draf kedua"); assert.equal((st.declarations ?? []).filter((d) => d.type === ("sto" as never)).length, 1, "dokumen lengkap: SP dibuat"); }
 });

@@ -22,6 +22,7 @@ import { handleProfileAnswer, profileCycle } from "../companion/profile-chat";
 import { handleProspectFlow } from "../companion/prospect-flow";
 import { prospectSlikCycle } from "../companion/prospect-slik";
 import { programCycle } from "../companion/program-build";
+import type { MilestoneAi } from "../companion/milestones-ai";
 import { docsCycle } from "../companion/docs-step";
 import type { BiRunner } from "../companion/bi-flow";
 import { slikPdfAttachment } from "../companion/slik-pdf-send";
@@ -53,7 +54,7 @@ export async function fastCycle(store: AgentStore, now: Date, deps: { bi?: BiRun
   await profileCycle(store, now).catch(() => {});
 }
 
-export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner } = {}) {
+export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner; milestones?: MilestoneAi } = {}) {
   await syncContacts(store, now);
   await autoResume(store, now);
   await openingFollowUps(store, now);
@@ -65,7 +66,7 @@ export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner }
   await prospectSlikCycle(store, now).catch(() => {});
   await profileCycle(store, now).catch(() => {});
   await docsCycle(store, now).catch(() => {});
-  await programCycle(store, now).catch(() => {});
+  await programCycle(store, now, { milestones: (await store.settings()).convAi ? deps.milestones : undefined }).catch(() => {});
   await askKtpCycle(store, now).catch(() => {});
   await ktpPipeline(store, now, deps.bi).catch(() => {});
   // Tanpa antrean persetujuan (keputusan 10 Des 2026): usulan lama yang masih menunggu ikut dilepas.

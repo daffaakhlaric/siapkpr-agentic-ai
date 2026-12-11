@@ -17,6 +17,7 @@ import { tesseractOcr } from "../lib/v4/agent/ocr";
 import { llmChat } from "../lib/llm";
 import type { ConversationDeps } from "../lib/v4/companion/conversation-intake";
 import { readEvidence } from "../lib/v4/companion/document-evidence";
+import { aiMilestones } from "../lib/v4/companion/milestones-ai";
 import { aiStatementCategories } from "../lib/v4/companion/statement-ai";
 import type { DocumentDeps } from "../lib/v4/companion/document-intake";
 import { ocrAllPages } from "../lib/v4/statement-ocr";
@@ -170,7 +171,7 @@ async function loop() {
       if (allowed !== "mock") await recordStatus();
       if (allowed !== "mock" && Date.now() >= nextPlan) {
         const agentUser = env.WA_AGENT_USER_ID;
-        await plan(store, new Date(), { bi: agentUser ? createBiRunner(db, org!, agentUser) : undefined });
+        await plan(store, new Date(), { bi: agentUser ? createBiRunner(db, org!, agentUser) : undefined, milestones: async (input) => aiMilestones(input, await aiSettings()) });
         // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.
         await tick(store, new Date()).catch((e) => console.error(e instanceof Error ? e.message : "Playbook gagal."));
         nextPlan = Date.now() + 15 * 60_000;
