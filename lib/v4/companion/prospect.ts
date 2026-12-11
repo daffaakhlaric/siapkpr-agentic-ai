@@ -44,7 +44,7 @@ export type Prospect = {
   /** setuju mengikuti program setelah hasil SLIK; baru setelah ini profil dan dokumen ditanyakan */
   agreed_at?: string;
   /** pilihan program dari obrolan; built_at terisi setelah draf program dan SP dibuat agen */
-  program?: { period?: 3 | 6 | 12; bank?: string; developer?: string; built_at?: string; tried_at?: string; sp_id?: string };
+  program?: { period?: 3 | 6 | 12; developer?: string; built_at?: string; tried_at?: string; sp_id?: string };
   declined_at?: string;
 };
 

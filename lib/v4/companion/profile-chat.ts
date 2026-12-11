@@ -92,10 +92,6 @@ export const FIELDS: Field[] = [
     const v = t.trim().replace(/\s+/g, " ");
     return v.length >= 3 && v.length <= 120 && /[a-z]/i.test(v) ? { developer: v } : null;
   } },
-  { key: "bank", scope: "prospect", ask: "Bank mana yang Kakak incar untuk KPR-nya? Misalnya BTN atau NOBU.", blank: (_p, x) => !x.known && !has(x.prospect?.program?.bank), parse: (t) => {
-    const v = t.trim().replace(/\s+/g, " ");
-    return v.length >= 2 && v.length <= 60 && /[a-z]/i.test(v) ? { bank: v.toUpperCase() } : null;
-  } },
   { key: "education", ask: "Pendidikan terakhir Kakak yang mana?\n" + numbered(EDU) + "\nBalas dengan nomornya.", blank: (p) => !has(p.education), parse: (t) => {
     const i = pick(t, 4);
     if (i !== null) return { education: EDU_V[i] };

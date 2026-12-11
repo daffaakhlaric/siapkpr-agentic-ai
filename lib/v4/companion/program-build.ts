@@ -38,10 +38,10 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const projects = await store.projects().catch(() => []);
   const want = String(e.property?.project || p.project || "").trim().toLowerCase();
   const project = projects.find((x) => x.id === e.property?.master_id) ?? (want ? projects.find((x) => x.name.trim().toLowerCase() === want) : undefined);
-  // Master proyek tidak wajib (sama seperti wizard): tanpa master, bank dan perumahan dari jawaban nasabah.
-  const bank = (project?.bank_name?.trim() || p.program?.bank?.trim() || "");
+  // Master proyek tidak wajib (sama seperti wizard): tanpa master, perumahan dari jawaban nasabah. Bank hanya dari master; nasabah tidak ditanya.
+  const bank = project?.bank_name?.trim() || "";
   const developer = (project?.developer?.trim() || p.program?.developer?.trim() || String(e.property?.project || p.project || "").trim());
-  if (!bank || !developer) return { ok: false, reason: "Bank program atau nama perumahan belum diketahui. Lengkapi di tab Program Save to Own." };
+  if (!bank || !developer) return { ok: false, reason: bank ? "Nama perumahan belum diketahui. Lengkapi di tab Program Save to Own." : "Bank program belum ditentukan (proyek tidak ada di master proyek). Pilih bank di tab Program Save to Own, lalu program dan SP dibuat dari sana." };
   // Utang dari SLIK: debitur dan pasangan (utang pasangan ikut masuk SP).
   for (const owner of ["borrower", "co_borrower"] as const) {
     const snap = (await store.snapshot(lead, `credits-${owner}`)) as { credits?: unknown[] } | null;
