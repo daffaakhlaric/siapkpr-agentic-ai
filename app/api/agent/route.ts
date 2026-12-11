@@ -178,7 +178,7 @@ export async function GET(req: Request) {
           const next = actions.filter((a) => a.lead_id === p.lead_id && a.recipient === "customer" && ["disetujui", "ditahan", "diusulkan"].includes(a.status)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
           return { lead_id: p.lead_id, name: p.nickname ?? customers.find((x) => x.lead_id === p.lead_id)?.name ?? "Prospek", source: SOURCES[p.source]?.label ?? p.source, project: p.project, stage: prospectStage(p, consent), status: consent?.opted_out_at ? "berhenti" : p.status, paused: !!consent?.paused, path: p.path ?? null, registered_at: p.funnel.registered_at ?? null, last: last ? { at: last.at, direction: last.direction } : null, next: next ? { text: next.trigger, held: next.status === "ditahan" ? next.reason : null } : null };
         });
-        return ok({ migrated: true, approved: settings.prospectApproved, coldPerDay: settings.coldPerDay, sources: Object.entries(SOURCES).map(([key, v]) => ({ key, label: v.label })), funnel: funnelCounts(prospects), rows: rows.sort((a, b) => String(b.registered_at).localeCompare(String(a.registered_at))).slice(0, 300) });
+        return ok({ migrated: true, approved: settings.prospectApproved, coldPerDay: settings.coldPerDay, sources: Object.entries(SOURCES).map(([key, v]) => ({ key, label: v.label })), projects: (await store.projects().catch(() => [])).filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, developer: p.developer, kind: p.kind, units: p.units.map((u) => ({ type: u.type, price: u.price })) })), funnel: funnelCounts(prospects), rows: rows.sort((a, b) => String(b.registered_at).localeCompare(String(a.registered_at))).slice(0, 300) });
       }
       if (resource === "performance") {
         const [settings, actions, messages, customers, consents] = await Promise.all([store.settings(), store.actions(), store.messages(), store.customers(), store.consents()]);
@@ -331,7 +331,7 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("inbox-read"), lead_id: z.uuid() }),
   z.object({ action: z.literal("labels"), lead_id: z.uuid(), labels: z.array(z.string().max(60)).max(20) }),
   z.object({ action: z.literal("optin"), lead_id: z.uuid(), phone: z.string().max(30), source: z.string().min(3).max(200) }),
-  z.object({ action: z.literal("prospects-import"), dry: z.boolean(), attested: z.boolean(), rows: z.array(z.object({ phone: z.string().max(30), nickname: z.string().max(40).nullish(), source: z.string().max(40).nullish(), project: z.string().max(120).nullish() })).min(1).max(500) }),
+  z.object({ action: z.literal("prospects-import"), dry: z.boolean(), attested: z.boolean(), rows: z.array(z.object({ phone: z.string().max(30), nickname: z.string().max(40).nullish(), source: z.string().max(40).nullish(), project: z.string().max(120).nullish(), master_id: z.uuid().nullish(), unit: z.string().max(80).nullish() })).min(1).max(500) }),
   z.object({ action: z.literal("prospect-pause"), lead_id: z.uuid(), pause: z.boolean() }),
   z.object({ action: z.literal("number-set"), lead_id: z.uuid(), phone: z.string().max(30) }),
   z.object({ action: z.literal("numbers-import"), dry: z.boolean(), rows: z.array(z.object({ lead_id: z.uuid().or(z.string().max(60)), phone: z.string().max(30) })).min(1).max(500) }),

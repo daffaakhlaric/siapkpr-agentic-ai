@@ -8,12 +8,13 @@ import type { State } from "@/lib/v4/engine";
 import { initialEnrichment } from "@/lib/v4/enrichment";
 import { programView, rowStatusLabels, type RowStatus } from "@/lib/v4/program-summary";
 import { findProject } from "@/lib/v4/projects";
+import { dpProgram, periodsFor } from "@/lib/v4/dp-program";
 import { stoDebtNumbers } from "@/lib/v4/sto-sp";
 import { STO_PERIODS, facilityKey, planSto, prioritizeDebts, slikDebtsToImport, stoBudget, type StoDebtInput, type StoPeriod, type StoRow, type StoTask } from "@/lib/v4/sto-plan";
 import { agentApi } from "@/lib/v4/agent/client";
 import { api, upload } from "@/lib/v2/client";
 import { openLeadFile } from "./wa-files";
-import { Badge, Button, Card, Check, Empty, Field, Fields, Grid, Input, MoneyInput, Notice, Progress, Segmented, Stat, fmtDate, fmtRp, type Tone } from "./ui";
+import { Badge, Button, Card, Check, Empty, Field, Fields, Grid, Input, MoneyInput, Notice, Progress, Segmented, Stat, fmtDate, fmtNum, fmtRp, type Tone } from "./ui";
 
 type Act = (action: string, data: any) => Promise<unknown>;
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
@@ -159,7 +160,7 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
   return (
     <Card title="1. Susun rencana" sub="Setoran per bulan = target DP dibagi periode. Utang SLIK diurutkan: KOL terburuk dulu, lalu sisa utang terkecil." action={canWrite ? <Button size="sm" variant="secondary" onClick={reset}>Susun otomatis</Button> : undefined}>
       <Fields>
-        <Field label="Periode program"><Segmented label="Periode program" value={String(period) as "3" | "6" | "12"} onChange={(v) => setPeriod(Number(v) as StoPeriod)} options={STO_PERIODS.map((n) => [String(n) as "3" | "6" | "12", `${n} bulan`])} /></Field>
+        <Field label="Periode program"><Segmented label="Periode program" value={String(period) as "3" | "6" | "12"} onChange={(v) => setPeriod(Number(v) as StoPeriod)} options={(project ? periodsFor(project.kind) : STO_PERIODS).map((n) => [String(n) as "3" | "6" | "12", `${n} bulan`])} /></Field>
         <Field label="Tanggal setor setiap bulan" help="1 sampai 28"><Input type="number" min={1} max={28} mono value={day} onChange={(ev) => setDay(Math.min(28, Math.max(1, Math.round(Number(ev.target.value) || 1))))} /></Field>
         <Field label="Bulan setoran pertama"><Input type="month" value={month} onChange={(ev) => ev.target.value && setMonth(ev.target.value)} /></Field>
         <Field label="Target DP (Rp)"><MoneyInput value={target} onChange={setTarget} /></Field>
@@ -203,6 +204,7 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
         </div>
       )}
 
+      {project && feeBasis > 0 && <DpBreakdown price={feeBasis} period={period} kind={project.kind} onUseDp={canWrite ? setTarget : undefined} />}
       {plan.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
       {plan.suggestedPeriod && canWrite && (
         <div><Button size="sm" variant="secondary" onClick={() => setPeriod(plan.suggestedPeriod!)}>Pakai periode {plan.suggestedPeriod} bulan</Button></div>
@@ -249,6 +251,25 @@ function Planner({ leadId, state, act, canWrite, saved }: { leadId: string; stat
 }
 
 /** Blok milestone per bulan, hanya baca (draf tersimpan). */
+/** Rincian program DP (internal admin SiapKPR): DP 5% + fee 2%, pajak, dan net ke developer / SiapKPR. Nasabah hanya melihat cicilan bulanannya. */
+function DpBreakdown({ price, period, kind, onUseDp }: { price: number; period: number; kind: "commercial" | "subsidy"; onUseDp?: (dp: number) => void }) {
+  if (kind === "subsidy") return <Notice tone="info">Proyek subsidi: nabung di bank, perkiraan Rp 1,5 juta per bulan. Rincian pajak komersil tidak dipakai.</Notice>;
+  const r = dpProgram({ price, period, kind });
+  return (
+    <Card title="Rincian program DP (internal)" sub={`Harga Rp ${fmtNum(r.price)} · DP 5% = Rp ${fmtNum(r.dp)} · fee SiapKPR 2% = Rp ${fmtNum(r.fee)} · nasabah membayar Rp ${fmtNum(r.rows[0].customer)} per bulan`} action={onUseDp ? <Button size="sm" variant="secondary" onClick={() => onUseDp(r.dp)}>Pakai DP 5% sebagai target</Button> : undefined}>
+      <div className="bk-table-wrap">
+        <table className="bk-table">
+          <thead><tr><th>Bulan</th><th>DP</th><th>PPN 11%</th><th>PPh final</th><th>Net DP (developer)</th><th>Fee 2%</th><th>PPh 23</th><th>Net fee (SiapKPR)</th><th>Dibayar nasabah</th></tr></thead>
+          <tbody>
+            {r.rows.map((x) => <tr key={x.month}><td>{x.month}</td><td className="bk-mono">{fmtNum(x.dp)}</td><td className="bk-mono">{fmtNum(x.ppn)}</td><td className="bk-mono">{fmtNum(x.pphFinal)}</td><td className="bk-mono">{fmtNum(x.netDp)}</td><td className="bk-mono">{fmtNum(x.fee)}</td><td className="bk-mono">{fmtNum(x.pph23)}</td><td className="bk-mono">{fmtNum(x.netFee)}</td><td className="bk-mono"><b>{fmtNum(x.customer)}</b></td></tr>)}
+            <tr><td><b>Total</b></td><td className="bk-mono"><b>{fmtNum(r.dp)}</b></td><td className="bk-mono"><b>{fmtNum(r.ppn)}</b></td><td className="bk-mono"><b>{fmtNum(r.pphFinal)}</b></td><td className="bk-mono"><b>{fmtNum(r.netDp)}</b></td><td className="bk-mono"><b>{fmtNum(r.fee)}</b></td><td className="bk-mono"><b>{fmtNum(r.pph23)}</b></td><td className="bk-mono"><b>{fmtNum(r.netFee)}</b></td><td className="bk-mono"><b>{fmtNum(r.customerTotal)}</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 function MonthBlocks({ rows }: { rows: StoRow[] }) {
   return (
     <div className="bk-sto-months">

@@ -39,6 +39,7 @@ const world = (over: Record<string, unknown> = {}) => {
       admin.push(...r.untuk_admin);
       return { tersimpan: r.tersimpan, ditolak: r.ditolak, perlu_konfirmasi: r.perlu_konfirmasi };
     },
+    async saveProgram(period) { return period === 6 || period === 12 ? { tersimpan: true } : { tersimpan: false, alasan: "di luar pilihan" }; },
     async geocode(_k, a) { return a ? { tempat: "Cilegon, Banten" } : null; },
     async askLocation(k) { asked.push(k); },
   };
@@ -251,4 +252,25 @@ test("terpadu: berkas (rekening koran) di tengah obrolan tidak masuk ke model", 
   const m: ConversationModel = async () => { calls++; return { blocks: [], stop: null }; };
   await handleInbound(store, { from: wa, text: "", wa_id: "in-" + ++seq, document: { name: "rekening-koran.pdf", mime: "application/pdf", bytes: new Uint8Array([1, 2, 3]) } } as never, at("2026-12-13T12:00:00"), { conversation: { model: m } } as never);
   assert.equal(calls, 0);
+});
+
+test("lama program: status memuat pilihan sesuai jenis proyek; simpan_program ditolak di luar pilihan", async () => {
+  const w = world();
+  const needed = wizardStatus(w.data, [], { needed: true, options: [3, 6] });
+  assert.ok(needed.kosong.includes("periode"));
+  assert.deepEqual(needed.pilihan_periode, [3, 6]);
+  assert.equal(wizardStatus(w.data, [], { needed: false, options: [6, 12] }).pilihan_periode, undefined);
+  const m = scripted([[{ name: "simpan_program", input: { periode: 3, kutipan: "3 bulan aja" } }], (msgs) => { assert.match(JSON.stringify(msgs.at(-1)), /di luar pilihan/); return [say("Untuk proyek ini pilihannya 6 atau 12 bulan, Kak. Kakak pilih yang mana?")]; }]);
+  assert.equal((await turn(w, "3 bulan aja", m.model)).outcome, "sent");
+});
+
+test("terpadu: periode ditanyakan sesuai jenis proyek (subsidi 3 atau 6) dan disimpan di prospek; periode lain ditolak server", async () => {
+  const { store, t, lead } = await ready();
+  store.projectRows.push({ id: "11111111-1111-4111-8111-111111111111", name: "Griya Subsidi", developer: "PT Griya", location: "", bank_name: "BTN", account_number: "", account_holder: "", units: [{ type: "Tipe 30", price: 166_000_000, land: null, building: null, bedrooms: null, bathrooms: null, spec: "" }], active: true, kind: "subsidy" } as never);
+  const p = (await store.prospects())[0];
+  await store.saveProspect({ ...p, project: "Griya Subsidi", master_id: "11111111-1111-4111-8111-111111111111", unit: "Tipe 30" });
+  const m = scripted([[{ name: "status_isian", input: {} }], (msgs) => { assert.match(JSON.stringify(msgs.at(-1)), /pilihan_periode.{1,6}\[3,6\]/); return [{ name: "simpan_program", input: { periode: 12, kutipan: "12 bulan" } }]; }, (msgs) => { assert.match(JSON.stringify(msgs.at(-1)), /hanya 3 atau 6 bulan/); return [{ name: "simpan_program", input: { periode: 6, kutipan: "oke 6 bulan" } }]; }, [say("Siap Kak, program 6 bulan ya.")]]);
+  const out = await inbound(store, t, "12 bulan", { conversation: { model: m.model } });
+  assert.match(out, /program 6 bulan/);
+  assert.equal((await store.prospects()).find((x) => x.lead_id === lead)!.program?.period, 6);
 });

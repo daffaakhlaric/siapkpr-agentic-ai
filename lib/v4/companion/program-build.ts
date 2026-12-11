@@ -3,6 +3,7 @@
 // simpan draf, buat dan unggah PDF SP. YANG TETAP MANUSIA: admin memeriksa isi SP (Tinjau), lalu meminta tanda tangan; baru
 // jalur surat yang ada mengirimnya ke nasabah. Aktivasi program juga oleh admin.
 import { initialEnrichment } from "../enrichment";
+import { dpProgram, periodAllowed } from "../dp-program";
 import { jakartaDate } from "../birth-date";
 import { declarationPdf } from "../declaration-pdf";
 import { smartDocument } from "../smart-document";
@@ -33,12 +34,17 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   if (!cur.state) return { ok: false, reason: "Data nasabah belum ada." };
   if (cur.state.programs.some((x) => x.kind === "sto" && x.status !== "draft")) return { ok: false, reason: "Sudah ada program Save to Own yang berjalan." };
   const e = initialEnrichment(cur.state);
-  const period = p.program?.period, price = Number(e.property?.price) || 0, target = Number(e.property?.target) || 0;
-  if (!period || !price || !target) return { ok: false, reason: "Periode, harga rumah, atau target DP belum lengkap." };
   // Proyek: bank dan developer di SP harus dari master proyek yang cocok, bukan dari proyek lead lain.
   const projects = await store.projects().catch(() => []);
   const want = String(e.property?.project || p.project || "").trim().toLowerCase();
-  const project = projects.find((x) => x.id === e.property?.master_id) ?? (want ? projects.find((x) => x.name.trim().toLowerCase() === want) : undefined);
+  const project = projects.find((x) => x.id === p.master_id) ?? projects.find((x) => x.id === e.property?.master_id) ?? (want ? projects.find((x) => x.name.trim().toLowerCase() === want) : undefined);
+  const period = p.program?.period;
+  // Harga dari unit master proyek bila prospek dipasangkan ke satu unit; target DP komersil = 5% harga (subsidi diisi admin).
+  const unit = project?.units.find((u) => u.type === p.unit);
+  const price = Number(e.property?.price) || unit?.price || 0;
+  const target = Number(e.property?.target) || (price && period && project?.kind !== "subsidy" ? dpProgram({ price, period, kind: project?.kind }).dp : 0);
+  if (!period || !price || !target) return { ok: false, reason: "Periode, harga rumah, atau target DP belum lengkap." };
+  if (!periodAllowed(project?.kind, period)) return { ok: false, reason: `Periode ${period} bulan tidak tersedia untuk proyek ${project?.kind === "subsidy" ? "subsidi (3 atau 6 bulan)" : "komersil (6 atau 12 bulan)"}. Pilih ulang periode di tab Program Save to Own.` };
   // Master proyek tidak wajib (sama seperti wizard): tanpa master, perumahan dari jawaban nasabah. Bank hanya dari master; nasabah tidak ditanya.
   const bank = project?.bank_name?.trim() || "";
   const developer = (project?.developer?.trim() || p.program?.developer?.trim() || String(e.property?.project || p.project || "").trim());

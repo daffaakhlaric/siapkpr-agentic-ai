@@ -8,7 +8,7 @@ import { MapPicker } from "./map-picker";
 import { Badge, Button, Card, Check, Empty, Field, Fields, Input, Notice, PageHeader, QueryState, Sheet, fmtNum } from "./ui";
 
 const emptyUnit = { type: "", price: "", land: "", building: "", bedrooms: "", bathrooms: "", spec: "" };
-const emptyProject = { name: "", developer: "", location: "", bank_name: "", account_number: "", account_holder: "", active: true, units: [{ ...emptyUnit }] };
+const emptyProject = { name: "", developer: "", kind: "commercial", location: "", bank_name: "", account_number: "", account_holder: "", active: true, units: [{ ...emptyUnit }] };
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 const number = (v: string) => (v === "" ? null : Number(v));
 
@@ -40,6 +40,12 @@ function Editor({ project, done }: { project: any; done: () => void }) {
       <Fields>
         {field("name", "Nama proyek")}
         {field("developer", "Developer")}
+        <Field label="Jenis proyek" help="Komersil: cicil ke developer, program 6 atau 12 bulan. Subsidi: menabung di bank, program 3 atau 6 bulan.">
+          <select className="bk-input" value={v.kind ?? "commercial"} onChange={(e) => setV({ ...v, kind: e.target.value })}>
+            <option value="commercial">Komersil</option>
+            <option value="subsidy">Subsidi</option>
+          </select>
+        </Field>
         {field("location", "Alamat / lokasi")}
         <Field label="Titik proyek di peta" help="Dipakai agen sebagai titik proyek semua nasabah proyek ini; nasabah tidak ditanya lokasi proyek." full>
           <MapPicker label="Titik proyek" value={v.point} query={v.location} onChange={(pt) => setV({ ...v, point: pt })} />
@@ -89,6 +95,7 @@ export function ProjectPage() {
         d.projects.map((p: any) => (
           <Card key={p.id} title={p.name} sub={[p.developer, p.location].filter(Boolean).join(" · ") || undefined} action={<Button size="sm" variant="secondary" onClick={() => setEdit(p)}>Ubah</Button>}>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <Badge tone={p.kind === "subsidy" ? "green" : "blue"}>{p.kind === "subsidy" ? "Subsidi · 3 atau 6 bulan" : "Komersil · 6 atau 12 bulan"}</Badge>
               {!p.active && <Badge tone="grey">Tidak aktif</Badge>}
               {p.account_number ? <span className="bk-sub">Rekening program: {p.bank_name} <b className="bk-mono">{p.account_number}</b> a.n. {p.account_holder || "—"}</span> : <Badge tone="amber">Rekening program belum diisi</Badge>}
               <span className="bk-sub">· {p.customers} nasabah</span>

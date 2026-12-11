@@ -31,7 +31,7 @@ async function ready() {
   await prospectSlikCycle(store, at("2026-12-11T10:00:00"));
   await dispatch(store, t, at("2026-12-12T09:30:00")); // hasil SLIK baru boleh keluar 24 jam setelah pesan pembuka; pertanyaan profil menyusul besoknya
   // Jawaban program sudah ada (diuji terpisah): pertanyaan pertama kembali ke pendidikan.
-  { const p = (await store.prospects())[0]; await store.saveProspect({ ...p, program: { period: 3, developer: "Perumahan Contoh" } }); }
+  { const p = (await store.prospects())[0]; await store.saveProspect({ ...p, program: { period: 6, developer: "Perumahan Contoh" } }); }
   await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { expenses: 3_000_000 }, co_borrower: {}, statements: [], property: { price: 600_000_000, target: 60_000_000 }, payment_inputs: {} } } as never);
   await dispatch(store, t, at("2026-12-12T09:41:00"));
   return { store, t, lead };
@@ -78,7 +78,7 @@ test("pemetaan jawaban bebas ke nilai skema profil", () => {
   assert.deepEqual(run("tenure", "8 bulan"), { employment_start: "2026-04-11", tenure: "8 bulan" });
   assert.equal(run("tenure", "lumayan lama"), null);
   assert.deepEqual(run("salary", "8,5 juta"), { salary: 8_500_000 });
-  assert.deepEqual(run("period", "2"), { period: 6 });
+  assert.deepEqual(run("period", "2"), { period: 12 });
   assert.deepEqual(run("period", "12 bulan"), { period: 12 });
   assert.equal(run("period", "terserah"), null);
   assert.deepEqual(run("price", "600 juta"), { price: 600_000_000 });
@@ -228,6 +228,25 @@ test("alamat tidak ditemukan 3 kali: titik dilewati dan masuk admin", async () =
   assert.ok(r.store.actionRows.some((a) => a.dedupe_key === `profile-skip:${r.lead}:home_point`));
 });
 
+test("unit master dipilih: harga dari unit, target DP komersil 5%, periode subsidi 3 diterima dan 12 ditolak", async () => {
+  const r = await atPoints();
+  const unit = { type: "Tipe 36", price: 700_000_000, land: null, building: null, bedrooms: null, bathrooms: null, spec: "" };
+  r.store.projectRows[0] = { ...r.store.projectRows[0], bank_name: "NOBU", developer: "PT Contoh Land", units: [unit], kind: "commercial" } as never;
+  const pid = r.store.projectRows[0].id;
+  { const p = (await r.store.prospects())[0]; await r.store.saveProspect({ ...p, project: r.store.projectRows[0].name, master_id: pid, unit: "Tipe 36" }); }
+  { const c = r.store.customerRows.find((x) => x.lead_id === r.lead)!; const e = initialEnrichment(c.state!); await r.store.transact(r.lead, r.store.agentActor!, "enrichment-save", { data: { ...e, property: { ...e.property, price: undefined, target: undefined } } } as never); }
+  r.store.snapshotRows.set(`${r.lead}:credits-borrower`, { credits: [] });
+  r.store.snapshotRows.set(`${r.lead}:detail`, { id_card_extract: { name: "Sari Contoh", nik: "3175000000000009", address: "Jl. Mawar 3 Bekasi", city: "Bekasi", birth_date: "1990-01-01", marital_status: "Kawin" } });
+  await send(r.store, r.t, "", { location: { lat: -6.2, lng: 106.8 } });
+  await send(r.store, r.t, "keliling");
+  await fillDocs(r.store, r.lead, "2026-12-14");
+  await plan(r.store, at("2026-12-14T10:00:00"));
+  const prog = r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.find((x) => x.kind === "sto");
+  assert.ok(prog, r.store.actionRows.find((a) => a.dedupe_key.startsWith(`program-build:${r.lead}`))?.reason ?? "program tidak dibuat");
+  assert.equal((prog!.terms as any).target, 35_000_000, "5% dari harga unit");
+  assert.equal((prog!.terms as any).fee_basis_amount, 700_000_000);
+});
+
 test("rantai program: data lengkap, agen menyusun draf program dan SP termasuk utang pasangan; SP tidak terkirim sebelum direview admin", async () => {
   const r = await atPoints();
   { const p = (await r.store.prospects())[0]; await r.store.saveProspect({ ...p, project: "perumahan contoh" }); }
@@ -244,7 +263,7 @@ test("rantai program: data lengkap, agen menyusun draf program dan SP termasuk u
   assert.equal(failTask, undefined, failTask?.reason ?? "");
   const prog = c.state!.programs.find((x) => x.kind === "sto")!;
   assert.equal(prog.status, "draft", "aktivasi tetap oleh admin");
-  assert.equal((prog.terms as any).period, 3);
+  assert.equal((prog.terms as any).period, 6);
   assert.deepEqual((prog.terms as any).facilities.map((f: any) => [f.owner, f.lender, f.outstanding]), [["co_borrower", "Bank Pasangan", 6_000_000]]);
   assert.equal((prog.terms as any).bank, "NOBU");
   const sp = c.state!.declarations!.find((d) => d.type === ("sto" as never))!;

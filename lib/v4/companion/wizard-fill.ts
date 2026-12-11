@@ -167,14 +167,14 @@ export function fillWizard(current: EnrichmentData, input: FillInput, quote: str
 }
 
 /* ---------- status isian ---------- */
-export type WizardStatus = { terisi: Record<string, string>; kosong: string[]; perlu_konfirmasi: string[]; perkiraan: string[] };
+export type WizardStatus = { terisi: Record<string, string>; kosong: string[]; perlu_konfirmasi: string[]; perkiraan: string[]; /** hanya bila lama program belum dipilih: pilihan sesuai jenis proyek (komersil 6/12, subsidi 3/6) */ pilihan_periode?: number[] };
 
 /**
  * Isian yang masih kosong menurut urutan percakapan, yang terisi, dan yang perlu dikonfirmasi. Alamat dan nama tidak pernah
  * ditampilkan nilainya ("ada"), karena hasilnya dibaca model.
  * `skip`: isian yang sudah dilewati (nasabah tidak mau atau tidak bisa), tidak ditanya lagi.
  */
-export function wizardStatus(data: EnrichmentData, skip: readonly string[] = []): WizardStatus {
+export function wizardStatus(data: EnrichmentData, skip: readonly string[] = [], program?: { needed: boolean; options: readonly number[] }): WizardStatus {
   const b = data.borrower as Person, c = data.co_borrower as Person, meta = (b.agent_meta ?? {}) as Record<string, Meta>;
   const terisi: Record<string, string> = {}, kosong: string[] = [], konfirmasi: string[] = [], perkiraan: string[] = [];
   const seen = (k: string) => terisi[k] !== undefined;
@@ -207,5 +207,9 @@ export function wizardStatus(data: EnrichmentData, skip: readonly string[] = [])
   put("paylater_uses", b.paylater_uses === null ? undefined : b.paylater_uses); need("paylater_uses", seen("paylater_uses"));
   put("ewallet_uses", b.ewallet_uses === null ? undefined : b.ewallet_uses); need("ewallet_uses", seen("ewallet_uses"));
   put("proyek", has(data.property.project) || has(data.property.master_id) ? "ada" : undefined); need("proyek", seen("proyek"));
+  if (program?.needed) {
+    need("periode", false);
+    return { terisi, kosong, perlu_konfirmasi: konfirmasi, perkiraan, ...(kosong.includes("periode") ? { pilihan_periode: [...program.options] } : {}) };
+  }
   return { terisi, kosong, perlu_konfirmasi: konfirmasi, perkiraan };
 }

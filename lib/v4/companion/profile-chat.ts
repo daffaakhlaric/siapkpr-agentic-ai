@@ -15,6 +15,7 @@ import type { AgentAction, Customer, NewAction } from "../agent/types";
 import type { Prospect } from "./prospect";
 import { wizardInbound, type WizardAi } from "./wizard-chat";
 import { wizardStatus } from "./wizard-fill";
+import { periodsFor, type ProjectKind } from "../dp-program";
 
 const DAY = 86_400_000;
 /** Pembuka bila Jennie mengisi profil lewat obrolan model (convAi menyala): pertanyaan terbuka, bukan pilihan bernomor. */
@@ -58,8 +59,8 @@ const startDate = (months: number, today: string) => {
   return d.toISOString().slice(0, 10);
 };
 
-type Ctx = { prop: Person; prospect: Prospect | undefined; /** proyek incaran ada di master proyek lengkap dengan bank dan developer */ known: boolean };
-type Field = { key: string; ask: string; scope?: "property" | "prospect"; blank: (p: Person, x: Ctx) => boolean; parse: (text: string, today: string) => Patch | "unknown" | null; /** isian titik peta: dijawab dengan berbagi lokasi atau alamat teks */ point?: "home_point" | "office_point" };
+type Ctx = { kind: ProjectKind; /** harga unit dari master proyek bila prospek sudah dipasangkan ke satu unit */ unitPrice: number | null; prop: Person; prospect: Prospect | undefined; /** proyek incaran ada di master proyek lengkap dengan bank dan developer */ known: boolean };
+type Field = { key: string; ask: string; scope?: "property" | "prospect"; blank: (p: Person, x: Ctx) => boolean; parse: (text: string, today: string, x?: Ctx) => Patch | "unknown" | null; /** isian titik peta: dijawab dengan berbagi lokasi atau alamat teks */ point?: "home_point" | "office_point" };
 export const EDU = ["S2 atau S3", "S1 atau D4", "SMA, SMK, atau D3", "SMP atau SD"], EDU_V = ["postgraduate", "bachelor", "highschool", "basic"];
 export const MAR = ["Belum menikah", "Menikah", "Cerai atau janda/duda"], MAR_V = ["single", "married", "widowed"];
 export const DEP = ["Tidak ada", "Pasangan + 1 anak", "Pasangan + 2 anak", "Pasangan + 3 anak", "Komposisi lain"], DEP_V = ["none", "spouse1", "spouse2", "spouse3", "other"], DEP_N = [0, 2, 3, 4, null];
@@ -76,6 +77,11 @@ export function parseBesar(text: string, min: number, max: number): number | nul
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 const PERIODS = [3, 6, 12] as const;
+/** Pertanyaan lama program menurut jenis proyek: komersil 6 atau 12 bulan, subsidi 3 atau 6 bulan. */
+export const periodQuestion = (kind: ProjectKind) => {
+  const opts = periodsFor(kind);
+  return `Program menabung untuk proyek ini bisa diikuti selama ${opts.slice(0, -1).join(", ")} atau ${opts.at(-1)} bulan. Kakak pilih yang mana?\n` + numbered(opts.map((n) => `${n} bulan`)) + "\nBalas dengan nomornya.";
+};
 
 /** Urutan tanya: yang dibutuhkan skor profil lebih dulu, lalu data pekerjaan. */
 export const FIELDS: Field[] = [
@@ -147,17 +153,18 @@ export const FIELDS: Field[] = [
     const v = t.trim().replace(/\s+/g, " ");
     return v.length >= 3 && v.length <= 120 && /[a-z]/i.test(v) ? { developer: v } : null;
   } },
-  { key: "period", scope: "prospect", ask: "Program menabung bisa diikuti selama 3, 6, atau 12 bulan. Setoran bulanan sama dengan target DP dibagi lama program. Kakak pilih yang mana?\n" + numbered(["3 bulan", "6 bulan", "12 bulan"]) + "\nBalas dengan nomornya.", blank: (_p, x) => !x.prospect?.program?.period, parse: (t) => {
-    const i = pick(t, 3);
-    if (i !== null) return { period: PERIODS[i] };
+  { key: "period", scope: "prospect", ask: periodQuestion("commercial"), blank: (_p, x) => !x.prospect?.program?.period, parse: (t, _today, x) => {
+    const opts = periodsFor(x?.kind);
+    const i = pick(t, opts.length);
+    if (i !== null) return { period: opts[i] };
     const m = t.match(/\b(3|6|12)\s*(?:bulan|bln)?\b/i);
-    return m ? { period: +m[1] } : null;
+    return m && (opts as readonly number[]).includes(+m[1]) ? { period: +m[1] } : null;
   } },
-  { key: "price", scope: "property", ask: "Berapa kira-kira harga rumah yang Kakak incar? Misalnya 600 juta.", blank: (_p, x) => !has(x.prop.price), parse: (t) => {
+  { key: "price", scope: "property", ask: "Berapa kira-kira harga rumah yang Kakak incar? Misalnya 600 juta.", blank: (_p, x) => !has(x.prop.price) && !x.unitPrice, parse: (t) => {
     const n = parseBesar(t, 50_000_000, 20_000_000_000);
     return n === null ? null : { price: n };
   } },
-  { key: "target", scope: "property", ask: "Berapa dana uang muka (DP) yang ingin Kakak siapkan? Misalnya 60 juta.", blank: (_p, x) => !has(x.prop.target), parse: (t) => {
+  { key: "target", scope: "property", ask: "Berapa dana uang muka (DP) yang ingin Kakak siapkan? Misalnya 60 juta.", blank: (_p, x) => !has(x.prop.target) && !(x.unitPrice && x.kind === "commercial"), parse: (t) => {
     const n = parseBesar(t, 1_000_000, 5_000_000_000);
     return n === null ? null : { target: n };
   } },
@@ -177,8 +184,9 @@ async function ctxFor(store: AgentStore, c: Customer): Promise<Ctx> {
   try { prop = fresh.state ? (initialEnrichment(fresh.state).property as Person) : {}; } catch { prop = {}; }
   const prospect = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
   const want = String(prop.project || prospect?.project || "").trim().toLowerCase();
-  const found = (await store.projects().catch(() => [])).find((x) => x.id === prop.master_id || (want && x.name.trim().toLowerCase() === want));
-  return { prop, prospect, known: !!(found?.bank_name?.trim() && found?.developer?.trim()) };
+  const found = (await store.projects().catch(() => [])).find((x) => x.id === prospect?.master_id || x.id === prop.master_id || (want && x.name.trim().toLowerCase() === want));
+  const unitPrice = found?.units.find((u) => u.type === prospect?.unit)?.price ?? null;
+  return { kind: found?.kind ?? "commercial", unitPrice, prop, prospect, known: !!(found?.bank_name?.trim() && found?.developer?.trim()) };
 }
 const today = (now: Date) => jakartaDate(now);
 
@@ -213,7 +221,8 @@ async function saveAnswer(store: AgentStore, c: Customer, patch: Patch, scope: "
   }
 }
 
-async function ask(store: AgentStore, c: Customer, row: AgentAction, f: Field, now: Date, how: "reply" | "start" | "nudge", noted = "", question = f.ask) {
+async function ask(store: AgentStore, c: Customer, row: AgentAction, f: Field, now: Date, how: "reply" | "start" | "nudge", noted = "", question?: string) {
+  question ??= await askText(store, c, f);
   await setRow(store, row, { field: f.key, tries: 0, asked_at: now.toISOString() });
   const nama = firstName(c.name) || "Kak";
   const key = `profile-q:${c.lead_id}:${f.key}:${how}`;
@@ -377,7 +386,7 @@ export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: I
     if (live) await say(store, c.lead_id, "reply_profile_later", {}, `profile-later:${msg.wa_id}`, now, true);
     return "answered";
   }
-  const parsed = f.parse(msg.text, today(now));
+  const parsed = f.parse(msg.text, today(now), await ctxFor(store, c));
   if (parsed === null) {
     if (/\?/.test(msg.text)) return null; // pertanyaan: dijawab jalur percakapan, pertanyaan profil tetap menunggu
     const tries = row.tries + 1;
@@ -387,7 +396,7 @@ export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: I
       return next(store, c, a, now, live);
     }
     await setRow(store, a, { tries });
-    if (live) await say(store, c.lead_id, "reply_profile_retry", { pertanyaan: f.ask }, `profile-retry:${msg.wa_id}`, now, true);
+    if (live) await say(store, c.lead_id, "reply_profile_retry", { pertanyaan: await askText(store, c, f) }, `profile-retry:${msg.wa_id}`, now, true);
     return "answered";
   }
   if (parsed === "unknown") {
@@ -452,6 +461,11 @@ async function next(store: AgentStore, c: Customer, a: AgentAction, now: Date, l
  * Dari plan(): memulai pertanyaan profil untuk prospek yang SLIK-nya sudah selesai, mengingatkan sekali setelah "nanti" (H+2),
  * lalu berhenti dan menyerahkan ke admin (Hari ini).
  */
+/** Teks pertanyaan; pertanyaan periode mengikuti jenis proyek (komersil 6/12, subsidi 3/6). */
+async function askText(store: AgentStore, c: Customer, f: Field): Promise<string> {
+  return f.key === "period" ? periodQuestion((await ctxFor(store, c)).kind) : f.ask;
+}
+
 export async function profileCycle(store: AgentStore, now: Date) {
   const s = await store.settings();
   if (!s.enabled) return 0;
@@ -477,7 +491,7 @@ export async function profileCycle(store: AgentStore, now: Date) {
     const f = FIELDS.find((x) => x.key === row.field);
     if (row.deferred_until && Date.parse(row.deferred_until) <= now.getTime() && !row.nudged_at && f) {
       await setRow(store, a, { nudged_at: now.toISOString() });
-      await say(store, c.lead_id, "profile_start", { nama: firstName(c.name) || "Kak", pertanyaan: f.ask }, `profile-nudge:${c.lead_id}:${f.key}`, now, false);
+      await say(store, c.lead_id, "profile_start", { nama: firstName(c.name) || "Kak", pertanyaan: await askText(store, c, f) }, `profile-nudge:${c.lead_id}:${f.key}`, now, false);
       n++;
     } else if (row.nudged_at && !row.stalled && now.getTime() - Date.parse(row.nudged_at) >= 2 * DAY) {
       await setRow(store, a, { stalled: true });

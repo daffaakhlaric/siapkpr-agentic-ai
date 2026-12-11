@@ -752,7 +752,7 @@ function StepProperty({ data, setData, leadId }: { data: EnrichmentData; setData
               <Select value={pr.master_id ?? ""} placeholder="Pilih proyek" onChange={(id) => { const p = projects.find((x) => x.id === id); set({ master_id: id || undefined, ...(p ? { project: p.name, name: undefined } : {}) }); }} options={projects.map((p) => [p.id, p.name])} />
             </Field>
             <Field label="Tipe unit" help={chosen?.units.find((u: any) => u.type === pr.name)?.spec || undefined}>
-              <Select value={pr.name ?? ""} placeholder={chosen ? "Pilih tipe" : "Pilih proyek dulu"} disabled={!chosen} onChange={(type) => { const u = chosen?.units.find((x: any) => x.type === type); if (u) set({ name: u.type, price: u.price }); }} options={(chosen?.units ?? []).map((u: any) => [u.type, `${u.type} · Rp ${fmtNum(u.price)}`])} />
+              <Select value={pr.name ?? ""} placeholder={chosen ? "Pilih tipe" : "Pilih proyek dulu"} disabled={!chosen} onChange={(type) => { const u = chosen?.units.find((x: any) => x.type === type); if (u) set({ name: u.type, price: u.price, ...(chosen?.kind !== "subsidy" && !pr.target ? { target: Math.round(u.price * 0.05) } : {}) }); }} options={(chosen?.units ?? []).map((u: any) => [u.type, `${u.type} · Rp ${fmtNum(u.price)}`])} />
             </Field>
           </>
         )}

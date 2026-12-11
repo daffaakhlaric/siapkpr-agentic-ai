@@ -36,6 +36,9 @@ export type Prospect = {
   source: SourceKey;
   /** proyek atau developer incaran, teks bebas dari tim */
   project: string | null;
+  /** proyek dan unit dari Master proyek yang dipilih tim; harga unit dipakai otomatis. Satu unit boleh dipakai banyak prospek. */
+  master_id?: string;
+  unit?: string;
   registered_by: string;
   funnel: Partial<Record<FunnelStep, string>>;
   status: ProspectStatus;
@@ -48,7 +51,7 @@ export type Prospect = {
   declined_at?: string;
 };
 
-export type ProspectInput = { phone: string; nickname?: string | null; source?: string | null; project?: string | null };
+export type ProspectInput = { phone: string; nickname?: string | null; source?: string | null; project?: string | null; /** id proyek di Master proyek */ master_id?: string | null; /** tipe unit di proyek itu */ unit?: string | null };
 export type ProspectRejection = { row: number; phone: string; problem: string };
 
 const openStatuses = ["diusulkan", "disetujui", "ditahan"];
@@ -77,7 +80,8 @@ export async function registerProspects(store: AgentStore, rows: ProspectInput[]
   if (!opts.attested) throw new Error("Centang dulu bahwa pemilik nomor sudah memberi nomornya untuk dihubungi SiapKPR.");
   if (!rows.length) throw new Error("Belum ada nomor.");
   if (rows.length > 500) throw new Error("Paling banyak 500 nomor sekali daftar.");
-  const accepted: { row: number; phone: string; nickname: string | null; source: SourceKey; project: string | null }[] = [];
+  const accepted: { row: number; phone: string; nickname: string | null; source: SourceKey; project: string | null; master_id?: string; unit?: string }[] = [];
+  const masters = rows.some((r) => r.master_id) ? await store.projects().catch(() => []) : [];
   const rejected: ProspectRejection[] = [];
   const seen = new Set<string>();
   for (const [i, r] of rows.entries()) {
@@ -88,13 +92,21 @@ export async function registerProspects(store: AgentStore, rows: ProspectInput[]
     if (problem || !phone) { fail(problem ?? "Nomor WhatsApp tidak valid."); continue; }
     if (seen.has(phone)) { fail("Nomor ini dobel dalam daftar yang sama."); continue; }
     seen.add(phone);
-    accepted.push({ row: i + 1, phone, nickname: r.nickname?.trim().slice(0, 40) || null, source, project: r.project?.trim().slice(0, 120) || null });
+    // Proyek dan unit dari Master proyek: harus ada; nama proyek diambil dari master. Satu unit boleh dipakai banyak prospek.
+    let project = r.project?.trim().slice(0, 120) || null, master_id: string | undefined, unit: string | undefined;
+    if (r.master_id) {
+      const m = masters.find((x) => x.id === r.master_id);
+      if (!m) { fail("Proyek tidak ditemukan di Master proyek."); continue; }
+      if (r.unit && !m.units.some((u) => u.type === r.unit)) { fail("Tipe unit tidak ada di proyek ini."); continue; }
+      master_id = m.id; project = m.name; unit = r.unit || undefined;
+    }
+    accepted.push({ row: i + 1, phone, nickname: r.nickname?.trim().slice(0, 40) || null, source, project, master_id, unit });
   }
   if (opts.dry) return { accepted: accepted.length, rejected };
   for (const a of accepted) {
     const leadId = await store.createProspectLead(a.nickname || `Prospek ····${last4(a.phone)}`);
     await store.saveConsent({ lead_id: leadId, phone: a.phone, phone_hash: store.hashPhone(a.phone), opted_in_at: null, opted_out_at: null, source: PROSPEK_SOURCE, paused: false, paused_reason: null });
-    await store.saveProspect({ lead_id: leadId, nickname: a.nickname, source: a.source, project: a.project, registered_by: actor, funnel: { registered_at: now.toISOString() }, status: "aktif" });
+    await store.saveProspect({ lead_id: leadId, nickname: a.nickname, source: a.source, project: a.project, ...(a.master_id ? { master_id: a.master_id } : {}), ...(a.unit ? { unit: a.unit } : {}), registered_by: actor, funnel: { registered_at: now.toISOString() }, status: "aktif" });
     await store.audit({ actor, lead_id: leadId, action_id: null, kind: "opt_in", body: null, reason: `${PROSPEK_SOURCE} (${SOURCES[a.source].label})`, result: "prospek didaftarkan; pemilik nomor menyatakan sudah memberi nomornya" });
     const draft = await draftMessage(store, "prospect_opening", { sumber: SOURCES[a.source].say });
     await queueMessage(store, { lead_id: leadId, kind: "opening", trigger: "Pembukaan prospek", dedupe_key: `prospect-open:${leadId}`, status: "ditahan", autonomy: "otomatis", reason: draft.problem ?? HELD_PROSPECT, body: draft.body, data: { opening: true, prospect: true, held: HELD_PROSPECT }, recipient: "customer", reply: false, not_after: null }, now, actor);

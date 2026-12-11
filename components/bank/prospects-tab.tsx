@@ -29,9 +29,9 @@ function useRun() {
   return { run, busy, msg };
 }
 
-type Row = { phone: string; nickname?: string; source?: string; project?: string };
+type Row = { phone: string; nickname?: string; source?: string; project?: string; master_id?: string; unit?: string };
 /** Satu baris per nomor: nomor[,nama panggilan[,sumber[,proyek]]]. Baris judul "nomor" dilewati. */
-function parseRows(text: string, sources: { key: string; label: string }[], source: string, project: string): Row[] {
+function parseRows(text: string, sources: { key: string; label: string }[], source: string, project: string, master?: { master_id?: string; unit?: string }): Row[] {
   const match = (v: string) => sources.find((s) => s.key === v.trim().toLowerCase() || s.label.toLowerCase() === v.trim().toLowerCase())?.key;
   return text
     .split(/\r?\n/)
@@ -39,7 +39,7 @@ function parseRows(text: string, sources: { key: string; label: string }[], sour
     .filter((l) => l && !/^nomor\b/i.test(l))
     .map((l) => {
       const [phone, nickname, src, proj] = l.split(/[,;\t]/).map((x) => x.trim());
-      return { phone, nickname: nickname || undefined, source: (src && match(src)) || source, project: proj || project || undefined };
+      return { phone, nickname: nickname || undefined, source: (src && match(src)) || source, project: master?.master_id ? undefined : proj || project || undefined, ...(master?.master_id ? { master_id: master.master_id, ...(master.unit ? { unit: master.unit } : {}) } : {}) };
     });
 }
 
@@ -48,9 +48,13 @@ function Register({ d }: { d: any }) {
   const [text, setText] = useState(""),
     [source, setSource] = useState(""),
     [project, setProject] = useState(""),
+    [masterId, setMasterId] = useState(""),
+    [unit, setUnit] = useState(""),
     [attested, setAttested] = useState(false),
     [preview, setPreview] = useState<{ accepted: number; rejected: { row: number; phone: string; problem: string }[] } | null>(null);
-  const rows = parseRows(text, d.sources, source, project);
+  const chosen = (d.projects ?? []).find((p: any) => p.id === masterId);
+  const chosenUnit = chosen?.units.find((u: any) => u.type === unit);
+  const rows = parseRows(text, d.sources, source, project, masterId ? { master_id: masterId, unit: unit || undefined } : undefined);
   const ready = rows.length > 0 && rows.every((r) => !!r.source);
   return (
     <Card title="Daftarkan prospek" sub="Tempel satu nomor per baris (nomor, nama panggilan, sumber, proyek; hanya nomor yang wajib) atau unggah CSV. Nomor yang sudah jadi nasabah, prospek, atau pernah STOP ditolak.">
@@ -63,7 +67,22 @@ function Register({ d }: { d: any }) {
             {d.sources.map((s: any) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </Field>
-        <Field label="Proyek atau developer incaran" help="Opsional"><Input value={project} onChange={(e) => setProject(e.target.value)} /></Field>
+        <Field label="Proyek dari Master proyek" help="Opsional. Pilih proyek dan unitnya: harga unit dipakai otomatis untuk program. Satu unit boleh dipakai banyak prospek.">
+          <select className="bk-input" value={masterId} onChange={(e) => { setMasterId(e.target.value); setUnit(""); setPreview(null); }}>
+            <option value="">Tidak dipilih</option>
+            {(d.projects ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.name}{p.developer ? ` · ${p.developer}` : ""} ({p.kind === "subsidy" ? "Subsidi" : "Komersil"})</option>)}
+          </select>
+        </Field>
+        {chosen ? (
+          <Field label="Unit" help={chosenUnit ? `Harga unit Rp ${fmtNum(chosenUnit.price)}` : "Opsional"}>
+            <select className="bk-input" value={unit} onChange={(e) => { setUnit(e.target.value); setPreview(null); }}>
+              <option value="">Belum dipilih</option>
+              {chosen.units.map((u: any) => <option key={u.type} value={u.type}>{u.type} · Rp {fmtNum(u.price)}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Proyek atau developer incaran (teks bebas)" help="Opsional, bila belum ada di Master proyek"><Input value={project} onChange={(e) => setProject(e.target.value)} /></Field>
+        )}
       </Fields>
       <label className="bk-auto-check">
         <input type="checkbox" checked={attested} onChange={(e) => { setAttested(e.target.checked); setPreview(null); }} />

@@ -13,6 +13,7 @@ import type { Customer } from "../agent/types";
 import { agentById } from "../../agents/registry";
 import { maskForModel } from "./document-router";
 import { HUMAN, KOL, LINK, PROMISE, type ConversationModel } from "./conversation";
+import { periodsFor } from "../dp-program";
 import { fillWizard, FILL_KEYS, wizardStatus, type FillInput, type WizardStatus } from "./wizard-fill";
 import { WIZARD_PROMPT_VERSION, WIZARD_SYSTEM } from "./prompts/wizard";
 import { askRow, data as rowData, editable, finish, setRow, savePointFor, YESNO_RE, shortPlaceOf, geoFlags } from "./profile-chat";
@@ -36,6 +37,7 @@ const isianProps = {
 export const wizardTools: ToolDef[] = [
   { name: "status_isian", description: "Isian profil yang sudah terisi, yang masih kosong (berurutan), yang perlu dikonfirmasi, dan yang perkiraan. Panggil di awal giliran.", input_schema: obj() },
   { name: "simpan_isian", description: "Simpan satu atau beberapa isian dari jawaban nasabah. kutipan = kalimat nasabah yang menjadi dasar (wajib).", input_schema: obj({ isian: { type: "object", additionalProperties: false, properties: isianProps }, kutipan: { type: "string", maxLength: 300 } }, ["isian", "kutipan"]) },
+  { name: "simpan_program", description: "Simpan lama program (periode, bulan) yang dipilih nasabah. Pilihan hanya yang ada di pilihan_periode pada status_isian (komersil 6 atau 12, subsidi 3 atau 6).", input_schema: obj({ periode: { enum: [3, 6, 12] }, kutipan: { type: "string", maxLength: 300 } }, ["periode", "kutipan"]) },
   { name: "minta_lokasi", description: "Tandai bahwa nasabah diminta membagikan lokasi rumah atau kantor lewat WhatsApp (tulis permintaannya lewat kirim_pesan).", input_schema: obj({ jenis: { enum: ["rumah", "kantor"] } }, ["jenis"]) },
   { name: "geokode_alamat", description: "Cari titik peta dari alamat teks; hasilnya harus dikonfirmasi nasabah ('Maksudnya di ...?').", input_schema: obj({ jenis: { enum: ["rumah", "kantor"] }, alamat: { type: "string", maxLength: 300 } }, ["jenis", "alamat"]) },
   { name: "kirim_pesan", description: "Kirim pesan ke nasabah, 1 sampai 3 gelembung. Satu-satunya cara bicara ke nasabah; panggil terakhir.", input_schema: obj({ gelembung: { type: "array", minItems: 1, maxItems: 3, items: { type: "string", maxLength: 400 } } }, ["gelembung"]) },
@@ -46,6 +48,7 @@ export type SaveOutcome = { tersimpan: string[]; ditolak: { isian: string; alasa
 export type WizardOps = {
   status(): WizardStatus;
   save(input: FillInput, quote: string): Promise<SaveOutcome>;
+  saveProgram(period: number, quote: string): Promise<{ tersimpan: boolean; alasan?: string }>;
   geocode(kind: "rumah" | "kantor", address: string): Promise<{ tempat: string } | null>;
   askLocation(kind: "rumah" | "kantor"): Promise<void>;
 };
@@ -151,6 +154,10 @@ export async function runWizardTurn(i: WizardTurnInput): Promise<WizardResult> {
           const r = await i.ops.save(isian, String(arg.kutipan ?? ""));
           saved.push(...r.tersimpan);
           out = r;
+        } else if (use.name === "simpan_program") {
+          const r = await i.ops.saveProgram(Number(arg.periode), String(arg.kutipan ?? ""));
+          if (r.tersimpan) saved.push("periode");
+          out = r;
         } else if (use.name === "minta_lokasi") {
           const kind = arg.jenis === "kantor" ? "kantor" : "rumah";
           await i.ops.askLocation(kind);
@@ -227,11 +234,29 @@ export async function wizardInbound(store: AgentStore, c: Customer, msg: Inbound
   const today = wibDate(now);
   const skip = (row.skipped ?? []) as string[];
   const current = async (): Promise<EnrichmentData> => initialEnrichment((await freshCustomer(store, c)).state!);
+  // Jenis proyek menentukan pilihan lama program; periode ditanyakan hanya bila belum dipilih.
+  const prospect = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
+  const wantName = String(prospect?.project ?? "").trim().toLowerCase();
+  const master = projects.find((x) => x.id === prospect?.master_id) ?? (wantName ? projects.find((x) => x.name.trim().toLowerCase() === wantName) : undefined);
+  const options = periodsFor(master?.kind);
+  let periodSet = !!prospect?.program?.period || !prospect;
+  const programInfo = () => ({ needed: !periodSet, options });
   let snapshot = await current();
   const actor = store.agentActor;
 
   const ops: WizardOps = {
-    status: () => wizardStatus(snapshot, skip),
+    status: () => wizardStatus(snapshot, skip, programInfo()),
+    async saveProgram(period, quote) {
+      if (!prospect) return { tersimpan: false, alasan: "program belum bisa diisi untuk nasabah ini" };
+      if (!/\d/.test(quote) && !/\b(enam|dua belas|tiga|pertama|kedua)\b/i.test(quote)) return { tersimpan: false, alasan: "nasabah belum menyebut pilihannya; tanyakan dulu" };
+      if (!(options as readonly number[]).includes(period)) return { tersimpan: false, alasan: `pilihan lama program untuk proyek ini hanya ${options.join(" atau ")} bulan` };
+      const latest = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
+      if (!latest) return { tersimpan: false, alasan: "prospek tidak ditemukan" };
+      await store.saveProspect({ ...latest, program: { ...latest.program, period: period as 3 | 6 | 12 } });
+      await store.audit({ actor: actor.id, lead_id: c.lead_id, action_id: null, kind: "wizard_fill", body: quote.slice(0, 300), reason: "periode", result: `Lama program ${period} bulan dari obrolan (model ${WIZARD_PROMPT_VERSION}; pesan ${msg.wa_id.slice(0, 12)})` } as never);
+      periodSet = true;
+      return { tersimpan: true };
+    },
     async save(input, quote) {
       const res = fillWizard(snapshot, input, quote, { today, now: now.toISOString(), projects });
       if (res.tersimpan.length) {
@@ -276,6 +301,6 @@ export async function wizardInbound(store: AgentStore, c: Customer, msg: Inbound
     return null;
   }
   await queueMessage(store, { lead_id: c.lead_id, kind: "answer_question", trigger: "Melengkapi profil", dedupe_key: `wiz:${msg.wa_id}`, status: "disetujui", autonomy: "otomatis", reason: null, body: result.bubbles.join("\n\n"), data: { prospect: true, profile: true, wizard: true }, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + 86_400_000)) }, now);
-  if (!wizardStatus(snapshot, skip).kosong.length) await finish(store, await freshCustomer(store, c), (await askRow(store, c.lead_id)) ?? a, now, "none");
+  if (!wizardStatus(snapshot, skip, programInfo()).kosong.length) await finish(store, await freshCustomer(store, c), (await askRow(store, c.lead_id)) ?? a, now, "none");
   return "answered";
 }

@@ -24,6 +24,8 @@ export const projectSchema = z.object({
   account_holder: short,
   units: z.array(unitSchema).max(50).default([]),
   active: z.boolean().default(true),
+  /** komersil (6 atau 12 bulan, cicil ke developer) atau subsidi (3 atau 6 bulan, menabung di bank); tanpa tag dianggap komersil */
+  kind: z.enum(["commercial", "subsidy"]).default("commercial"),
   /** titik peta proyek; dipakai agen untuk titik proyek semua nasabah proyek ini */
   point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional() }).nullable().optional(),
 });

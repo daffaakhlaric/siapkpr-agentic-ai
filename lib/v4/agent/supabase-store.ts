@@ -198,12 +198,22 @@ export class SupabaseStore implements AgentStore {
   }
   async projects(): Promise<PropertyProject[]> {
     const columns = "id,name,developer,location,bank_name,account_number,account_holder,units,active";
-    // Kolom titik peta baru ada setelah migrasi 202612170001; sebelum itu proyek dibaca tanpa titik.
-    return (await this.all("property_project", columns + ",point", (q) => q.order("name")).catch(() => this.all("property_project", columns, (q) => q.order("name")))) as PropertyProject[];
+    // Kolom titik peta dan jenis proyek baru ada setelah migrasi 202612170001 dan 202612180001; sebelum itu dibaca tanpa kolom tersebut.
+    const tries = [columns + ",point,kind", columns + ",point", columns];
+    for (const [i, cols] of tries.entries()) {
+      try {
+        return (await this.all("property_project", cols, (q) => q.order("name"))).map((r: any) => ({ kind: "commercial", ...r })) as PropertyProject[];
+      } catch (e) {
+        if (i === tries.length - 1) throw e;
+      }
+    }
+    return [];
   }
   async saveProject({ id, ...v }: Omit<PropertyProject, "id"> & { id?: string }) {
-    const q = id ? this.db.from("property_project").update(v).eq("organization_id", this.org).eq("id", id) : this.db.from("property_project").insert({ ...v, organization_id: this.org });
-    const { error } = await q;
+    const write = (row: Record<string, unknown>) => (id ? this.db.from("property_project").update(row).eq("organization_id", this.org).eq("id", id) : this.db.from("property_project").insert({ ...row, organization_id: this.org }));
+    let { error } = await write(v);
+    // Sebelum migrasi jenis proyek dijalankan, kolom kind belum ada: simpan tanpa kolom itu (komersil adalah bawaan).
+    if (error && (error.code === "42703" || error.code === "PGRST204") && /kind/.test(error.message || "")) ({ error } = await write(Object.fromEntries(Object.entries(v).filter(([k]) => k !== "kind"))));
     if (error?.code === "23505") throw new Error("Nama proyek sudah dipakai.");
     check(error, "property_project");
   }
