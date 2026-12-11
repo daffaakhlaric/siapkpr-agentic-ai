@@ -47,10 +47,10 @@ export const SYSTEM_PROMPT = [
 ].join("\n");
 
 /* ---------- validasi jawaban ---------- */
-const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|id|co|net|org|io|me|app|link)\b/i;
-const PROMISE = /dijamin|menjamin|pasti\s+(?:di)?(?:setuju|acc|approve|lolos|diterima)|(?:kpr|pengajuan)\s+(?:anda\s+|kakak\s+|kak\s+)?(?:pasti\s+)?(?:disetujui|di-?acc|lolos)|bank\s+(?:pasti|akan)\s+menyetujui/i;
-const HUMAN = /saya\s+(?:adalah\s+)?manusia|(?:saya|aku)\s+bukan\s+(?:bot|robot)|tadi\s+(?:saya|aku)\s+(?:telepon|menelepon|hubungi|menghubungi)|saya\s+(?:sedang|baru\s+saja)\s+(?:makan|istirahat|di\s+kantor)/i;
-const KOL = /\bkol(?:ekt[ai]bilitas)?\s*[:=]?\s*[1-5]\b/i;
+export const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|id|co|net|org|io|me|app|link)\b/i;
+export const PROMISE = /dijamin|menjamin|pasti\s+(?:di)?(?:setuju|acc|approve|lolos|diterima)|(?:kpr|pengajuan)\s+(?:anda\s+|kakak\s+|kak\s+)?(?:pasti\s+)?(?:disetujui|di-?acc|lolos)|bank\s+(?:pasti|akan)\s+menyetujui/i;
+export const HUMAN = /saya\s+(?:adalah\s+)?manusia|(?:saya|aku)\s+bukan\s+(?:bot|robot)|tadi\s+(?:saya|aku)\s+(?:telepon|menelepon|hubungi|menghubungi)|saya\s+(?:sedang|baru\s+saja)\s+(?:makan|istirahat|di\s+kantor)/i;
+export const KOL = /\bkol(?:ekt[ai]bilitas)?\s*[:=]?\s*[1-5]\b/i;
 
 /** null bila jawaban boleh dikirim; selain itu alasan yang diberikan balik ke model. */
 export function validateAnswer(text: string, evidence: string[], customer: Customer): string | null {

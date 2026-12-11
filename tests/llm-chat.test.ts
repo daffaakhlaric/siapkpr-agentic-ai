@@ -70,3 +70,11 @@ test("kunci kosong: tidak ada panggilan", async () => {
   assert.equal(r.ok, false);
   assert.equal(calls.length, 0);
 });
+
+test("cacheSystem menandai prompt sistem untuk prompt caching; tanpa itu tetap teks biasa", async () => {
+  const { fetcher, calls } = stub({ content: [{ type: "text", text: "Halo" }], stop_reason: "end_turn" });
+  await llmChat(env, { system: "Aturan.", messages, tools, maxTokens: 500, cacheSystem: true }, fetcher);
+  assert.deepEqual(calls[0].body.system, [{ type: "text", text: "Aturan.", cache_control: { type: "ephemeral" } }]);
+  await llmChat(env, { system: "Aturan.", messages, tools, maxTokens: 500 }, fetcher);
+  assert.equal(calls[1].body.system, "Aturan.");
+});

@@ -26,6 +26,9 @@ const person = z.object({
   office_point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional(), approx: z.boolean().optional() }).nullable().optional(),
   project_point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), label: z.string().max(300).optional(), approx: z.boolean().optional() }).nullable().optional(),
   domicile_same_as_ktp: z.boolean().optional(),
+  // Jejak isian yang diisi Jennie dari obrolan WhatsApp (per isian): nilai yang ditulisnya, kapan, perkiraan atau bukan, dan sudah dikonfirmasi nasabah.
+  // Dipakai untuk badge "dari Jennie" / "perkiraan" dan agar nilai yang diubah admin tidak pernah ditimpa agen.
+  agent_meta: z.record(z.string(), z.object({ source: z.literal("jennie"), value: z.union([z.string(), z.number(), z.boolean()]).nullable(), at: z.string().max(40), estimated: z.boolean().optional(), confirmed: z.boolean().optional(), quote: z.string().max(300).optional() })).optional(),
   digital_footprint: z.enum(["yes","no"]).optional(),
   paylater_uses: z.number().int().min(0).max(999).nullable().optional(),
   ewallet_uses: z.number().int().min(0).max(999).nullable().optional(),

@@ -13,8 +13,12 @@ import { firstName, optedIn } from "../agent/tools";
 import type { Inbound } from "../agent/transport";
 import type { AgentAction, Customer, NewAction } from "../agent/types";
 import type { Prospect } from "./prospect";
+import { wizardInbound, type WizardAi } from "./wizard-chat";
+import { wizardStatus } from "./wizard-fill";
 
 const DAY = 86_400_000;
+/** Pembuka bila Jennie mengisi profil lewat obrolan model (convAi menyala): pertanyaan terbuka, bukan pilihan bernomor. */
+export const WIZARD_OPENING = "supaya rencana programnya pas, saya perlu kenal sedikit soal pekerjaan Kakak. Sekarang kerja di mana, Kak?";
 const MAX_TRIES = 3;
 type Person = Record<string, any>;
 type Patch = Record<string, unknown>;
@@ -56,11 +60,11 @@ const startDate = (months: number, today: string) => {
 
 type Ctx = { prop: Person; prospect: Prospect | undefined; /** proyek incaran ada di master proyek lengkap dengan bank dan developer */ known: boolean };
 type Field = { key: string; ask: string; scope?: "property" | "prospect"; blank: (p: Person, x: Ctx) => boolean; parse: (text: string, today: string) => Patch | "unknown" | null; /** isian titik peta: dijawab dengan berbagi lokasi atau alamat teks */ point?: "home_point" | "office_point" };
-const EDU = ["S2 atau S3", "S1 atau D4", "SMA, SMK, atau D3", "SMP atau SD"], EDU_V = ["postgraduate", "bachelor", "highschool", "basic"];
-const MAR = ["Belum menikah", "Menikah", "Cerai atau janda/duda"], MAR_V = ["single", "married", "widowed"];
-const DEP = ["Tidak ada", "Pasangan + 1 anak", "Pasangan + 2 anak", "Pasangan + 3 anak", "Komposisi lain"], DEP_V = ["none", "spouse1", "spouse2", "spouse3", "other"], DEP_N = [0, 2, 3, 4, null];
-const EMP = ["Karyawan tetap", "Karyawan kontrak", "Pemilik usaha"], EMP_V = ["permanent", "contract", "business"], EMP_T = ["Karyawan Tetap", "Karyawan Kontrak", "Wiraswasta"];
-const BIZ = ["Pemerintahan, pendidikan, atau perusahaan besar yang dikenal", "Manufaktur atau teknologi", "Start-up, pertambangan, pelayaran, atau bidang berisiko tinggi", "Tidak ada yang cocok"], BIZ_V = ["gov_edu_bluechip", "manufacture_tech", "high_risk"];
+export const EDU = ["S2 atau S3", "S1 atau D4", "SMA, SMK, atau D3", "SMP atau SD"], EDU_V = ["postgraduate", "bachelor", "highschool", "basic"];
+export const MAR = ["Belum menikah", "Menikah", "Cerai atau janda/duda"], MAR_V = ["single", "married", "widowed"];
+export const DEP = ["Tidak ada", "Pasangan + 1 anak", "Pasangan + 2 anak", "Pasangan + 3 anak", "Komposisi lain"], DEP_V = ["none", "spouse1", "spouse2", "spouse3", "other"], DEP_N = [0, 2, 3, 4, null];
+export const EMP = ["Karyawan tetap", "Karyawan kontrak", "Pemilik usaha"], EMP_V = ["permanent", "contract", "business"], EMP_T = ["Karyawan Tetap", "Karyawan Kontrak", "Wiraswasta"];
+export const BIZ = ["Pemerintahan, pendidikan, atau perusahaan besar yang dikenal", "Manufaktur atau teknologi", "Start-up, pertambangan, pelayaran, atau bidang berisiko tinggi", "Tidak ada yang cocok"], BIZ_V = ["gov_edu_bluechip", "manufacture_tech", "high_risk"];
 
 /** Nilai besar (harga rumah, DP): "600 juta", "1,2 miliar", "600jt", "600.000.000". null bila tidak masuk akal. */
 export function parseBesar(text: string, min: number, max: number): number | null {
@@ -162,9 +166,9 @@ export const FIELDS: Field[] = [
 type Confirm = { key: "home_point" | "office_point"; lat: number; lng: number; label: string; approx: boolean; address?: string };
 type AskRow = { confirm?: Confirm | null; field: string; tries: number; asked_at: string; deferred_until: string | null; nudged_at: string | null; skipped: string[]; done: boolean; stalled?: boolean };
 const rowKey = (lead: string) => `profile-ask:${lead}`;
-const askRow = async (store: AgentStore, lead: string) => (await store.actions()).find((a) => a.dedupe_key === rowKey(lead) && a.kind === ("profile_ask" as AgentAction["kind"])) ?? null;
-const data = (a: AgentAction) => a.data as unknown as AskRow;
-const setRow = (store: AgentStore, a: AgentAction, patch: Partial<AskRow>) => store.updateAction(a.id, { data: { ...a.data, ...patch } as never });
+export const askRow = async (store: AgentStore, lead: string) => (await store.actions()).find((a) => a.dedupe_key === rowKey(lead) && a.kind === ("profile_ask" as AgentAction["kind"])) ?? null;
+export const data = (a: AgentAction) => a.data as unknown as AskRow;
+export const setRow = (store: AgentStore, a: AgentAction, patch: Partial<AskRow>) => store.updateAction(a.id, { data: { ...a.data, ...patch } as never });
 
 const nextField = (p: Person, skipped: string[], x: Ctx) => FIELDS.find((f) => f.blank(p, x) && !skipped.includes(f.key)) ?? null;
 async function ctxFor(store: AgentStore, c: Customer): Promise<Ctx> {
@@ -184,7 +188,7 @@ async function say(store: AgentStore, lead: string, template: TemplateCode, vars
 }
 
 const borrowerOf = (c: Customer): Person => (c.state ? initialEnrichment(c.state).borrower : {}) as Person;
-const editable = (c: Customer) => !c.state?.enrichment || c.state.enrichment.status === "draft";
+export const editable = (c: Customer) => !c.state?.enrichment || c.state.enrichment.status === "draft";
 
 /** Menyimpan jawaban ke draf profil lewat enrichment-save. Hanya mengisi isian kosong. false bila gagal. */
 async function saveAnswer(store: AgentStore, c: Customer, patch: Patch, scope: "borrower" | "property" | "prospect" = "borrower"): Promise<boolean> {
@@ -209,16 +213,16 @@ async function saveAnswer(store: AgentStore, c: Customer, patch: Patch, scope: "
   }
 }
 
-async function ask(store: AgentStore, c: Customer, row: AgentAction, f: Field, now: Date, how: "reply" | "start" | "nudge", noted = "") {
+async function ask(store: AgentStore, c: Customer, row: AgentAction, f: Field, now: Date, how: "reply" | "start" | "nudge", noted = "", question = f.ask) {
   await setRow(store, row, { field: f.key, tries: 0, asked_at: now.toISOString() });
   const nama = firstName(c.name) || "Kak";
   const key = `profile-q:${c.lead_id}:${f.key}:${how}`;
-  if (how === "reply" && noted) await say(store, c.lead_id, "reply_profile_noted", { rangkuman: noted, pertanyaan: f.ask }, key, now, true);
-  else if (how === "reply") await say(store, c.lead_id, "reply_profile_question", { pertanyaan: f.ask }, key, now, true);
-  else await say(store, c.lead_id, "profile_start", { nama, pertanyaan: f.ask }, key, now, await inConversation(store, c.lead_id, now));
+  if (how === "reply" && noted) await say(store, c.lead_id, "reply_profile_noted", { rangkuman: noted, pertanyaan: question }, key, now, true);
+  else if (how === "reply") await say(store, c.lead_id, "reply_profile_question", { pertanyaan: question }, key, now, true);
+  else await say(store, c.lead_id, "profile_start", { nama, pertanyaan: question }, key, now, await inConversation(store, c.lead_id, now));
 }
 
-async function finish(store: AgentStore, c: Customer, row: AgentAction, now: Date, how: "reply" | "none") {
+export async function finish(store: AgentStore, c: Customer, row: AgentAction, now: Date, how: "reply" | "none") {
   await fillProjectPoint(store, c).catch(() => false);
   await setRow(store, row, { done: true });
   const p = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
@@ -240,6 +244,10 @@ const SAME = /^\s*sama(\s+(dengan|seperti)\s+ktp)?\s*$|sama\s+(dengan|seperti)\s
 const WANDER = /keliling|lapangan|tidak\s+tetap|berpindah|berpindah-pindah|mobile|freelance/i;
 const YESNO = { yes: /^\s*(ya|iya|y|benar|betul|sesuai|ok|oke)\b/i, no: /^\s*(tidak|bukan|salah|nggak|enggak|gak|ga)\b/i };
 
+export const YESNO_RE = { yes: /^\s*(ya|iya|y|benar|betul|sesuai|ok|oke)\b/i };
+export const shortPlaceOf = (label: string) => label.split(",").slice(0, 3).map((x) => x.trim()).join(", ").slice(0, 120);
+export const geoFlags = (best: GeoHit, hits: GeoHit[]) => (!!best.kind && COARSE.has(best.kind)) || hits.some((h) => km(best, h) > 5);
+export const savePointFor = (store: AgentStore, c: Customer, key: "home_point" | "office_point", pt: { lat: number; lng: number; label?: string; approx?: boolean }) => savePoint(store, c, key, pt as never);
 async function savePoint(store: AgentStore, c: Customer, key: "home_point" | "office_point", pt: { lat: number; lng: number; label?: string }, extra: Patch = {}): Promise<boolean> {
   return saveAnswer(store, c, { [key]: pt, ...extra });
 }
@@ -347,13 +355,18 @@ const DEFER = /^\s*(nanti|besok|nanti\s+dulu|sebentar|bentar|lain\s+kali|belum\s
  * Pesan masuk dari prospek yang sedang ditanyai. "answered" bila ditangani; null bila bukan jawaban (pertanyaan, berkas, dll.)
  * sehingga jalur lain tetap bisa menjawab sementara pertanyaan profil menunggu.
  */
-export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: Inbound, now: Date, live: boolean, geo: GeoFn = geocode): Promise<"answered" | null> {
+export async function handleProfileAnswer(store: AgentStore, c: Customer, msg: Inbound, now: Date, live: boolean, geo: GeoFn = geocode, ai?: WizardAi): Promise<"answered" | null> {
   if ((!msg.text && !msg.location) || msg.image || msg.document || msg.audio) return null;
   const a = await askRow(store, c.lead_id);
   if (!a || data(a).done) return null;
   const row = data(a);
   const f = FIELDS.find((x) => x.key === row.field);
   if (!f) return null;
+  // Jennie mengisi profil lewat obrolan model (convAi); bila model gagal, alur bernomor di bawah tetap berjalan.
+  if (ai && live) {
+    const viaModel = await wizardInbound(store, c, msg, now, ai);
+    if (viaModel) return viaModel;
+  }
   if (f.point || row.confirm) {
     const done = await handlePoint(store, c, a, f, msg, now, live, geo);
     if (done) return done;
@@ -451,10 +464,11 @@ export async function profileCycle(store: AgentStore, now: Date) {
     if (actions.some((a) => a.kind === ("ktp_job" as AgentAction["kind"]) && a.lead_id === p.lead_id && ["received", "awaiting_confirm", "confirmed"].includes(String(a.data.step)))) continue;
     let a = await askRow(store, p.lead_id);
     if (!a) {
-      const f = nextField(borrowerOf(c), [], await ctxFor(store, c));
+      // Obrolan model memakai daftar isian wizard; bila semuanya sudah diisi admin, tidak ada yang ditanyakan.
+      const f = s.convAi && c.state && !wizardStatus(initialEnrichment(c.state)).kosong.length ? null : nextField(borrowerOf(c), [], await ctxFor(store, c));
       const inserted = await store.insertAction({ lead_id: p.lead_id, kind: "profile_ask" as NewAction["kind"], trigger: "Pertanyaan profil prospek", dedupe_key: rowKey(p.lead_id), status: "selesai", autonomy: "otomatis", reason: null, body: null, data: { field: f?.key ?? "", tries: 0, asked_at: now.toISOString(), deferred_until: null, nudged_at: null, skipped: [], done: !f } as never, recipient: "admin", reply: false, not_after: null }, now);
       a = inserted;
-      if (a && f) { await ask(store, c, a, f, now, "start"); n++; }
+      if (a && f) { await ask(store, c, a, f, now, "start", "", s.convAi ? WIZARD_OPENING : undefined); n++; }
       else if (a) await finish(store, c, a, now, "none");
       continue;
     }

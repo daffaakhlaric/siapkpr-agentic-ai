@@ -85,7 +85,7 @@ const documentDeps: DocumentDeps = {
 // Percakapan Jennie dengan alat (Fase 3). Hanya Claude; tanpa kunci atau penyedia lain llmChat tidak memanggil apa pun dan templat lama berjalan.
 const conversationDeps: ConversationDeps = {
   model: async (req) => {
-    const r = await llmChat(await aiSettings(), { system: req.system, messages: req.messages, tools: req.tools, maxTokens: 700 });
+    const r = await llmChat(await aiSettings(), { system: req.system, messages: req.messages, tools: req.tools, maxTokens: 700, cacheSystem: true });
     return r.ok ? { blocks: r.blocks, stop: r.stop } : null;
   },
 };

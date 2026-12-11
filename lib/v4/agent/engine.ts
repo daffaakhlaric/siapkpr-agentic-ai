@@ -362,7 +362,8 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   }
   // Pertanyaan profil prospek (Fase 3B langkah 6): jawaban teks atas pertanyaan yang sedang menunggu.
   if (customer && !shared && (msg.text || msg.location) && (mode === "normal" || mode === "bayangan")) {
-    const profile = await handleProfileAnswer(store, customer, msg, now, enabled && !consent.paused && mode === "normal", deps.geocode);
+    const wizardAi = deps.conversation && settings.convAi ? { model: deps.conversation.model, geocode: deps.geocode, persona: (settings as { personaText?: string }).personaText || undefined } : undefined;
+    const profile = await handleProfileAnswer(store, customer, msg, now, enabled && !consent.paused && mode === "normal", deps.geocode, wizardAi);
     if (profile) return profile;
   }
   // Prospek: persetujuan program, jawaban dari basis pengetahuan, dan langkah berikutnya. Tidak pernah "maaf, tidak paham".

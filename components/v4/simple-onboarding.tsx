@@ -9,46 +9,17 @@ import { geoBasis, runAddressCheck } from "@/lib/v4/address-verification";
 import { digitalInput, geolocationInput } from "@/lib/v4/enrichment";
 import { SmartDocuments } from "./smart-documents";
 import { smartEnrichment, hasValue, onboardingSteps } from "@/lib/v4/smart-onboarding";
+import { employmentLabel, wizardSelectChoices } from "@/lib/v4/wizard-choices";
 import { RacScoreBreakdown } from "./rac-breakdown";
 import { FinancialWorkspace } from "./financial-workspace";
-const choices: Record<string, [string, string][]> = {
-  marital: [
-    ["single", "Belum menikah"],
-    ["widowed", "Janda / Duda"],
-    ["married", "Menikah"],
-  ],
-  education: [
-    ["postgraduate", "S2 / S3"],
-    ["bachelor", "S1"],
-    ["highschool", "SMA / SMK"],
-    ["basic", "SD / SMP"],
-  ],
-  business_category: [
-    ["gov_edu_bluechip", "Pemerintahan, pendidikan, atau perusahaan well-known (bluechip)"],
-    ["manufacture_tech", "Manufaktur atau teknologi"],
-    ["high_risk", "Start-up, pertambangan, pelaut, atau profil risiko tinggi"],
-    ["1", "Kategori lama 1 (data lama)"],
-    ["2", "Kategori lama 2 (data lama)"],
-    ["3", "Kategori lama 3 (data lama)"],
-    ["4", "Kategori lama 4 (data lama)"],
-  ],
-  employee_type: [
-    ["permanent", "Tetap"],
-    ["contract", "Kontrak"],
-    ["business", "Pemilik usaha"],
-  ],
-  dependent_category: [
-    ["none", "Tidak ada"],
-    ["spouse1", "Pasangan + 1 anak"],
-    ["spouse2", "Pasangan + 2 anak"],
-    ["spouse3", "Pasangan + 3 anak"],
-    ["other", "Komposisi lainnya — perlu konfigurasi"],
-  ],
-  digital_footprint: [
-    ["yes", "Ada"],
-    ["no", "Tidak ada"],
-  ],
-};
+const choices = wizardSelectChoices();
+/** Penanda isian yang diisi Jennie dari obrolan WhatsApp. Hilang bila admin mengubah nilainya (nilai tidak lagi sama dengan tulisan Jennie). */
+function AgentBadge({ meta, value }: { meta?: { source?: string; value?: unknown; estimated?: boolean; confirmed?: boolean }; value: unknown }) {
+  if (!meta || meta.source !== "jennie") return null;
+  const mine = meta.value !== null && meta.value === value;
+  if (!mine && !meta.confirmed) return null;
+  return <>{mine && <span className="badge" title="Diisi Jennie dari jawaban nasabah di WhatsApp" style={{ marginLeft: 6 }}>dari Jennie</span>}{mine && meta.estimated && <span className="badge" title="Nasabah menyebut perkiraan; konfirmasi dengan dokumen" style={{ marginLeft: 6 }}>perkiraan</span>}{meta.confirmed && <span className="badge" title="Nasabah membenarkan lewat WhatsApp" style={{ marginLeft: 6 }}>dikonfirmasi nasabah</span>}</>;
+}
 const fields = [
   ["salary", "Gaji diterima per bulan (Rp)", "number"],
   ["marital", "Status pernikahan"],
@@ -167,12 +138,7 @@ export function SimpleOnboarding({
         [key]: value,
         ...(key === "employee_type"
           ? {
-              employment:
-                value === "business"
-                  ? "Wiraswasta"
-                  : value === "permanent"
-                    ? "Karyawan Tetap"
-                    : value === "contract" ? "Karyawan Kontrak" : "",
+              employment: employmentLabel(value),
             }
           : {}),
       },
@@ -311,7 +277,7 @@ export function SimpleOnboarding({
                 )}
                 {fields.filter(([key]) => showFilled || !hasValue((smartEnrichment(state, source).borrower as any)[key]) || (choices[key] && !choices[key].some(([v])=>v === (smartEnrichment(state, source).borrower as any)[key]))).map(([key, label, type = "text"]) => (
                   <label key={key}>
-                    {label}
+                    {label}<AgentBadge meta={(p as any).agent_meta?.[key]} value={(p as any)[key]} />
                     {choices[key] ? (
                       <select
                         value={(p as any)[key] ?? ""}
@@ -376,7 +342,7 @@ export function SimpleOnboarding({
                 </label>
               </div>
               {!hasValue(smartEnrichment(state, source).property.project) && <label>Proyek properti<input value={data.property.project || ""} onChange={e=>{setData({...data,property:{...data.property,project:e.target.value}});setDirty(true)}}/></label>}
-              {data.application === "joint" && <div className="ws-fields"><label>Penghasilan pasangan per bulan (Rp)<input type="number" min={0} step={1} value={data.co_borrower.salary ?? ""} onChange={e=>{setData({...data,co_borrower:{...data.co_borrower,salary:e.target.value === "" ? null : Number(e.target.value)}});setDirty(true)}}/></label><label>Status pekerjaan pasangan<select value={data.co_borrower.employee_type || ""} onChange={e=>{setData({...data,co_borrower:{...data.co_borrower,employee_type:e.target.value || undefined,employment:e.target.value==="business"?"Wiraswasta":e.target.value==="permanent"?"Karyawan Tetap":e.target.value==="contract"?"Karyawan Kontrak":""}});setDirty(true)}}><option value="">Belum diisi</option>{choices.employee_type.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label></div>}
+              {data.application === "joint" && <div className="ws-fields"><label>Penghasilan pasangan per bulan (Rp)<input type="number" min={0} step={1} value={data.co_borrower.salary ?? ""} onChange={e=>{setData({...data,co_borrower:{...data.co_borrower,salary:e.target.value === "" ? null : Number(e.target.value)}});setDirty(true)}}/></label><label>Status pekerjaan pasangan<select value={data.co_borrower.employee_type || ""} onChange={e=>{setData({...data,co_borrower:{...data.co_borrower,employee_type:e.target.value || undefined,employment:employmentLabel(e.target.value)}});setDirty(true)}}><option value="">Belum diisi</option>{choices.employee_type.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label></div>}
               {data.application === "joint" && (
                 <p className="ws-notice">
                   Penghasilan pasangan, persetujuan, dan kewajiban tanpa

@@ -67,14 +67,14 @@ export type ToolDef = { name: string; description: string; input_schema: Record<
  */
 export async function llmChat(
   env: Env,
-  req: { system: string; messages: ChatMessage[]; tools: ToolDef[]; maxTokens: number; timeoutMs?: number },
+  req: { system: string; messages: ChatMessage[]; tools: ToolDef[]; maxTokens: number; timeoutMs?: number; /** tandai prompt sistem untuk prompt caching Anthropic (hemat biaya pada percakapan berulang) */ cacheSystem?: boolean },
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: boolean; status: number; blocks: ChatBlock[] | null; stop: string | null; unsupported?: boolean }> {
   const base = baseOf(env);
   if (!env.AI_API_KEY) return { ok: false, status: 0, blocks: null, stop: null };
   if (!isAnthropic(base)) return { ok: false, status: 0, blocks: null, stop: null, unsupported: true };
   const model = env.AI_MODEL || defaultModel;
-  const body = { model, max_tokens: req.maxTokens, system: req.system, messages: req.messages, tools: req.tools, ...(supportsEffort(model) ? { output_config: { effort: "low" } } : {}) };
+  const body = { model, max_tokens: req.maxTokens, system: req.cacheSystem ? [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }] : req.system, messages: req.messages, tools: req.tools, ...(supportsEffort(model) ? { output_config: { effort: "low" } } : {}) };
   const res = await fetcher(`${base}/messages`, { method: "POST", headers: llmHeaders(env), signal: AbortSignal.timeout(req.timeoutMs ?? 30000), body: JSON.stringify(body) });
   if (!res.ok) return { ok: false, status: res.status, blocks: null, stop: null };
   const json: any = await res.json();

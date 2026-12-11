@@ -7,6 +7,8 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "riwayat_pesan", "basis_pengetahuan", "baca_dokumen", "master_proyek", "geokode", "slik_detail", "skor_rac", "laporan_keuangan",
   // Alat percakapan Jennie (Fase 3); implementasinya di lib/v4/companion/conversation-tools.ts.
   "status_program", "jadwal_berikutnya", "progres_tabungan", "tugas_milestone", "status_surat", "status_pembayaran", "status_slik_ringkas", "cari_pengetahuan", "catat_janji_bayar", "minta_admin", "jawab",
+  // Alat pengisi profil lewat obrolan (lib/v4/companion/wizard-chat.ts).
+  "status_isian", "simpan_isian", "minta_lokasi", "geokode_alamat", "kirim_pesan",
 ]);
 
 /** Semua aksi tulis yang pernah boleh dilakukan agen. Aksi yang menyangkut uang, program, atau verifikasi sengaja tidak ada di sini. */
@@ -74,7 +76,7 @@ export const AGENTS: readonly AgentSpec[] = [
     displayName: "Jennie",
     status: "belum_aktif",
     phase: "3B",
-    tools: ["program_nasabah", "dokumen_kurang", "slik_ringkas", "persetujuan_bi", "riwayat_pesan", "basis_pengetahuan", "master_proyek", "geokode", "baca_dokumen"],
+    tools: ["program_nasabah", "dokumen_kurang", "slik_ringkas", "persetujuan_bi", "riwayat_pesan", "basis_pengetahuan", "master_proyek", "geokode", "baca_dokumen", "status_isian", "simpan_isian", "minta_lokasi", "geokode_alamat", "kirim_pesan", "minta_admin"],
     writes: ["antrean_pesan", "tugas_admin", "simpan_berkas_masuk", "catatan_nasabah", "buat_draf_nasabah", "simpan_isian_profil", "simpan_titik_lokasi", "bi_check_berbayar"],
     human_checkpoint: "BI Checking berbayar hanya lewat pagar biaya (bawaan satu klik admin); surat dan aktivasi program selalu admin.",
     model: "claude-sonnet-5-5",
