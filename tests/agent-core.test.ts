@@ -9,7 +9,7 @@ import { listDueActions } from "../lib/v4/agent/tools";
 const vars = { nama: "Contoh", ke: "3", nominal: "Rp 8.333.333", tanggal: "18 Des 2026", total: "Rp 16.666.666", persen: "33%" };
 
 test("setiap pesan yang tidak diminta nasabah berakhir dengan cara berhenti; balasan obrolan tidak", () => {
-  const replies = /^(admin_digest|answer_|reply_|proof_|escalation_reply|image_unclear|sign_received|sign_unreadable|ktp_notice)/;
+  const replies = /^(admin_digest|answer_|reply_|proof_|escalation_reply|image_unclear|sign_received|sign_unreadable|ktp_notice|prospect_slik_result|profile_start)/;
   for (const [code, body] of Object.entries(defaultTemplates))
     if (replies.test(code)) assert.ok(!/Balas STOP/.test(body), code);
     else assert.match(body, /Balas STOP untuk berhenti\.$/, code);

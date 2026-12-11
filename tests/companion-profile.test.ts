@@ -32,8 +32,6 @@ async function ready() {
   // Jawaban program sudah ada (diuji terpisah): pertanyaan pertama kembali ke pendidikan.
   { const p = (await store.prospects())[0]; await store.saveProspect({ ...p, program: { period: 3, developer: "Perumahan Contoh" } }); }
   await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { expenses: 3_000_000 }, co_borrower: {}, statements: [], property: { price: 600_000_000, target: 60_000_000 }, payment_inputs: {} } } as never);
-  // Setelah hasil SLIK, prospek menyatakan setuju mengikuti program; baru profil ditanyakan.
-  await handleInbound(store, reply("ya"), at("2026-12-12T09:40:00"));
   await dispatch(store, t, at("2026-12-12T09:41:00"));
   return { store, t, lead };
 }
@@ -88,7 +86,7 @@ test("tanya satu per satu, simpan sebagai draf, tidak menimpa isian yang sudah a
   // isian yang sudah ada tidak ditanya dan tidak ditimpa
   await store.transact(lead, store.agentActor!, "enrichment-save", { data: { application: "individual", borrower: { education: "basic", expenses: 3_000_000 }, co_borrower: {}, statements: [], property: { price: 600_000_000, target: 60_000_000 }, payment_inputs: {} } } as never).catch(() => null);
   await flush(store, t, "2026-12-13T10:30:00");
-  assert.ok(t.sent.some((m) => /Status pernikahan|Pendidikan terakhir/.test(m.text)), "pertanyaan pertama terkirim");
+  assert.ok(t.sent.some((m) => /Status pernikahan|Pendidikan terakhir/.test(m.text)), "pertanyaan pertama terkirim: " + t.sent.map((m) => m.text.slice(0, 60)).join(" | "));
   const answers = ["1", "2", "kontrak", "2", "3 tahun", "PT Maju Jaya", "Jl. Merdeka No. 10, Gambir, Jakarta Pusat", "8 juta"];
   const first = t.sent.at(-1)!.text;
   const asked: string[] = [first];
@@ -109,8 +107,8 @@ test("tanya satu per satu, simpan sebagai draf, tidak menimpa isian yang sudah a
   assert.equal(b.employer, "PT Maju Jaya");
   assert.equal(b.salary, 8_000_000);
   assert.equal(store.customerRows.find((c) => c.lead_id === lead)!.state!.enrichment!.status, "draft", "tetap draf, tidak diajukan");
-  assert.match(out.at(-1)!, /data yang saya butuhkan dari obrolan ini sudah lengkap/);
-  assert.ok(out.slice(0, -1).every((x) => /Terima kasih, sudah saya catat/.test(x)));
+  assert.match(out.at(-1)!, /data yang saya butuhkan sudah lengkap/);
+  assert.ok(out.slice(0, -1).every((x) => /Siap, Kak, sudah saya catat/.test(x)));
   assert.ok(!out.some((x) => /STOP/.test(x)), "balasan tidak ditutup STOP");
   assert.equal((await store.prospects())[0].funnel.data_at !== undefined, true);
   assert.ok(store.actionRows.some((a) => a.dedupe_key === `profile-done-admin:${lead}`));
@@ -137,15 +135,15 @@ test("nanti: diingatkan sekali setelah 2 hari, lalu masuk admin bila tetap diam"
   await flush(store, t, "2026-12-13T10:30:00");
   assert.match(await send(store, t, "nanti dulu ya"), /ingatkan lagi dua hari/);
   await flush(store, t, "2026-12-14T12:00:00");
-  assert.equal(t.sent.filter((m) => /boleh saya tanya beberapa hal singkat/.test(m.text)).length, 1, "belum 2 hari");
+  assert.equal(t.sent.filter((m) => /Pendidikan terakhir/.test(m.text)).length, 1, "belum 2 hari");
   await flush(store, t, "2026-12-15T12:00:00");
-  assert.equal(t.sent.filter((m) => /boleh saya tanya beberapa hal singkat/.test(m.text)).length, 2, "pengingat H+2");
+  assert.equal(t.sent.filter((m) => /Pendidikan terakhir/.test(m.text)).length, 2, "pengingat H+2");
   await flush(store, t, "2026-12-16T12:00:00");
   assert.equal(store.actionRows.some((a) => a.dedupe_key === `profile-stalled:${lead}`), false);
   await flush(store, t, "2026-12-17T13:00:00");
   assert.equal(store.actionRows.some((a) => a.dedupe_key === `profile-stalled:${lead}`), true);
   await flush(store, t, "2026-12-18T13:00:00");
-  assert.equal(t.sent.filter((m) => /boleh saya tanya beberapa hal singkat/.test(m.text)).length, 2, "tidak diingatkan lagi");
+  assert.equal(t.sent.filter((m) => /Pendidikan terakhir/.test(m.text)).length, 2, "tidak diingatkan lagi");
 });
 
 test("profil yang sudah diajukan tidak disentuh agen", async () => {

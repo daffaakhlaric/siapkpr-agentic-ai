@@ -34,9 +34,9 @@ export function recommendPath(f: SlikFacts, profile: Profile = {}, thr = RECOMME
 
 const MEANING: Record<PathKey, string> = {
   pelunasan: "Ada pinjaman yang masih menunggak, jadi peluang KPR paling terbantu bila itu dilunasi dulu.",
-  menabung: "Riwayat kredit Anda masih tipis, jadi peluang KPR terbantu dengan membangun kebiasaan menabung yang tercatat.",
-  sewa: "Riwayat kredit Anda lancar dan Anda ingin segera menghuni, jadi sewa sambil menuju kepemilikan layak dipertimbangkan.",
-  tim: "Riwayat kredit Anda lancar; jalur terbaik kami bahas bersama tim sesuai tujuan Anda.",
+  menabung: "Riwayat kredit Kakak masih tipis, jadi peluang KPR terbantu dengan membangun kebiasaan menabung yang tercatat.",
+  sewa: "Riwayat kredit Kakak lancar dan Kakak ingin segera menghuni, jadi sewa sambil menuju kepemilikan layak dipertimbangkan.",
+  tim: "Riwayat kredit Kakak lancar; jalur terbaik kami bahas bersama tim sesuai tujuan Kakak.",
 };
 /** Variabel templat prospect_slik_result: tanpa nominal, nama kreditur, atau Kol. */
 export function slikMessageVars(f: SlikFacts, path: PathKey) {

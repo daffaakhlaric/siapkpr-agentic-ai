@@ -102,7 +102,7 @@ test("pesan konfirmasi KTP hanya menampilkan 4 digit akhir NIK", async () => {
   await plan(store, at("2026-12-12T10:01:00"), { bi });
   await dispatch(store, t, at("2026-12-12T10:02:00"));
   await dispatch(store, t, at("2026-12-12T10:03:00"));
-  const confirm = sent(t).find((x) => /periksa data dari KTP/i.test(x))!;
+  const confirm = sent(t).find((x) => /NIK berakhiran/i.test(x))!;
   assert.ok(confirm, sent(t).join(" | "));
   assert.match(confirm, /berakhiran 0001/);
   assert.ok(!/\d{8,}/.test(confirm));

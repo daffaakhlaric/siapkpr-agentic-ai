@@ -20,7 +20,8 @@ export async function prospectSlikCycle(store: AgentStore, now: Date) {
     const c = customers.find((x) => x.lead_id === p.lead_id);
     const draft = await draftMessage(store, "prospect_slik_result", { nama: firstName(p.nickname ?? c?.name ?? "") || "Kak", ...slikMessageVars(facts, path) });
     const row = await queueMessage(store, { lead_id: p.lead_id, kind: "program_update", trigger: "Hasil SLIK prospek", dedupe_key: `prospect-slik:${p.lead_id}`, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: { prospect: true, path, slik_resume: true }, recipient: "customer", reply: false, not_after: wibDate(new Date(now.getTime() + 3 * 86_400_000)) }, now);
-    await store.saveProspect({ ...p, path: PATH_LABEL[path], funnel: { ...p.funnel, slik_at: p.funnel.slik_at ?? latest.at } });
+    // Tanpa ajakan YA/TIDAK: setelah hasil terkirim, pertanyaan profil langsung dimulai (profileCycle).
+    await store.saveProspect({ ...p, path: PATH_LABEL[path], agreed_at: p.agreed_at ?? now.toISOString(), funnel: { ...p.funnel, slik_at: p.funnel.slik_at ?? latest.at } });
     if (row) n++;
   }
   return n;

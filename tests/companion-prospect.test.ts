@@ -179,7 +179,7 @@ test("pesan hasil SLIK ke prospek: tanpa nominal, nama kreditur, atau Kol; jalur
   assert.ok(!/\d{4,}/.test(render(defaultTemplates.prospect_slik_result, { nama: "Sari", ...vars }).body ?? ""));
 });
 
-test("setelah SLIK: ajakan program, YA membuka profil, TIDAK berhenti; pertanyaan dijawab dari basis pengetahuan dan tidak pernah dijawab maaf", async () => {
+test("setelah SLIK: hasil dan PDF terkirim, profil langsung dimulai tanpa ajakan YA; pertanyaan dijawab dari basis pengetahuan dan tidak pernah dijawab maaf", async () => {
   const { store, t } = await setup({ slikNoticeApproved: true, waveSize: 20 });
   await registerProspects(store, [row()], { attested: true }, "a", now);
   await plan(store, now);
@@ -196,10 +196,8 @@ test("setelah SLIK: ajakan program, YA membuka profil, TIDAK berhenti; pertanyaa
   store.slikRows.set(lead, [{ at: "2026-12-11T10:30:00Z", raw: { credits: [] } }]);
   await prospectSlikCycle(store, at("2026-12-12T11:00:00"));
   await dispatch(store, t, at("2026-12-12T11:01:00"));
-  assert.match(t.sent.at(-1)!.text, /setuju kami siapkan surat pernyataan/);
-  assert.equal((await store.prospects())[0].agreed_at, undefined);
-  assert.equal(await handleInbound(store, reply("ya"), at("2026-12-12T11:10:00")), "answered");
-  assert.ok((await store.prospects())[0].agreed_at);
-  await dispatch(store, t, at("2026-12-12T11:11:00"));
-  assert.match(t.sent.at(-1)!.text, /surat pernyataan/);
+  assert.ok(t.sent.some((m) => /hasil pemeriksaannya sudah keluar/.test(m.text)));
+  assert.ok(!t.sent.some((m) => /Balas YA kalau setuju, atau TIDAK/.test(m.text)), "tanpa ajakan YA/TIDAK");
+  assert.ok((await store.prospects())[0].agreed_at, "profil boleh dimulai");
+
 });

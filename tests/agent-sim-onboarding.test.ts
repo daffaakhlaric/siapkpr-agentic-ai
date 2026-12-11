@@ -20,7 +20,7 @@ test("mulai di tahap onboarding: agen meminta berkas", async () => {
 test("dokumen dikenali dari keterangan, sisa disebutkan; tidak jelas ditanyakan", async () => {
   const sim = await Simulator.create("saving", "2026-12-10", { stage: "onboarding" });
   await send(sim, "rek koran");
-  assert.match(lastAgent(sim), /rekening koran .*sudah kami terima\. Masih kurang:/i);
+  assert.match(lastAgent(sim), /rekening koran .*sudah masuk, Kak Budi Contoh\. Masih kurang:/i);
   assert.ok(sim.view().docs.received.some((d) => /rekening koran/.test(d)));
   await sim.receive({ from: phone, text: "", wa_id: "foto1", image: { bytes: new Uint8Array([2]), mime: "image/jpeg" } });
   assert.match(lastAgent(sim), /berkas ini dokumen apa\?/);
@@ -35,14 +35,14 @@ test("AI galat atau label asing: tetap bertanya, tidak macet", async () => {
   assert.match(lastAgent(odd), /berkas ini dokumen apa\?/);
   const ai = await Simulator.create("saving", "2026-12-10", { stage: "onboarding", pickDocument: async () => "slip_gaji" });
   await send(ai, "ini punya saya");
-  assert.match(lastAgent(ai), /slip gaji .*sudah kami terima/i);
+  assert.match(lastAgent(ai), /slip gaji .*sudah masuk/i);
 });
 
 test("semua berkas masuk: lengkap, lalu Aktifkan program mengirim sambutan program", async () => {
   const sim = await Simulator.create("saving", "2026-12-10", { stage: "onboarding" });
   await assert.rejects(sim.run({ type: "activate_program" }), /Berkas belum lengkap/);
   for (const d of [...sim.view().docs.remaining]) await send(sim, d);
-  assert.match(lastAgent(sim), /berkas Anda sudah lengkap/);
+  assert.match(lastAgent(sim), /Dokumen Kakak sudah lengkap/);
   const v = await sim.run({ type: "activate_program" });
   assert.equal(v.stage, "program");
   assert.match(lastAgent(sim), /Save to Own/);

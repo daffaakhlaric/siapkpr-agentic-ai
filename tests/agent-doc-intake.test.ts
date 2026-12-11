@@ -22,7 +22,7 @@ test("matchDocument mengenali dari keterangan, hanya yang masih kurang", () => {
 });
 
 test("templat penerimaan dokumen", () => {
-  assert.match(render(defaultTemplates.reply_doc_received, { nama: "Budi", dokumen: "slip gaji", sisa: "KTP" }).body!, /slip gaji sudah kami terima\. Masih kurang: KTP/);
+  assert.match(render(defaultTemplates.reply_doc_received, { nama: "Budi", dokumen: "slip gaji", sisa: "KTP" }).body!, /slip gaji sudah masuk, Kak Budi\. Masih kurang: KTP/);
   assert.match(render(defaultTemplates.reply_doc_which, { nama: "Budi", contoh: "rekening koran, KTP" }).body!, /berkas ini dokumen apa\? Contoh: rekening koran, KTP/);
-  assert.match(render(defaultTemplates.reply_docs_complete, { nama: "Budi" }).body!, /berkas Anda sudah lengkap/);
+  assert.match(render(defaultTemplates.reply_docs_complete, { nama: "Budi" }).body!, /Dokumen Kakak sudah lengkap/);
 });

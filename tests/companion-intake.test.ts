@@ -58,7 +58,7 @@ test("PDF rekening koran Juni: dipetakan otomatis, dibaca, dan dibalas dengan si
   assert.equal(state(store).statement_runs?.length, 1, "rekening koran dibaca dan diekstrak");
   assert.equal(store.files.length, 1);
   assert.equal(store.files[0].category, "whatsapp-masuk");
-  assert.match(replies(store).join("\n"), /Rekening koran Juni 2026 sudah kami terima/);
+  assert.match(replies(store).join("\n"), /Rekening koran Juni 2026 sudah masuk/);
   assert.match(replies(store).join("\n"), /Masih kurang/);
   assert.equal(traces(store).length, 1);
 });
@@ -87,7 +87,7 @@ test("berkas yang sama dikirim dua kali: tidak disimpan ganda dan nasabah diberi
   assert.equal(second, "rejected");
   assert.equal(state(store).financial_documents.filter((d: any) => d.status !== "superseded").length, 1);
   assert.equal(store.files.length, 1, "berkas ganda tidak disimpan lagi");
-  assert.match(replies(store).join("\n"), /sudah pernah kami terima/);
+  assert.match(replies(store).join("\n"), /sudah pernah masuk/);
 });
 
 test("PDF bersandi dijawab dengan cara membukanya", async () => {
@@ -160,15 +160,15 @@ test("slip gaji atas nama orang lain: tidak dicatat, masuk antrean admin, nasaba
   assert.equal(state(store).financial_documents?.length ?? 0, 0);
   assert.equal(traces(store)[0].status, "ditahan");
   assert.equal(traces(store)[0].data.state, "antrean");
-  assert.match(replies(store).join("\n"), /tidak sesuai/i);
+  assert.match(replies(store).join("\n"), /belum cocok/i);
 });
 
-test("isi tidak dikenal: masuk antrean Dokumen masuk, nasabah diberi tahu berkas diterima", async () => {
+test("isi tidak dikenal: masuk antrean Dokumen masuk, nasabah diberi tahu berkas masuk", async () => {
   const store = await setup();
   const r = await handleInbound(store, doc(await textPdf([])), now);
   assert.equal(r, "queued");
   assert.equal(traces(store)[0].data.state, "antrean");
-  assert.match(replies(store).join("\n"), /sudah kami terima/i);
+  assert.match(replies(store).join("\n"), /sudah masuk/i);
   assert.equal(store.files.length, 1, "berkas tetap tersimpan untuk admin");
 });
 

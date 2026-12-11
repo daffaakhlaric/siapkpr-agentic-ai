@@ -34,7 +34,7 @@ test("balasan dari HP admin masuk ke simulasi dan dijawab lewat WhatsApp", async
   const { wa, session } = await setup();
   await session.start("saving");
   await session.receive({ from: "081200000001", text: "rek koran", wa_id: "in-1", document: { bytes: new Uint8Array([1]), mime: "application/pdf", name: "rk.pdf" } });
-  assert.match(wa.sent.at(-1)!.text, /^\[SIMULASI\] .*sudah kami terima/);
+  assert.match(wa.sent.at(-1)!.text, /^\[SIMULASI\] .*sudah masuk/);
 });
 
 test("syarat mulai: nomor admin dan WhatsApp tersambung", async () => {

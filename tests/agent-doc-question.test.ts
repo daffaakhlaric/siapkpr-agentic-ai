@@ -22,7 +22,7 @@ test("produksi: 'saya hanya ada Rekening Koran Juni' (tanpa program) dijawab daf
   const store = await fresh();
   await handleInbound(store, { from: phone, text: "saya hanya ada Rekening Koran Juni", wa_id: "a" }, now);
   const r = replies(store).join(" | ");
-  assert.match(r, /kirim yang Anda punya dulu/);
+  assert.match(r, /kirim yang ada dulu/);
   assert.match(r, /rekening koran/);
   assert.ok(!/tidak ada surat/.test(r), r);
 });
@@ -30,7 +30,7 @@ test("produksi: 'saya hanya ada Rekening Koran Juni' (tanpa program) dijawab daf
 test("produksi: AI mengelompokkan sebagai ask_document tanpa surat menunggu -> daftar berkas", async () => {
   const store = await fresh();
   await handleInbound(store, { from: phone, text: "itu yang diminta apa aja ya", wa_id: "b" }, now, { llm: async () => "ask_document" });
-  assert.match(replies(store).join(" | "), /Yang masih kami perlukan/);
+  assert.match(replies(store).join(" | "), /Yang masih saya perlukan/);
 });
 
 test("simulasi onboarding: kabar berkas dijawab dari daftar berkas simulasi (yang sudah diterima tidak disebut)", async () => {
@@ -38,7 +38,7 @@ test("simulasi onboarding: kabar berkas dijawab dari daftar berkas simulasi (yan
   await sim.receive({ from: "6281200000000", text: "rek koran", wa_id: "f1", document: { bytes: new Uint8Array([1]), mime: "application/pdf", name: "rk.pdf" } });
   await sim.receive({ from: "6281200000000", text: "saya hanya ada slip gaji bulan ini", wa_id: "t1" });
   const last = [...sim.view().transcript].reverse().find((m) => m.from === "agen")!.body;
-  assert.match(last, /kirim yang Anda punya dulu/);
+  assert.match(last, /kirim yang ada dulu/);
   assert.match(last, /slip gaji/);
   assert.ok(!/rekening koran/.test(last), last);
 });
