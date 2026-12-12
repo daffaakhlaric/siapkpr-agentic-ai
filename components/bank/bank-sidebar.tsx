@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Clock, LogOut, Menu, Plus, ListOrdered, Sparkles, Star, History, Upload, Users, Settings, LayoutDashboard, ListTodo, BarChart3, RefreshCw, Bot, MessageCircle, Receipt, Building2, Zap, Inbox } from "lucide-react";
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Clock, LogOut, Menu, Plus, ListOrdered, Sparkles, Star, History, Upload, Users, Settings, LayoutDashboard, ListTodo, BarChart3, RefreshCw, Bot, MessageCircle, Receipt, Building2, Zap, Inbox, FileText, UserPlus } from "lucide-react";
+import { mainMenu, masterMenu, moreMenu, ownMenuGroups, menuActive, type CountKey, type MenuIcon, type MenuItem } from "@/lib/v4/admin-menu";
 import { agentApi } from "@/lib/v4/agent/client";
 import type { Portal } from "@/lib/v2/portal";
 import { BrandLogo } from "@/components/brand-logo";
@@ -43,37 +44,14 @@ const groups: [string, Item[]][] = [
     { href: "/operations/audit", label: "Audit log", icon: Clock },
   ]],
 ];
-/** Menu admin internal SiapKPR, disusun menurut urutan kerja. "LAINNYA" bisa dilipat. */
-type NavCount = (d?: BankQueueData, agent?: { waiting: number; proofs?: number; inbox?: number }) => number | null;
-type OwnItem = { href: string; label: string; icon: Item["icon"]; count?: NavCount };
-const ownGroups: [string | null, OwnItem[]][] = [
-  [null, [
-    { href: "/operations/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/leads", label: "Nasabah", icon: Users, count: (d) => d?.summary.total ?? null },
-    { href: "/leads/new", label: "Pengajuan baru", icon: Plus },
-  ]],
-  ["PROGRAM", [
-    { href: "/operations/proofs", label: "Bukti bayar", icon: Receipt, count: (_, a) => a?.proofs ?? null },
-    { href: "/operations/rescore", label: "Jadwal rescore", icon: RefreshCw },
-    { href: "/operations/projects", label: "Master proyek", icon: Building2 },
-  ]],
-  ["ANALITIK", [
-    { href: "/operations/reports", label: "Laporan & analitik", icon: BarChart3 },
-  ]],
-  ["OTOMATISASI", [
-    { href: "/operations/inbox", label: "Inbox", icon: Inbox, count: (_, a) => a?.inbox ?? null },
-    { href: "/operations/companion", label: "Agen pendamping", icon: Bot, count: (_, a) => a?.waiting ?? null },
-    { href: "/operations/whatsapp", label: "WhatsApp", icon: MessageCircle },
-  ]],
-];
-const ownMore: OwnItem[] = [
-  { href: "/operations/tasks", label: "Tugas & AI", icon: ListTodo },
-  { href: "/operations/history", label: "Riwayat scoring", icon: History },
-  { href: "/operations/insights", label: "Insight AI", icon: Sparkles },
-  { href: "/operations/alerts", label: "Peringatan dini", icon: Bell, count: (d) => d?.alerts ?? null },
-  { href: "/operations/audit", label: "Audit log", icon: Clock },
-  { href: "/operations/settings", label: "Pengaturan", icon: Settings },
-];
+/** Menu admin internal SiapKPR: susunan di lib/v4/admin-menu.ts; di sini hanya ikon dan hitungannya. */
+type AgentNav = { waiting: number; proofs?: number; inbox?: number; docs?: number };
+type OwnItem = MenuItem;
+const menuIcons: Record<MenuIcon, Item["icon"]> = { inbox: Inbox, userplus: UserPlus, users: Users, filetext: FileText, bot: Bot, chart: BarChart3, building: Building2, message: MessageCircle, refresh: RefreshCw, tasks: ListTodo, history: History, sparkles: Sparkles, bell: Bell, clock: Clock, settings: Settings };
+const ownGroups = ownMenuGroups;
+const ownMore = moreMenu;
+const ownCount = (key: CountKey | undefined, d?: BankQueueData, a?: AgentNav): number | null =>
+  key === "inbox" ? a?.inbox ?? null : key === "leads" ? d?.summary.total ?? null : key === "documents" ? a?.docs ?? a?.proofs ?? null : key === "waiting" ? a?.waiting ?? null : key === "alerts" ? d?.alerts ?? null : null;
 /** Submenu Nasabah: daftar pengajuan dan kelengkapan dokumen. */
 const nasabah: Item[] = [
   { href: "/leads", label: "List", icon: ListOrdered, count: (d) => d?.summary.total ?? null },
@@ -85,7 +63,7 @@ const isActive = (path: string, href: string) => (href === "/leads" ? path === "
 function Crumbs({ path }: { path: string }) {
   const items = [...ownGroups.flatMap(([, i]) => i), ...ownMore];
   const detail = path.startsWith("/leads/") && !path.startsWith("/leads/new");
-  const hit = detail ? null : items.filter((i) => isActive(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0] ?? nasabah.find((i) => isActive(path, i.href));
+  const hit = detail ? null : items.filter((i) => menuActive(path, i)).sort((a, b) => b.href.length - a.href.length)[0] ?? nasabah.find((i) => isActive(path, i.href));
   const trail: { href?: string; label: string }[] = detail ? [{ href: "/leads", label: "Nasabah" }, { label: path.startsWith("/leads/provider") ? "Dari SkorPintar" : "Detail" }] : hit ? [{ label: hit.label === "List" ? "Nasabah" : hit.label }] : [];
   if (!trail.length) return null;
   return (
@@ -117,18 +95,21 @@ export function BankFrame({ portal = "btn", email, onSignOut, children }: { port
   const nasabahActive = nasabah.some((i) => isActive(path, i.href));
   const [nasabahOpen, setNasabahOpen] = useState(true);
   const q = useBankQueue();
-  const agent = useQuery({ queryKey: ["agent", { resource: "nav" }], queryFn: () => agentApi<{ waiting: number; proofs?: number; inbox?: number }>({ resource: "nav" }), enabled: own });
+  const agent = useQuery({ queryKey: ["agent", { resource: "nav" }], queryFn: () => agentApi<AgentNav>({ resource: "nav" }), enabled: own });
   const d = q.data,
     t = d?.token;
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
   // Terbuka sendiri bila halaman yang sedang dibuka ada di dalamnya.
-  const showMore = moreOpen ?? ownMore.some((i) => path.startsWith(i.href));
-  const ownLink = ({ href, label, icon: Icon, count }: OwnItem) => (
-    <Link key={href} href={href} className={isActive(path, href) ? "active" : ""} title={collapsed ? label : undefined} onClick={() => setOpen(false)}>
+  const showMore = moreOpen ?? ownMore.some((i) => menuActive(path, i));
+  const ownLink = (item: OwnItem) => {
+    const { href, label, count } = item, Icon = menuIcons[item.icon];
+    return (
+    <Link key={href} href={href} className={menuActive(path, item) ? "active" : ""} title={collapsed ? label : undefined} onClick={() => setOpen(false)}>
       <Icon size={17} />
-      {!collapsed && <><span>{label}</span><span className="bk-count-wrap" style={{ marginLeft: "auto" }}><Count n={count?.(d, agent.data) ?? null} /></span></>}
+      {!collapsed && <><span>{label}</span><span className="bk-count-wrap" style={{ marginLeft: "auto" }}><Count n={ownCount(count, d, agent.data)} /></span></>}
     </Link>
-  );
+    );
+  };
   return (
     <div className={"bk-app" + (collapsed ? " collapsed" : "") + (own ? " portal-siapkpr" : "")}>
       {open && <button type="button" className="bk-scrim" aria-label="Tutup menu" onClick={() => setOpen(false)} />}

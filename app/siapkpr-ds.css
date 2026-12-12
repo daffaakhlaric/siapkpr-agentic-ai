@@ -8,30 +8,36 @@
 
 /* ---------- 1. Token ---------- */
 .bk-app.portal-siapkpr {
-  --ds-canvas: #f5f7f7;
+  --ds-canvas: #f4f6f8;
   --ds-surface: #ffffff;
-  --ds-sunken: #eef2f2;
-  --ds-line: #e3e9e9;
-  --ds-line-strong: #cbd6d6;
-  --ds-ink: #0e2427;
-  --ds-ink-2: #43585c;
-  --ds-ink-3: #5c7276;
+  --ds-surface-2: #f7f8fa;
+  --ds-sunken: #f1f4f6;
+  --ds-line: #e6eaee;
+  --ds-line-soft: #f0f3f5;
+  --ds-line-strong: #d9e0e5;
+  --ds-ink: #15232e;
+  --ds-ink-2: #33495a;
+  --ds-ink-3: #5f6e7c;
   --ds-brand: #087c80;
   --ds-brand-strong: #06676b;
-  --ds-brand-ink: #063e43;
-  --ds-brand-soft: #e7f4f3;
+  --ds-brand-ink: #0b4f52;
+  --ds-brand-soft: #e3f2f1;
   --ds-accent: #ff6c0d;
-  --ds-accent-soft: #ffe9da;
-  --ds-accent-text: #b34700;
-  --ds-success: #16a34a; --ds-success-soft: #e3f5ec; --ds-success-text: #0b6b4d;
-  --ds-warning: #e0a010; --ds-warning-soft: #fdf0d5; --ds-warning-text: #9a5a00;
-  --ds-danger: #dc3a2f; --ds-danger-soft: #fde8e7; --ds-danger-text: #b42318;
-  --ds-info: #2b8cc4; --ds-info-soft: #e4f1fa; --ds-info-text: #0e6ba8;
-  --ds-data-1: #087c80; --ds-data-2: #e0762a; --ds-data-3: #9bcfd0;
-  --ds-radius-sm: 6px; --ds-radius-md: 10px; --ds-radius-lg: 16px; --ds-pill: 999px;
-  --ds-shadow-sm: 0 1px 2px rgba(14, 36, 39, .06);
-  --ds-shadow-pop: 0 8px 24px rgba(14, 36, 39, .12);
-  --ds-font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ds-accent-soft: #fff1e6;
+  --ds-accent-text: #9a3412;
+  --ds-success: #16a34a; --ds-success-soft: #dcfce7; --ds-success-text: #166534;
+  --ds-warning: #f59e0b; --ds-warning-soft: #fef3c7; --ds-warning-text: #92400e;
+  --ds-danger: #dc2626; --ds-danger-soft: #fde8e7; --ds-danger-text: #b42318;
+  --ds-info: #3b82f6; --ds-info-soft: #e0f2fe; --ds-info-text: #075985;
+  --ds-attention-soft: #ffedd5; --ds-attention-text: #c2410c;
+  --ds-stage-prospek: #94a3b8; --ds-stage-ktp: #f59e0b; --ds-stage-slik: #3b82f6; --ds-stage-data: #8b5cf6; --ds-stage-surat: #0ea5a4; --ds-stage-jalan: #16a34a; --ds-stage-lulus: #ea580c;
+  --ds-whatsapp: #25a35a;
+  --ds-data-1: #087c80; --ds-data-2: #5ebdb8; --ds-data-3: #cbd5e1;
+  --ds-radius-sm: 6px; --ds-radius-md: 8px; --ds-radius-lg: 12px; --ds-pill: 999px;
+  --ds-shadow-sm: none;
+  --ds-shadow-pop: 0 8px 24px rgba(21, 35, 46, .12);
+  --ds-font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ds-font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   /* Variabel lama bank-ds.css dipetakan ke token, supaya komponen yang ada ikut berubah. */
   --bk-blue: var(--ds-brand);
@@ -50,7 +56,7 @@
   --bk-line: var(--ds-line);
   --bk-line-strong: var(--ds-line-strong);
   --bk-surface: var(--ds-surface);
-  --bk-surface-2: #f7f9f9;
+  --bk-surface-2: var(--ds-surface-2);
   --bk-bg: var(--ds-canvas);
   --bk-radius-sm: var(--ds-radius-sm);
   --bk-radius: var(--ds-radius-md);
@@ -58,7 +64,7 @@
   --bk-radius-xl: var(--ds-radius-lg);
   --bk-shadow: none;
   --bk-font: var(--ds-font);
-  --bk-mono: var(--ds-font);
+  --bk-mono: var(--ds-font-mono);
 
   font-family: var(--ds-font);
   color: var(--ds-ink);
@@ -388,3 +394,8 @@
 .bk-app.portal-siapkpr .bk-doc-item { border: 1px solid var(--ds-line); border-radius: var(--ds-radius-md); padding: 14px 16px; display: grid; gap: 8px; background: var(--ds-surface); }
 .bk-app.portal-siapkpr .bk-doc-item p { margin: 0; }
 .bk-app.portal-siapkpr .bk-doc-evidence { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--ds-ink-2); }
+
+/* ---------- Dokumen dari WhatsApp ---------- */
+.bk-app.portal-siapkpr .bk-doc-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 14px 0; }
+.bk-app.portal-siapkpr .bk-doc-filters > input { min-width: 260px; flex: 1; max-width: 360px; }
+.bk-app.portal-siapkpr .bk-doc-filters label { display: inline-flex; align-items: center; gap: 8px; font: 600 13px var(--ds-font); color: var(--ds-ink-2); }

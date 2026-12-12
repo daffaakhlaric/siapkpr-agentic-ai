@@ -78,11 +78,26 @@ export async function GET(req: Request) {
       resource = q.get("resource") || "overview";
     const store = new SupabaseStore(c.db, c.org);
     try {
+      // Semua berkas WhatsApp lintas nasabah (halaman Dokumen dari WhatsApp). Hanya baca; pemetaan tetap di detail nasabah.
+      const allWaFiles = async () => {
+        const [{ data, error }, customers] = await Promise.all([c.db.from("v2_documents").select("id,lead_id,path,name,mime,size,category,created_at").eq("organization_id", c.org).in("category", [...WA_FILE_CATEGORIES]).order("created_at", { ascending: false }).limit(300), store.customers()]);
+        if (error) throw new HttpError(500, "Berkas WhatsApp gagal dibaca.");
+        const by = new Map(customers.map((x) => [x.lead_id, x] as const));
+        return (data ?? []).map((f: any) => {
+          const cust = by.get(f.lead_id);
+          const doc = (cust?.state?.financial_documents ?? []).find((d: any) => d.path === f.path && d.status !== "superseded") as { kind: string; month: string; periods?: string[] } | undefined;
+          return { ...f, customer: cust?.name ?? "Nasabah", mapped: doc ? { kind: doc.kind, month: doc.month, periods: doc.periods } : null };
+        });
+      };
+      if (resource === "files-all") return ok({ files: await allWaFiles() });
       if (resource === "nav") {
         // Inbox: jumlah percakapan dengan pesan nasabah yang belum dibaca.
         const [messages, consents, conversations] = await Promise.all([store.messages(), store.consents(), store.conversations()]);
         const unread = buildInbox({ customers: [], consents, messages, conversations }).filter((r) => r.unread).length;
-        return ok({ waiting: (await store.actions()).filter((a) => a.status === "diusulkan").length, proofs: (await store.proofs()).filter((p) => p.status === "perlu_cek").length, inbox: unread });
+        const proofsWaiting = (await store.proofs()).filter((p) => p.status === "perlu_cek").length;
+        // Berkas WhatsApp yang belum dipetakan ikut dihitung di menu Dokumen (gagal baca tidak boleh mematahkan menu).
+        const unmapped = await allWaFiles().then((f) => f.filter((x) => !x.mapped && x.category !== "payment_proof").length, () => 0);
+        return ok({ waiting: (await store.actions()).filter((a) => a.status === "diusulkan").length, proofs: proofsWaiting, docs: proofsWaiting + unmapped, inbox: unread });
       }
       // Inbox WhatsApp: semua percakapan, label yang pernah dipakai, dan apakah tabel inbox sudah dimigrasi.
       if (resource === "inbox") {
