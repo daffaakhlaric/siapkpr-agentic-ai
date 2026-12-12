@@ -399,3 +399,78 @@
 .bk-app.portal-siapkpr .bk-doc-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 14px 0; }
 .bk-app.portal-siapkpr .bk-doc-filters > input { min-width: 260px; flex: 1; max-width: 360px; }
 .bk-app.portal-siapkpr .bk-doc-filters label { display: inline-flex; align-items: center; gap: 8px; font: 600 13px var(--ds-font); color: var(--ds-ink-2); }
+
+/* ---------- Inbox sebagai pusat kerja: folder | daftar | percakapan | panel nasabah ---------- */
+.bk-app.portal-siapkpr .bk-inbox.hub { grid-template-columns: 220px minmax(300px, 340px) minmax(0, 1fr); gap: 0; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); background: var(--ds-surface); overflow: hidden; height: calc(100vh - 190px); }
+.bk-app.portal-siapkpr .bk-inbox.hub.with-panel { grid-template-columns: 220px minmax(300px, 340px) minmax(0, 1fr) 320px; }
+.bk-app.portal-siapkpr .bk-inbox.hub > section, .bk-app.portal-siapkpr .bk-inbox.hub > aside, .bk-app.portal-siapkpr .bk-inbox.hub > nav { border: 0; border-radius: 0; border-right: 1px solid var(--ds-line); background: var(--ds-surface); min-height: 0; }
+.bk-app.portal-siapkpr .bk-inbox.hub > :last-child { border-right: 0; }
+.bk-app.portal-siapkpr .bk-inbox-thread { background: var(--ds-surface-2); }
+.bk-app.portal-siapkpr .bk-inbox-folders { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; overflow-y: auto; }
+.bk-app.portal-siapkpr .bk-folder { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--ds-radius-md); background: none; font: 500 14px var(--ds-font); color: var(--ds-ink-2); cursor: pointer; text-align: left; }
+.bk-app.portal-siapkpr .bk-folder:hover { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-folder.on { background: var(--ds-brand-soft); color: var(--ds-brand-ink); font-weight: 700; }
+.bk-app.portal-siapkpr .bk-folder.static { cursor: default; }
+.bk-app.portal-siapkpr .bk-folder.static:hover { background: none; }
+.bk-app.portal-siapkpr .bk-folder-n { font: 600 13px var(--ds-font-mono); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-folder-n.attention { color: var(--ds-attention-text); font-weight: 700; }
+.bk-app.portal-siapkpr .bk-folder-title { font: 700 12px var(--ds-font); color: var(--ds-ink-3); padding: 16px 10px 6px; }
+.bk-app.portal-siapkpr .bk-stage-tag { display: inline-flex; align-items: center; gap: 6px; font: 600 12px/16px var(--ds-font); color: var(--ds-ink-2); background: var(--ds-sunken); border-radius: var(--ds-radius-sm); padding: 2px 8px; white-space: nowrap; }
+.bk-app.portal-siapkpr .bk-folder .bk-stage-tag { background: none; padding: 0; font-size: 14px; font-weight: 500; }
+.bk-app.portal-siapkpr .bk-folder.on .bk-stage-tag { color: var(--ds-brand-ink); font-weight: 700; }
+.bk-app.portal-siapkpr .bk-stage-tag i { width: 9px; height: 9px; border-radius: 2px; background: var(--ds-stage-prospek); flex: none; }
+.bk-app.portal-siapkpr [data-stage="ktp"] i { background: var(--ds-stage-ktp); }
+.bk-app.portal-siapkpr [data-stage="slik"] i { background: var(--ds-stage-slik); }
+.bk-app.portal-siapkpr [data-stage="data"] i { background: var(--ds-stage-data); }
+.bk-app.portal-siapkpr [data-stage="surat"] i { background: var(--ds-stage-surat); }
+.bk-app.portal-siapkpr [data-stage="jalan"] i { background: var(--ds-stage-jalan); }
+.bk-app.portal-siapkpr [data-stage="lulus"] i { background: var(--ds-stage-lulus); }
+.bk-app.portal-siapkpr [data-stage="berhenti"] i { background: var(--ds-line-strong); }
+.bk-app.portal-siapkpr .bk-inbox-compact { display: none; gap: 8px; }
+.bk-app.portal-siapkpr .bk-inbox.hub .bk-inbox-compact .bk-segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bk-app.portal-siapkpr .bk-inbox-nameline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bk-app.portal-siapkpr .bk-inbox-panel-toggle { display: inline-grid; place-items: center; min-width: 36px; min-height: 36px; border: 1px solid var(--ds-line-strong); border-radius: var(--ds-radius-md); background: var(--ds-surface); color: var(--ds-ink-3); cursor: pointer; }
+.bk-app.portal-siapkpr .bk-inbox-panel-toggle[aria-pressed="true"] { background: var(--ds-brand-soft); color: var(--ds-brand-ink); border-color: transparent; }
+.bk-app.portal-siapkpr .bk-inbox-panel { display: flex; flex-direction: column; overflow: hidden; }
+.bk-app.portal-siapkpr .bk-panel-head { display: flex; gap: 12px; align-items: center; padding: 16px 18px 12px; }
+.bk-app.portal-siapkpr .bk-panel-head b { display: block; font: 700 16px/22px var(--ds-font); color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-panel-tabs { display: flex; gap: 18px; padding: 0 18px; border-bottom: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-panel-tabs button { border: 0; background: none; padding: 8px 0 10px; font: 600 14px var(--ds-font); color: var(--ds-ink-3); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.bk-app.portal-siapkpr .bk-panel-tabs button.on { color: var(--ds-brand-ink); border-bottom-color: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-panel-body { padding: 14px 18px 18px; overflow-y: auto; display: grid; gap: 10px; align-content: start; }
+.bk-app.portal-siapkpr .bk-panel-sec { font: 700 12px var(--ds-font); color: var(--ds-ink-3); margin-top: 4px; }
+.bk-app.portal-siapkpr .bk-journey { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.bk-app.portal-siapkpr .bk-journey li { display: flex; gap: 10px; align-items: flex-start; }
+.bk-app.portal-siapkpr .bk-journey li i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ds-line-strong); flex: none; margin-top: 2px; background: var(--ds-surface); }
+.bk-app.portal-siapkpr .bk-journey li.done i { background: var(--ds-brand); border-color: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-journey li.current i { border-color: var(--ds-warning); }
+.bk-app.portal-siapkpr .bk-journey li b { display: block; font: 600 14px/20px var(--ds-font); color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-journey li.todo b { color: var(--ds-ink-3); font-weight: 500; }
+.bk-app.portal-siapkpr .bk-journey li small { display: block; font: 400 12px/16px var(--ds-font); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-panel-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+.bk-app.portal-siapkpr .bk-panel-facts dt { color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-panel-facts dd { margin: 0; text-align: right; font-weight: 600; color: var(--ds-ink); min-width: 0; overflow-wrap: anywhere; }
+.bk-app.portal-siapkpr .bk-panel-docs { list-style: none; margin: 0; padding: 0; display: grid; }
+.bk-app.portal-siapkpr .bk-panel-docs li { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ds-line-soft); }
+.bk-app.portal-siapkpr .bk-panel-docs b { display: block; font: 600 13.5px/18px var(--ds-font); overflow-wrap: anywhere; }
+.bk-app.portal-siapkpr .bk-panel-docs small { display: block; font: 400 12px/16px var(--ds-font); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-panel-doc-actions { display: inline-flex; gap: 6px; align-items: center; flex: none; }
+/* Layar menengah: folder jadi saringan ringkas di atas daftar, panel nasabah tetap. */
+@media (max-width: 1480px) {
+  .bk-app.portal-siapkpr .bk-inbox.hub { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); }
+  .bk-app.portal-siapkpr .bk-inbox.hub.with-panel { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr) 300px; }
+  .bk-app.portal-siapkpr .bk-inbox-folders { display: none; }
+  .bk-app.portal-siapkpr .bk-inbox-compact { display: grid; }
+}
+@media (max-width: 1180px) {
+  .bk-app.portal-siapkpr .bk-inbox.hub.with-panel { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); }
+  .bk-app.portal-siapkpr .bk-inbox-panel, .bk-app.portal-siapkpr .bk-inbox-panel-toggle { display: none; }
+}
+@media (max-width: 1000px) {
+  .bk-app.portal-siapkpr .bk-inbox.hub, .bk-app.portal-siapkpr .bk-inbox.hub.with-panel { grid-template-columns: 1fr; height: auto; border: 0; }
+  .bk-app.portal-siapkpr .bk-inbox-panel-toggle { display: none; }
+}
+.bk-app.portal-siapkpr .bk-inbox.hub .bk-inbox-head { flex-wrap: wrap; row-gap: 8px; }
+.bk-app.portal-siapkpr .bk-inbox.hub .bk-inbox-who { min-width: 180px; }
+.bk-app.portal-siapkpr .bk-inbox.hub .bk-inbox-who .bk-link { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-app.portal-siapkpr .bk-inbox.hub .bk-inbox-control { margin-left: auto; }

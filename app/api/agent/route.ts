@@ -10,6 +10,8 @@ import { buildInbox, normalizeLabels } from "@/lib/v4/agent/inbox";
 import { declarationCopy } from "@/lib/v4/agent/journey";
 import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
 import { companionBoard } from "@/lib/v4/companion/board";
+import { inboxStage, inboxStageLabels, journeySteps } from "@/lib/v4/companion/inbox-stage";
+import { stageOf } from "@/lib/v4/companion/lifecycle";
 import { confirmIdentity, releaseWave, startOpening } from "@/lib/v4/companion/opening";
 import { importNumbers, numbersView } from "@/lib/v4/companion/numbers";
 import { createBiRunner } from "@/lib/v4/agent/bi-runner";
@@ -79,11 +81,12 @@ export async function GET(req: Request) {
     const store = new SupabaseStore(c.db, c.org);
     try {
       // Semua berkas WhatsApp lintas nasabah (halaman Dokumen dari WhatsApp). Hanya baca; pemetaan tetap di detail nasabah.
-      const allWaFiles = async () => {
+      const allWaFiles = async (onlyLead?: string) => {
         const [{ data, error }, customers] = await Promise.all([c.db.from("v2_documents").select("id,lead_id,path,name,mime,size,category,created_at").eq("organization_id", c.org).in("category", [...WA_FILE_CATEGORIES]).order("created_at", { ascending: false }).limit(300), store.customers()]);
+        const list = onlyLead ? (data ?? []).filter((f: any) => f.lead_id === onlyLead) : (data ?? []);
         if (error) throw new HttpError(500, "Berkas WhatsApp gagal dibaca.");
         const by = new Map(customers.map((x) => [x.lead_id, x] as const));
-        return (data ?? []).map((f: any) => {
+        return list.map((f: any) => {
           const cust = by.get(f.lead_id);
           const doc = (cust?.state?.financial_documents ?? []).find((d: any) => d.path === f.path && d.status !== "superseded") as { kind: string; month: string; periods?: string[] } | undefined;
           return { ...f, customer: cust?.name ?? "Nasabah", mapped: doc ? { kind: doc.kind, month: doc.month, periods: doc.periods } : null };
@@ -101,9 +104,14 @@ export async function GET(req: Request) {
       }
       // Inbox WhatsApp: semua percakapan, label yang pernah dipakai, dan apakah tabel inbox sudah dimigrasi.
       if (resource === "inbox") {
-        const [customers, consents, messages, conversations] = await Promise.all([store.customers(), store.consents(), store.messages(), store.conversations()]);
+        const [customers, consents, messages, conversations, prospects, settings] = await Promise.all([store.customers(), store.consents(), store.messages(), store.conversations(), store.prospects().catch(() => []), store.settings()]);
         const probe = await c.db.from("wa_conversation").select("lead_id").eq("organization_id", c.org).limit(1);
-        const rows = buildInbox({ customers: customers.map((x) => ({ lead_id: x.lead_id, name: x.name })), consents, messages, conversations });
+        // Tahap per nasabah untuk saringan folder dan label di daftar (hanya tampilan).
+        const stopped = new Set(consents.filter((x) => !!x.opted_out_at).map((x) => x.lead_id));
+        const graduated = new Set(settings.graduated ?? []);
+        const today = wibDate(new Date());
+        const stages = Object.fromEntries(customers.map((x) => [x.lead_id, inboxStage(stageOf(x, today, { stopped, graduated }), prospects.find((p) => p.lead_id === x.lead_id), consents.find((k) => k.lead_id === x.lead_id))]));
+        const rows = buildInbox({ customers: customers.map((x) => ({ lead_id: x.lead_id, name: x.name })), consents, messages, conversations, stages });
         return ok({ migrated: !probe.error, rows, labels: [...new Set(conversations.flatMap((x) => x.labels))].sort() });
       }
       // Salinan surat persis seperti yang akan dikirim, untuk ditinjau sebelum disetujui.
@@ -279,6 +287,33 @@ export async function GET(req: Request) {
         const id = z.uuid().parse(q.get("lead_id"));
         await lead(c, id);
         return ok({ files: await waFiles(id) });
+      }
+      // Panel kanan Inbox: tahap, perjalanan, data singkat, dokumen (kiriman nasabah dan buatan sistem), riwayat. Hanya baca.
+      if (resource === "lead-panel") {
+        const id = z.uuid().parse(q.get("lead_id"));
+        await lead(c, id);
+        const [customers, consents, prospects, actions, settings, files] = await Promise.all([store.customers(), store.consents(), store.prospects().catch(() => []), store.actions(), store.settings(), allWaFiles(id)]);
+        const customer = customers.find((x) => x.lead_id === id);
+        const consent = consents.find((x) => x.lead_id === id) ?? null;
+        const prospect = prospects.find((x) => x.lead_id === id) ?? null;
+        const stopped = new Set(consents.filter((x) => !!x.opted_out_at).map((x) => x.lead_id));
+        const stage = customer ? inboxStage(stageOf(customer, wibDate(new Date()), { stopped, graduated: new Set(settings.graduated ?? []) }), prospect, consent) : "data";
+        const declarations = (customer?.state?.declarations ?? []).map((d) => ({ id: d.id, type: d.type, status: d.status, title: d.template?.title ?? d.type }));
+        return ok({
+          stage,
+          stage_label: inboxStageLabels[stage],
+          journey: journeySteps(stage, prospect),
+          facts: {
+            phone: consent ? "•••• " + consent.phone.slice(-4) : null,
+            source: prospect?.source ?? null,
+            project: prospect?.project ?? customer?.state?.project_label?.name ?? null,
+            program: prospect?.program?.period ? prospect.program.period + " bulan" : null,
+            programs: (customer?.state?.programs ?? []).filter((p) => p.status === "active").length,
+          },
+          files,
+          generated: declarations,
+          history: actions.filter((a) => a.lead_id === id).slice(0, 15).map((a) => ({ id: a.id, at: a.sent_at ?? a.created_at, text: a.trigger || a.kind, status: a.status })),
+        });
       }
       if (resource === "conversation") {
         const id = z.uuid().parse(q.get("lead_id"));

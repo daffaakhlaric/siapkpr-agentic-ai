@@ -1,6 +1,7 @@
 // Inbox WhatsApp admin SiapKPR (seperti Qontak/Qiscus): daftar percakapan, label, status penanganan.
 // Fungsi murni; data dari AgentStore. Lihat docs/superpowers/specs/2026-12-10-inbox-design.md.
 import type { ConversationState } from "./types";
+import type { InboxStage } from "../companion/inbox-stage";
 
 /** Agen aktif lagi 1 jam setelah pesan admin terakhir (keputusan pemilik 10 Des 2026). */
 export const RESUME_MS = 60 * 60_000;
@@ -24,6 +25,8 @@ type InboxInput = {
   consents: { lead_id: string; phone: string; paused: boolean; paused_reason: string | null; opted_in_at: string | null; opted_out_at: string | null }[];
   messages: { lead_id: string; direction: string; author: string; body: string; at: string }[];
   conversations: ConversationState[];
+  /** tahap per nasabah (opsional; hanya tampilan) */
+  stages?: Record<string, InboxStage>;
 };
 export type InboxRow = {
   lead_id: string;
@@ -35,10 +38,12 @@ export type InboxRow = {
   paused_reason: string | null;
   resume_at: string | null;
   labels: string[];
+  /** sampai mana prosesnya; kosong bila tahap belum dihitung */
+  stage?: InboxStage;
 };
 
 /** Satu baris per nasabah yang punya kontak WhatsApp atau pesan; urut pesan terbaru. */
-export function buildInbox({ customers, consents, messages, conversations }: InboxInput): InboxRow[] {
+export function buildInbox({ customers, consents, messages, conversations, stages }: InboxInput): InboxRow[] {
   const names = new Map(customers.map((c) => [c.lead_id, c.name]));
   const latest = new Map<string, InboxInput["messages"][number]>();
   const lastIn = new Map<string, string>();
@@ -66,6 +71,7 @@ export function buildInbox({ customers, consents, messages, conversations }: Inb
       paused_reason: consent?.paused ? consent.paused_reason : null,
       resume_at: handler === "admin" ? conv?.resume_at ?? null : null,
       labels: conv?.labels ?? [],
+      ...(stages?.[id] ? { stage: stages[id] } : {}),
     });
   }
   return rows.sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? ""));
