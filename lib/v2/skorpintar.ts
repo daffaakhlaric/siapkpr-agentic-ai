@@ -28,6 +28,9 @@ async function providerDetail(response: Response): Promise<string> {
       const j: any = JSON.parse(text);
       const pick = (v: any): string => (typeof v === "string" ? v : Array.isArray(v) ? v.map(pick).filter(Boolean).join("; ") : v && typeof v === "object" ? pick(v.message ?? v.error ?? v.detail ?? v.errors) : "");
       msg = pick(j.message) || pick(j.error) || pick(j.detail) || pick(j.errors) || "";
+      // Pesan umum ("... gagal") tidak menjelaskan sebab: sertakan kode dan rincian lain bila penyedia mengirimnya.
+      const extra = [j.code, j.error_code, j.reason, j.data && typeof j.data === "object" ? JSON.stringify(j.data).slice(0, 160) : ""].filter((v) => typeof v === "string" && v).join(" | ");
+      if (extra) msg += ` [${extra}]`;
     } catch {
       msg = "";
     }

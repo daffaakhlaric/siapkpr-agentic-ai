@@ -246,7 +246,21 @@ export async function runIntake(c: Context, id: string, l: Awaited<ReturnType<ty
                 ),
               },
             });
-            result = await api.confirm(l.external_id, run, corrections);
+            const confirmedRemote = (d: any) =>
+              Boolean(
+                d?.confirmed_ocr ||
+                  d?.confirmed_ocr_run_id ||
+                  ["ocr_confirmed", "bi_completed", "published"].includes(d?.lifecycle_status || ""),
+              );
+            try {
+              result = await api.confirm(l.external_id, run, corrections);
+            } catch (e) {
+              // SkorPintar menolak (400) bila OCR lead ini sudah terkonfirmasi (klik ganda, percobaan sebelumnya, atau langsung di sana).
+              // Cek status terbaru: bila sudah terkonfirmasi, lanjutkan seperti berhasil; bila belum, teruskan galat aslinya.
+              const now = party === "borrower" ? (await api.detail(l.external_id).catch(() => null))?.data.lead : null;
+              if (!(e instanceof ProviderError) || e.status !== 400 || !confirmedRemote(now)) throw e;
+              result = { success: true, already_confirmed: true } as typeof result;
+            }
             await update(c, "ocr_audit_logs", reviewAudit.id, {
               status: "confirmed",
             });
