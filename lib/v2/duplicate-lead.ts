@@ -110,14 +110,20 @@ export async function findDuplicateLead(c: Context, id: string, l: { external_id
   try {
     const provider = await connector(c);
     const name = ocrName;
-    const seen = { rows: 0, name: 0, nikMismatch: 0 };
+    const everyone = new Map<string, true>();
+    const tried = new Set<string>();
+    const seen = { rows: 0, named: 0, name: 0, nikMismatch: 0, keys: "" };
     // Dua daftar SkorPintar: semua lead non-draf, dan lead yang pernah di-BI Checking (calon utama untuk cek ulang).
     for (const biList of [false, true]) for (let page = 1; page <= 60; page++) {
       const rowsPage = ((await provider.leadPage(page, biList)) as any).data;
       const list = Array.isArray(rowsPage) ? rowsPage : [];
       seen.rows += list.length;
+      seen.named += list.filter((r: any) => r?.borrower_name || r?.customer_name || r?.name).length;
+      if (!seen.keys && list[0]) seen.keys = Object.keys(list[0]).join(",");
+      for (const r of list) if (r?.lead_id != null) everyone.set(String(r.lead_id), true);
       for (const ext of providerNameCandidates(list, name, String(l.external_id))) {
         seen.name++;
+        tried.add(ext);
         const runs = await provider.ocrRuns(ext).catch(() => null);
         if (pickRun(runs?.data?.ocr_runs)?.extracted_fields?.nik !== nik) { seen.nikMismatch++; continue; }
         const { data: mapped } = await c.db.from("leads").select("id").eq("organization_id", c.org).eq("external_id", ext).maybeSingle();
@@ -127,7 +133,25 @@ export async function findDuplicateLead(c: Context, id: string, l: { external_id
       }
       if (list.length < 10) break;
     }
-    console.error("[duplicate-nik] daftar SkorPintar dipindai:", JSON.stringify(seen));
+    // Nama tidak cocok (nama di daftar bisa berbeda dari KTP): periksa NIK semua lead lain di daftar, paralel dan dibatasi waktu.
+    const rest = [...everyone.keys()].filter((e) => e !== String(l.external_id) && !tried.has(e));
+    const deadline = Date.now() + 45_000;
+    let found: string | null = null;
+    let cursor = 0;
+    await Promise.all(Array.from({ length: 12 }, async () => {
+      while (!found && Date.now() < deadline && cursor < rest.length) {
+        const ext = rest[cursor++];
+        const runs = await provider.ocrRuns(ext).catch(() => null);
+        if (pickRun(runs?.data?.ocr_runs)?.extracted_fields?.nik === nik) found = ext;
+      }
+    }));
+    console.error("[duplicate-nik] daftar SkorPintar dipindai:", JSON.stringify({ ...seen, scanned: cursor, of: rest.length, found: !!found }));
+    if (found) {
+      const { data: mapped } = await c.db.from("leads").select("id").eq("organization_id", c.org).eq("external_id", found).maybeSingle();
+      const target = mapped?.id ?? (await importProviderLead(c, found)).id;
+      await audit(c, "intake:duplicate-nik-provider-scan", id);
+      return target;
+    }
   } catch (e) {
     console.error("[duplicate-nik] pencarian di SkorPintar gagal:", e instanceof Error ? e.message : "galat");
   }
