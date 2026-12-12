@@ -108,7 +108,7 @@ export function SlikOnly() {
           // Jalankan BI Checking ulang di nasabah lama itu, bukan di draf baru (admin sudah menekan Jalankan BI Checking).
           const existing = nikUsedError(e) ? await duplicateLead(read.id) : null;
           if (nikUsedError(e) && (!existing || existing === read.id))
-            throw Error("KTP ini sudah pernah dikonfirmasi di SkorPintar, tetapi data lamanya tidak ditemukan di SiapKPR. Cari nasabahnya di daftar lead, lalu jalankan cek ulang dari sana. Detail: " + (e instanceof Error ? e.message : ""));
+            throw Error("NIK ini sudah terkunci di SkorPintar pada lead yang tidak terlihat oleh akun SiapKPR (seluruh lead di akun ini sudah dipindai dan tidak ada yang cocok). BI Checking untuk NIK ini perlu dibuka lewat SkorPintar. Coba KTP lain untuk melanjutkan.");
           if (!existing || existing === read.id) throw e;
           setCheckStage(1);
           await attest(existing);
