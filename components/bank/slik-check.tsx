@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, upload } from "@/lib/v2/client";
 import { normalizeDob } from "@/lib/v4/birth-date";
-import { maskNik } from "@/lib/v4/document-reading";
 import { customerTypes, packageForType, type CustomerType } from "@/lib/v2/customer-type";
 import { duplicateLead, nikUsedError } from "./nik";
-import { Button, Check, Dropzone, Field, Fields, Notice, PageHeader, ProcessSteps, Section, Segmented, Select, Sheet } from "./ui";
+import { ocrFields } from "./bank-form";
+import { Button, Check, Dropzone, Field, Fields, Input, Notice, PageHeader, ProcessSteps, Section, Segmented, Select, Sheet } from "./ui";
 
-type Read = { id: string; run: string; name: string; nik: string; birth: string };
+type Read = { id: string; run: string; name: string; nik: string; birth: string; fields: Record<string, unknown> };
 
 export function SlikOnly() {
   const router = useRouter();
@@ -22,6 +22,7 @@ export function SlikOnly() {
     [stage, setStage] = useState(-1),
     [read, setRead] = useState<Read | null>(null),
     [confirmed, setConfirmed] = useState(false),
+    [corr, setCorr] = useState<Record<string, string>>({}),
     [checking, setChecking] = useState(false),
     [consentBi, setConsentBi] = useState(false),
     [error, setError] = useState<string | null>(null);
@@ -70,7 +71,7 @@ export function SlikOnly() {
         }
         if (!found) throw Error("KTP belum selesai dibaca. Draf tersimpan di daftar nasabah, lanjutkan dari sana.");
         const f = found.extracted_fields;
-        setRead({ id: draft.id, run: found.id, name: String(f.full_name || ""), nik: String(f.nik || ""), birth: normalizeDob(String(f.date_of_birth ?? "")) || "" });
+        setRead({ id: draft.id, run: found.id, name: String(f.full_name || ""), nik: String(f.nik || ""), birth: normalizeDob(String(f.date_of_birth ?? "")) || "", fields: f });
       } catch (e) {
         await toExisting(draft.id, e);
       }
@@ -91,7 +92,7 @@ export function SlikOnly() {
     try {
       if (!confirmed) {
         try {
-          await api({ action: "ocr-confirm", lead_id: read.id, subject_type: "borrower", request_key: crypto.randomUUID(), ocr_run_id: read.run, corrections: {} }, "POST");
+          await api({ action: "ocr-confirm", lead_id: read.id, subject_type: "borrower", request_key: crypto.randomUUID(), ocr_run_id: read.run, corrections: Object.keys(corr).length ? { ...read.fields, ...corr } : {} }, "POST");
         } catch (e) {
           // KTP ini sudah pernah diproses (di SiapKPR atau langsung di SkorPintar): SkorPintar menolak konfirmasi ulang.
           // Jalankan BI Checking ulang di nasabah lama itu, bukan di draf baru (admin sudah menekan Jalankan BI Checking).
@@ -138,11 +139,20 @@ export function SlikOnly() {
           )}
         </Section>
       ) : (
-        <Section title="Cocokkan dengan KTP" sub="Pastikan benar sebelum BI Checking dijalankan.">
+        <Section title="Cocokkan dengan KTP" sub="Semua isian hasil baca KTP. Bandingkan dengan fotonya dan koreksi bila ada yang salah; koreksi dikirim saat konfirmasi.">
           <Fields>
-            <Field label="Nama"><b>{read.name || "Tidak terbaca"}</b></Field>
-            <Field label="NIK"><b className="bk-mono">{read.nik ? maskNik(read.nik) : "Tidak terbaca"}</b></Field>
-            <Field label="Tanggal lahir"><b>{read.birth || "Tidak terbaca"}</b></Field>
+            {ocrFields.map(([k, l, , full]) => (
+              <Field key={k} label={l} full={full}>
+                <Input value={corr[k] ?? (read.fields[k] == null ? "" : String(read.fields[k]))} mono={k === "nik"} placeholder="Tidak terbaca" disabled={checking} onChange={(e) => setCorr({ ...corr, [k]: e.target.value })} />
+              </Field>
+            ))}
+            {Object.entries(read.fields)
+              .filter(([k, v]) => !ocrFields.some((o) => o[0] === k) && v != null && typeof v !== "object" && String(v).trim())
+              .map(([k, v]) => (
+                <Field key={k} label={k.replace(/_/g, " ")}>
+                  <Input value={corr[k] ?? String(v)} disabled={checking} onChange={(e) => setCorr({ ...corr, [k]: e.target.value })} />
+                </Field>
+              ))}
           </Fields>
           <Check checked={consentBi} onChange={setConsentBi}>Persetujuan tertulis calon debitur sudah diperoleh untuk pemeriksaan riwayat kredit (BI Checking), termasuk pemeriksaan ulang bila NIK ini sudah pernah dicek.</Check>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

@@ -399,7 +399,7 @@ function StepKtp({ leadId, lead, pkg, charged, balance, busy, run, onCreated, on
 }
 
 /* ---------- Langkah 2 ---------- */
-const ocrFields: [string, string, string, boolean?][] = [
+export const ocrFields: [string, string, string, boolean?][] = [
   ["nik", "NIK", "Verifikasi identitas · SLIK"],
   ["full_name", "Nama sesuai KTP", "Verifikasi identitas"],
   ["date_of_birth", "Tanggal lahir", "Verifikasi identitas · Usia 2%"],
