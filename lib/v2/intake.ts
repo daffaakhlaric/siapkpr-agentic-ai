@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { encrypt, decrypt } from "@/lib/v2/crypto";
 import { ProviderError } from "@/lib/v2/skorpintar";
+import { remoteConfirmed } from "@/lib/v2/provider-duplicate";
 import { isCheckPackage, packageTokens, tokenErrorMessage, validatePackageFields } from "@/lib/v4/check-packages";
 import { HttpError, audit, connector, consent, evidence, insert, lead, snapshot, update, type Context } from "@/lib/v2/server";
 
@@ -256,11 +257,7 @@ export async function runIntake(c: Context, id: string, l: Awaited<ReturnType<ty
             const remote = (await api.detail(l.external_id)).data.lead;
             const confirmed =
               party === "borrower"
-                ? remote.confirmed_ocr ||
-                  remote.confirmed_ocr_run_id ||
-                  ["ocr_confirmed", "bi_completed", "published"].includes(
-                    remote.lifecycle_status || "",
-                  )
+                ? remoteConfirmed(remote)
                 : remote.spouse_id_card_extract;
             if (!confirmed)
               throw new HttpError(

@@ -11,7 +11,7 @@ import { duplicateLead, nikUsedError } from "./nik";
 import { ocrFields } from "./bank-form";
 import { Button, Check, Dropzone, Field, Fields, Input, Notice, PageHeader, ProcessSteps, Section, Segmented, Select, Sheet } from "./ui";
 
-type Read = { id: string; run: string; name: string; nik: string; birth: string; fields: Record<string, unknown> };
+type Read = { id: string; run: string; name: string; nik: string; birth: string; fields: Record<string, unknown>; path?: string };
 
 export function SlikOnly() {
   const router = useRouter();
@@ -24,10 +24,11 @@ export function SlikOnly() {
     [confirmed, setConfirmed] = useState(false),
     [corr, setCorr] = useState<Record<string, string>>({}),
     [checking, setChecking] = useState(false),
+    [checkStage, setCheckStage] = useState(0),
     [consentBi, setConsentBi] = useState(false),
     [error, setError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const working = stage >= 0;
+  const working = stage >= 0 || checking;
   useEffect(() => {
     if (!working) return;
     const start = Date.now();
@@ -37,6 +38,7 @@ export function SlikOnly() {
   const [chargeKey] = useState(() => crypto.randomUUID());
   const options = useQuery({ queryKey: ["v2", "intake-options"], queryFn: () => api<{ company_id: string; project_ids: string[] }>({ resource: "intake-options" }) });
   const projects = useQuery({ queryKey: ["v2", "projects", "names"], queryFn: () => api<{ rows: any[] }>({ resource: "projects", limit: "100" }) });
+  const photo = useQuery({ queryKey: ["v2", "document-url", read?.path], queryFn: () => api<{ url: string }>({ action: "document-url", lead_id: read!.id, path: read!.path }, "POST"), enabled: !!read?.path, staleTime: 240_000 });
   const selected = project || (options.data?.project_ids?.length === 1 ? options.data.project_ids[0] : "");
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   const openResult = (id: string) => {
@@ -71,7 +73,7 @@ export function SlikOnly() {
         }
         if (!found) throw Error("KTP belum selesai dibaca. Draf tersimpan di daftar nasabah, lanjutkan dari sana.");
         const f = found.extracted_fields;
-        setRead({ id: draft.id, run: found.id, name: String(f.full_name || ""), nik: String(f.nik || ""), birth: normalizeDob(String(f.date_of_birth ?? "")) || "", fields: f });
+        setRead({ id: draft.id, run: found.id, name: String(f.full_name || ""), nik: String(f.nik || ""), birth: normalizeDob(String(f.date_of_birth ?? "")) || "", fields: f, path: doc.path });
       } catch (e) {
         await toExisting(draft.id, e);
       }
@@ -88,6 +90,7 @@ export function SlikOnly() {
   async function check() {
     if (!read || !consentBi) return;
     setChecking(true);
+    setCheckStage(0);
     setError(null);
     try {
       if (!confirmed) {
@@ -100,17 +103,22 @@ export function SlikOnly() {
           if (nikUsedError(e) && (!existing || existing === read.id))
             throw Error("KTP ini sudah pernah dikonfirmasi di SkorPintar, tetapi data lamanya tidak ditemukan di SiapKPR. Cari nasabahnya di daftar lead, lalu jalankan cek ulang dari sana. Detail: " + (e instanceof Error ? e.message : ""));
           if (!existing || existing === read.id) throw e;
+          setCheckStage(1);
           await attest(existing);
           await api({ action: "bi-check", lead_id: existing, subject_type: "borrower", request_key: crypto.randomUUID(), charge_request_key: chargeKey, authorized_paid_check: true, authorize_recheck: true }, "POST");
+          setCheckStage(2);
           await api({ action: "fetch-results", lead_id: existing, subject_type: "borrower" }, "POST").catch(() => null);
           openResult(existing);
           return;
         }
         setConfirmed(true);
+        setCheckStage(1);
         await api({ action: "refresh", lead_id: read.id }, "POST").catch(() => null);
       }
+      setCheckStage(1);
       await attest(read.id);
       await api({ action: "bi-check", lead_id: read.id, subject_type: "borrower", request_key: crypto.randomUUID(), charge_request_key: chargeKey, authorized_paid_check: true, authorize_recheck: false }, "POST");
+      setCheckStage(2);
       await api({ action: "fetch-results", lead_id: read.id, subject_type: "borrower" }, "POST").catch(() => null);
       openResult(read.id);
     } catch (e) {
@@ -140,6 +148,11 @@ export function SlikOnly() {
         </Section>
       ) : (
         <Section title="Cocokkan dengan KTP" sub="Semua isian hasil baca KTP. Bandingkan dengan fotonya dan koreksi bila ada yang salah; koreksi dikirim saat konfirmasi.">
+          <div style={{ display: "grid", gap: 20, gridTemplateColumns: "minmax(220px, 340px) 1fr", alignItems: "start" }}>
+          <div style={{ position: "sticky", top: 12, display: "grid", gap: 8 }}>
+            {photo.data?.url ? <img className="bk-preview" src={photo.data.url} alt="Foto KTP calon debitur" /> : <div className="bk-preview">{photo.isLoading ? "MEMUAT FOTO KTP…" : "FOTO KTP TIDAK TERSEDIA"}</div>}
+            <span className="bk-sub">Foto KTP untuk dibandingkan dengan isian di sebelah.</span>
+          </div>
           <Fields>
             {ocrFields.map(([k, l, , full]) => (
               <Field key={k} label={l} full={full}>
@@ -154,7 +167,9 @@ export function SlikOnly() {
                 </Field>
               ))}
           </Fields>
+          </div>
           <Check checked={consentBi} onChange={setConsentBi}>Persetujuan tertulis calon debitur sudah diperoleh untuk pemeriksaan riwayat kredit (BI Checking), termasuk pemeriksaan ulang bila NIK ini sudah pernah dicek.</Check>
+          {checking && <ProcessSteps title="Menjalankan BI Checking, jangan tutup halaman ini" current={checkStage} elapsed={elapsed} steps={["Mengonfirmasi data KTP", "Menjalankan BI Checking di SkorPintar (bisa 1 sampai 2 menit)", "Mengambil hasil SLIK"]} note="Pemeriksaan berbayar sedang berjalan; tidak akan diulang otomatis." />}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <Button disabled={checking || !consentBi} onClick={() => void check()}>{checking ? "Menjalankan BI Checking…" : "Jalankan BI Checking"}</Button>
             <Button variant="secondary" disabled={checking} href={`/leads/new?lead=${read.id}&step=2`}>Data salah, perbaiki</Button>

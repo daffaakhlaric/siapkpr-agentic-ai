@@ -1,7 +1,7 @@
 // Pencarian lead lama untuk NIK yang sudah dipakai lead lain (SkorPintar menolak konfirmasi OCR ulang).
 // Dipakai route admin (wizard) dan agen WhatsApp supaya keduanya melanjutkan di lead lama sebagai cek ulang.
 import { z } from "zod";
-import { providerNameCandidates, sameName } from "@/lib/v2/provider-duplicate";
+import { providerNameCandidates, remoteConfirmed, sameName } from "@/lib/v2/provider-duplicate";
 import { HttpError, audit, connector, latestSnapshot, sharedProvider, snapshot, type Context } from "@/lib/v2/server";
 import { validNik } from "@/lib/v4/vendor/multiplatform";
 
@@ -98,7 +98,7 @@ export async function findDuplicateLead(c: Context, id: string, l: { external_id
   for (const m of matches.filter((x) => x.external_id)) {
     try {
       const d: any = (await (await connector(c)).detail(m.external_id as string)).data.lead;
-      if (d?.confirmed_ocr_run_id || ["ocr_confirmed", "bi_completed", "published"].includes(d?.lifecycle_status || "")) {
+      if (remoteConfirmed(d)) {
         await audit(c, "intake:duplicate-nik-unsynced", id);
         return m.id;
       }
@@ -110,13 +110,16 @@ export async function findDuplicateLead(c: Context, id: string, l: { external_id
   try {
     const provider = await connector(c);
     const name = ocrName;
+    const seen = { rows: 0, name: 0, nikMismatch: 0 };
     // Dua daftar SkorPintar: semua lead non-draf, dan lead yang pernah di-BI Checking (calon utama untuk cek ulang).
     for (const biList of [false, true]) for (let page = 1; page <= 60; page++) {
       const rowsPage = ((await provider.leadPage(page, biList)) as any).data;
       const list = Array.isArray(rowsPage) ? rowsPage : [];
+      seen.rows += list.length;
       for (const ext of providerNameCandidates(list, name, String(l.external_id))) {
+        seen.name++;
         const runs = await provider.ocrRuns(ext).catch(() => null);
-        if (pickRun(runs?.data?.ocr_runs)?.extracted_fields?.nik !== nik) continue;
+        if (pickRun(runs?.data?.ocr_runs)?.extracted_fields?.nik !== nik) { seen.nikMismatch++; continue; }
         const { data: mapped } = await c.db.from("leads").select("id").eq("organization_id", c.org).eq("external_id", ext).maybeSingle();
         const target = mapped?.id ?? (await importProviderLead(c, ext)).id;
         await audit(c, "intake:duplicate-nik-provider", id);
@@ -124,8 +127,10 @@ export async function findDuplicateLead(c: Context, id: string, l: { external_id
       }
       if (list.length < 10) break;
     }
-  } catch {
-    /* SkorPintar tidak bisa dicari: tampilkan galat asli */
+    console.error("[duplicate-nik] daftar SkorPintar dipindai:", JSON.stringify(seen));
+  } catch (e) {
+    console.error("[duplicate-nik] pencarian di SkorPintar gagal:", e instanceof Error ? e.message : "galat");
   }
+  console.error("[duplicate-nik] tidak ada lead lama terkonfirmasi: kecocokan lokal", matches.length);
   return null;
 }
