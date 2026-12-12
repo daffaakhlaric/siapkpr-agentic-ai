@@ -96,6 +96,8 @@ export function SlikOnly() {
           // KTP ini sudah pernah diproses (di SiapKPR atau langsung di SkorPintar): SkorPintar menolak konfirmasi ulang.
           // Jalankan BI Checking ulang di nasabah lama itu, bukan di draf baru (admin sudah menekan Jalankan BI Checking).
           const existing = nikUsedError(e) ? await duplicateLead(read.id) : null;
+          if (nikUsedError(e) && (!existing || existing === read.id))
+            throw Error("KTP ini sudah pernah dikonfirmasi di SkorPintar, tetapi data lamanya tidak ditemukan di SiapKPR. Cari nasabahnya di daftar lead, lalu jalankan cek ulang dari sana. Detail: " + (e instanceof Error ? e.message : ""));
           if (!existing || existing === read.id) throw e;
           await attest(existing);
           await api({ action: "bi-check", lead_id: existing, subject_type: "borrower", request_key: crypto.randomUUID(), charge_request_key: chargeKey, authorized_paid_check: true, authorize_recheck: true }, "POST");

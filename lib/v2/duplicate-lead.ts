@@ -93,6 +93,17 @@ export async function findDuplicateLead(c: Context, id: string, l: { external_id
   // Pilih lead yang paling maju (identitas terkonfirmasi / BI selesai), bukan draf kosong hasil percobaan unggah ulang.
   const best = matches.filter((m) => rank(m.intake_status) > 0).sort((x, y) => rank(y.intake_status) - rank(x.intake_status) || String(y.updated_at).localeCompare(String(x.updated_at)))[0];
   if (best) return best.id;
+  // NIK sama tetapi status lokal belum "terkonfirmasi" (konfirmasi di SkorPintar berhasil, sinkronisasi lokal tertinggal, atau percobaan unggah sebelumnya):
+  // tanyakan status aslinya ke SkorPintar dan pakai lead yang memang sudah terkonfirmasi di sana.
+  for (const m of matches.filter((x) => x.external_id)) {
+    try {
+      const d: any = (await (await connector(c)).detail(m.external_id as string)).data.lead;
+      if (d?.confirmed_ocr_run_id || ["ocr_confirmed", "bi_completed", "published"].includes(d?.lifecycle_status || "")) {
+        await audit(c, "intake:duplicate-nik-unsynced", id);
+        return m.id;
+      }
+    } catch { /* lead itu tidak terbaca di SkorPintar: coba calon berikutnya */ }
+  }
   // Tidak ada di SiapKPR: lead lama bisa hanya ada di SkorPintar (dibuat langsung di sana atau lewat organisasi lain).
   // Cari calon dari nama OCR di daftar SkorPintar, pastikan NIK sama lewat OCR lead itu, lalu salin ke SiapKPR.
   if (!l.external_id) return null;
