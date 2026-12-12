@@ -14,3 +14,8 @@ test("calon lead SkorPintar: nama sama, bukan draf itu sendiri", () => {
   assert.deepEqual(providerNameCandidates(rows, "BUDI CONTOH", "self"), ["a", "d"]);
   assert.deepEqual(providerNameCandidates(rows, "", "self"), []);
 });
+
+test("nama pasangan di daftar lead ikut menjadi calon, urutan kata tidak berpengaruh", () => {
+  const rows = [{ lead_id: "a", borrower_name: "ANDRIOS", co_borrower_name: "Sonia Sherla" }, { lead_id: "b", borrower_name: "LAIN" }];
+  assert.deepEqual(providerNameCandidates(rows, "SHERLA SONIA", "self"), ["a"]);
+});

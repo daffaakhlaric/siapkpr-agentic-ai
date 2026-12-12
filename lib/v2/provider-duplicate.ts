@@ -6,9 +6,9 @@ const tokens = (s: unknown) => clean(s).split(" ").filter(Boolean).sort().join("
 export const sameName = (a: unknown, b: unknown) => !!clean(a) && tokens(a) === tokens(b);
 
 /** id lead SkorPintar yang namanya sama dengan nama OCR, selain draf itu sendiri. */
-export function providerNameCandidates(rows: { lead_id: unknown; borrower_name?: unknown; customer_name?: unknown; name?: unknown }[], name: string, selfExternalId: string): string[] {
+export function providerNameCandidates(rows: { lead_id: unknown; borrower_name?: unknown; customer_name?: unknown; co_borrower_name?: unknown; name?: unknown }[], name: string, selfExternalId: string): string[] {
   if (!clean(name)) return [];
-  return rows.filter((r) => String(r.lead_id) !== selfExternalId && [r.borrower_name, r.customer_name, r.name].some((n) => sameName(n, name))).map((r) => String(r.lead_id));
+  return rows.filter((r) => String(r.lead_id) !== selfExternalId && [r.borrower_name, r.co_borrower_name, r.customer_name, r.name].some((n) => sameName(n, name))).map((r) => String(r.lead_id));
 }
 
 /** Lead di SkorPintar benar-benar sudah dikonfirmasi OCR-nya. Catatan: `confirmed_ocr` berisi objek { lifecycle_status } meski belum dikonfirmasi, jadi keberadaannya saja tidak cukup. */

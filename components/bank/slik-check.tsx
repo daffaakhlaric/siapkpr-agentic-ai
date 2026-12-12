@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, upload } from "@/lib/v2/client";
 import { normalizeDob } from "@/lib/v4/birth-date";
 import { customerTypes, packageForType, type CustomerType } from "@/lib/v2/customer-type";
-import { duplicateLead, nikUsedError } from "./nik";
+import { duplicateMatch, nikUsedError } from "./nik";
 import { ocrFields } from "./bank-form";
 import { Button, Check, Dropzone, Field, Fields, Input, Notice, PageHeader, ProcessSteps, Section, Segmented, Select, Sheet } from "./ui";
 
@@ -47,9 +47,9 @@ export function SlikOnly() {
   };
   /** NIK sudah pernah diproses: buka nasabah lamanya, jangan membuat pemeriksaan kedua. */
   async function toExisting(draftId: string, e: unknown) {
-    const existing = nikUsedError(e) ? await duplicateLead(draftId) : null;
-    if (!existing || existing === draftId) throw e;
-    openResult(existing);
+    const existing = nikUsedError(e) ? await duplicateMatch(draftId) : null;
+    if (!existing || existing.id === draftId) throw e;
+    openResult(existing.id);
   }
 
   async function readKtp(file: File) {
@@ -84,8 +84,8 @@ export function SlikOnly() {
   }
 
   /** Catat persetujuan di nasabah yang benar-benar dicek (bisa nasabah lama, bukan draf ini). Berlaku 24 jam. */
-  const attest = (leadId: string) =>
-    api({ action: "consent-attestation", lead_id: leadId, confirmed: true, subject_type: "borrower" }, "POST");
+  const attest = (leadId: string, party: "borrower" | "co_borrower" = "borrower") =>
+    api({ action: "consent-attestation", lead_id: leadId, confirmed: true, subject_type: party }, "POST");
 
   async function check() {
     if (!read || !consentBi) return;
@@ -106,16 +106,16 @@ export function SlikOnly() {
         } catch (e) {
           // KTP ini sudah pernah diproses (di SiapKPR atau langsung di SkorPintar): SkorPintar menolak konfirmasi ulang.
           // Jalankan BI Checking ulang di nasabah lama itu, bukan di draf baru (admin sudah menekan Jalankan BI Checking).
-          const existing = nikUsedError(e) ? await duplicateLead(read.id) : null;
-          if (nikUsedError(e) && (!existing || existing === read.id))
+          const existing = nikUsedError(e) ? await duplicateMatch(read.id) : null;
+          if (nikUsedError(e) && (!existing || existing.id === read.id))
             throw Error("NIK ini sudah terkunci di SkorPintar pada lead yang tidak terlihat oleh akun SiapKPR (seluruh lead di akun ini sudah dipindai dan tidak ada yang cocok). BI Checking untuk NIK ini perlu dibuka lewat SkorPintar. Coba KTP lain untuk melanjutkan.");
-          if (!existing || existing === read.id) throw e;
+          if (!existing || existing.id === read.id) throw e;
           setCheckStage(1);
-          await attest(existing);
-          await api({ action: "bi-check", lead_id: existing, subject_type: "borrower", request_key: crypto.randomUUID(), charge_request_key: chargeKey, authorized_paid_check: true, authorize_recheck: true }, "POST");
+          await attest(existing.id, existing.party);
+          await api({ action: "bi-check", lead_id: existing.id, subject_type: existing.party, request_key: crypto.randomUUID(), charge_request_key: chargeKey, authorized_paid_check: true, authorize_recheck: true }, "POST");
           setCheckStage(2);
-          await api({ action: "fetch-results", lead_id: existing, subject_type: "borrower" }, "POST").catch(() => null);
-          openResult(existing);
+          await api({ action: "fetch-results", lead_id: existing.id, subject_type: existing.party }, "POST").catch(() => null);
+          openResult(existing.id);
           return;
         }
         setConfirmed(true);

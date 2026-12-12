@@ -1,6 +1,6 @@
 import {SkorPintarAuthError} from "@/lib/v2/skorpintar-auth";
 import { slikSummary } from "@/lib/v2/slik-summary";
-import { findDuplicateLead, importProviderLead, ownedExternal } from "@/lib/v2/duplicate-lead";
+import { findDuplicateLead, findDuplicateMatch, importProviderLead, ownedExternal } from "@/lib/v2/duplicate-lead";
 import { emptyState, State } from "@/lib/v4/engine";
 import { completeness, initialEnrichment } from "@/lib/v4/enrichment";
 const initialEnrichmentFor = (s: State) => initialEnrichment(s);
@@ -1144,7 +1144,7 @@ export async function POST(req: Request) {
       });
       return ok({ revoked: true });
     }
-    if (action === "find-duplicate-lead") return ok({ lead_id: await findDuplicateLead(c, id, l) });
+    if (action === "find-duplicate-lead") { const m = await findDuplicateMatch(c, id, l); return ok({ lead_id: m?.id ?? null, party: m?.party ?? null }); }
     if (action === "refresh") {
       const detail = await refresh(c, id);
       return ok({ detail });
