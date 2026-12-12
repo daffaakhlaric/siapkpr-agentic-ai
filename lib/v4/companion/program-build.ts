@@ -47,9 +47,9 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const unit = project?.units.find((u) => u.type === p.unit);
   const subsidy = project?.kind === "subsidy";
   const price = Number(e.property?.price) || unit?.price || 0;
-  // Komersil: target = DP 5% harga. Subsidi: menabung di bank ±Rp 1,5 juta per bulan, tanpa fee SiapKPR.
+  // Komersil: target = DP 5% harga. Subsidi: menabung di bank ±Rp 1,5 juta per bulan. Fee SiapKPR 2% dari harga berlaku untuk keduanya.
   const target = Number(e.property?.target) || (subsidy ? (period ? SUBSIDY_SAVING_HINT * period : 0) : price && period ? dpProgram({ price, period, kind: project?.kind }).dp : 0);
-  if (!period || (!price && !subsidy) || !target) return { ok: false, reason: "Periode, harga rumah, atau target DP belum lengkap." };
+  if (!period || !price || !target) return { ok: false, reason: "Periode, harga rumah, atau target DP belum lengkap." };
   if (!periodAllowed(project?.kind, period)) return { ok: false, reason: `Periode ${period} bulan tidak tersedia untuk proyek ${project?.kind === "subsidy" ? "subsidi (3 atau 6 bulan)" : "komersil (6 atau 12 bulan)"}. Pilih ulang periode di tab Program Save to Own.` };
   // Master proyek tidak wajib (sama seperti wizard): tanpa master, perumahan dari jawaban nasabah. Bank hanya dari master; nasabah tidak ditanya.
   const bank = project?.bank_name?.trim() || "";
@@ -73,14 +73,14 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
   const warnings: string[] = [];
   let programId: string | undefined = reuse?.id;
   if (!reuse) {
-    const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: subsidy ? 0 : price, budget, bank, debts: prioritizeDebts(debts) });
+    const plan = planSto({ period, deposit_day: DEPOSIT_DAY, start: `${month}-${String(DEPOSIT_DAY).padStart(2, "0")}`, target, initial: 0, fee_basis_amount: price, budget, bank, debts: prioritizeDebts(debts) });
     // Tugas tambahan per bulan yang disesuaikan dengan kondisi nasabah (usulan model, hanya bila diizinkan). Gagal tidak menghalangi program.
     if (opts.milestones) {
       const short = plan.warnings.some((w) => /tidak cukup/.test(w));
       const got = await opts.milestones(milestoneInput(plan.rows, period, subsidy ? "subsidy" : "commercial", short, open.map((o) => ({ id: o.id, kol: o.kol })), missingDocuments(cur, today, true))).catch(() => new Map<number, string[]>());
       for (const r of plan.rows) (got.get(r.month) ?? []).forEach((label, i) => r.tasks.push({ id: `m${r.month}-ai-${i + 1}`, kind: "custom", label }));
     }
-    const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: subsidy ? 0 : price, bank, developer, rows: plan.rows });
+    const saved = await store.transact(lead, actor, "sto-save", { period, deposit_day: DEPOSIT_DAY, start: plan.rows[0].due, target, initial: 0, fee_basis: "property", fee_basis_amount: price, bank, developer, rows: plan.rows });
     programId = [...saved.state.programs].reverse().find((x) => x.kind === "sto" && x.status === "draft")?.id;
     warnings.push(...plan.warnings, ...(plan.suggestedPeriod && plan.suggestedPeriod !== period ? [`Periode yang disarankan mesin: ${plan.suggestedPeriod} bulan (dipilih nasabah: ${period}).`] : []));
     const latest = (await store.prospects()).find((x) => x.lead_id === lead);

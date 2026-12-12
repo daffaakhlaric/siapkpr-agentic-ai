@@ -247,7 +247,7 @@ test("unit master dipilih: harga dari unit, target DP komersil 5%, periode subsi
   assert.equal((prog!.terms as any).fee_basis_amount, 700_000_000);
 });
 
-test("proyek subsidi: menabung di bank kira-kira Rp 1,5 juta per bulan, tanpa fee SiapKPR", async () => {
+test("proyek subsidi: menabung di bank kira-kira Rp 1,5 juta per bulan, fee SiapKPR 2% tetap berlaku", async () => {
   const r = await atPoints();
   const unit = { type: "Tipe 36", price: 700_000_000, land: null, building: null, bedrooms: null, bathrooms: null, spec: "" };
   r.store.projectRows[0] = { ...r.store.projectRows[0], bank_name: "NOBU", developer: "PT Contoh Land", units: [unit], kind: "subsidy" } as never;
@@ -264,8 +264,8 @@ test("proyek subsidi: menabung di bank kira-kira Rp 1,5 juta per bulan, tanpa fe
   const prog = r.store.customerRows.find((x) => x.lead_id === r.lead)!.state!.programs.find((x) => x.kind === "sto");
   assert.ok(prog, JSON.stringify(r.store.actionRows.filter((a) => /program/i.test(a.trigger)).map((a) => a.reason)));
   assert.equal((prog!.terms as any).target, 9_000_000, "Rp 1,5 juta x 6 bulan");
-  assert.equal((prog!.terms as any).fee_basis_amount, 0, "tanpa fee SiapKPR");
-  assert.ok(((prog!.schedule ?? []) as any[]).every((r) => !r.fee), "baris jadwal tanpa fee");
+  assert.equal((prog!.terms as any).fee_basis_amount, 700_000_000, "fee 2% dari harga unit");
+  assert.equal(((prog!.schedule ?? []) as any[]).reduce((a, r) => a + r.fee, 0), 14_000_000, "fee 2% dari 700 juta");
   const tasks = ((prog!.schedule ?? []) as any[]).flatMap((r) => r.tasks);
   assert.ok(tasks.some((t) => t.kind === "custom" && t.id === "m1-ai-1" && /slip gaji/.test(t.label)), "milestone tambahan dari agen masuk ke bulan 1");
 });
