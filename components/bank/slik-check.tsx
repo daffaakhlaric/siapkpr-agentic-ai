@@ -94,8 +94,15 @@ export function SlikOnly() {
     setError(null);
     try {
       if (!confirmed) {
+        const confirmOcr = (corrections: Record<string, unknown>) => api({ action: "ocr-confirm", lead_id: read.id, subject_type: "borrower", request_key: crypto.randomUUID(), ocr_run_id: read.run, corrections }, "POST");
         try {
-          await api({ action: "ocr-confirm", lead_id: read.id, subject_type: "borrower", request_key: crypto.randomUUID(), ocr_run_id: read.run, corrections: Object.keys(corr).length ? { ...read.fields, ...corr } : {} }, "POST");
+          try {
+            await confirmOcr(Object.keys(corr).length ? { ...read.fields, ...corr } : {});
+          } catch (first) {
+            // Konfirmasi tanpa isian ditolak: coba sekali lagi dengan isian OCR lengkap (gratis, tidak memotong token). Bila tetap ditolak, jalur lead lama di bawah.
+            if (Object.keys(corr).length || !nikUsedError(first)) throw first;
+            await confirmOcr({ ...read.fields });
+          }
         } catch (e) {
           // KTP ini sudah pernah diproses (di SiapKPR atau langsung di SkorPintar): SkorPintar menolak konfirmasi ulang.
           // Jalankan BI Checking ulang di nasabah lama itu, bukan di draf baru (admin sudah menekan Jalankan BI Checking).
