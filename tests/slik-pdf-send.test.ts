@@ -5,6 +5,7 @@ import { MemoryStore } from "../lib/v4/agent/store";
 import { MockTransport } from "../lib/v4/agent/transport";
 import { registerProspects } from "../lib/v4/companion/prospect";
 import { queueSlikPdf } from "../lib/v4/companion/slik-pdf-send";
+import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
 import { EXAMPLE_CREDITS } from "./fixtures/slik-example";
 
 const now = new Date("2026-12-11T10:00:00+07:00");
@@ -51,4 +52,20 @@ test("tanpa hasil BI Checking atau tanpa opt-in: ditolak dengan alasan jelas", a
   const c = (await store.consents())[0];
   await store.saveConsent({ ...c, opted_out_at: now.toISOString() });
   assert.match((await queueSlikPdf(store, lead, "admin", now) as { reason: string }).reason, /opt-in|berhenti/);
+});
+
+test("hasil SLIK prospek: resume teks lalu PDF menyusul bila sakelar menyala; tanpa sakelar hanya teks", async () => {
+  for (const approved of [true, false]) {
+    const { store, t, lead } = await world(approved);
+    assert.equal(await prospectSlikCycle(store, now), 1);
+    assert.equal(store.actionRows.filter((a) => a.data.slik_report).length, approved ? 1 : 0);
+    await dispatch(store, t, now);
+    assert.ok(t.sent.some((m) => /Resume hasil pemeriksaan SLIK/.test(m.text)), "resume teks terkirim");
+    await dispatch(store, t, new Date(now.getTime() + 60_000)); // satu pesan per nasabah per putaran; PDF menyusul di putaran berikutnya
+    assert.equal(t.sent.filter((m) => m.document).length, approved ? 1 : 0);
+    // Siklus kedua tidak mengirim ulang (resume sekali per prospek, PDF sekali per hasil cek).
+    assert.equal(await prospectSlikCycle(store, now), 0);
+    assert.equal(store.actionRows.filter((a) => a.data.slik_report).length, approved ? 1 : 0);
+    void lead;
+  }
 });

@@ -3,6 +3,7 @@ import { wibDate } from "../agent/policy";
 import { draftMessage, queueMessage } from "../agent/queue";
 import type { AgentStore } from "../agent/store";
 import { inConversation } from "./window";
+import { queueSlikPdf } from "./slik-pdf-send";
 import { firstName, optedIn } from "../agent/tools";
 import { tanggal } from "../agent/text";
 import { PATH_LABEL, recommendPath, slikFacts, slikMessageVars } from "./recommend";
@@ -27,7 +28,12 @@ export async function prospectSlikCycle(store: AgentStore, now: Date) {
     const row = await queueMessage(store, { lead_id: p.lead_id, kind: "program_update", trigger: "Hasil SLIK prospek", dedupe_key: `prospect-slik:${p.lead_id}`, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: { prospect: true, path }, recipient: "customer", reply: await inConversation(store, p.lead_id, now), not_after: wibDate(new Date(now.getTime() + 3 * 86_400_000)) }, now);
     // Tanpa ajakan YA/TIDAK: setelah hasil terkirim, pertanyaan profil langsung dimulai (profileCycle).
     await store.saveProspect({ ...p, path: PATH_LABEL[path], agreed_at: p.agreed_at ?? now.toISOString(), funnel: { ...p.funnel, slik_at: p.funnel.slik_at ?? latest.at } });
-    if (row) n++;
+    if (row) {
+      n++;
+      // Resume teks tanpa nama kreditur selalu terkirim; PDF ringkasan lengkap menyusul hanya bila sakelar legal (slikPdfApproved) menyala.
+      // Hanya untuk hasil yang baru dikirim, jadi menyalakan sakelar tidak mengirim PDF massal ke prospek lama.
+      if (s.slikPdfApproved) await queueSlikPdf(store, p.lead_id, "agen", now).catch(() => null);
+    }
   }
   return n;
 }
