@@ -106,7 +106,7 @@ function SlikAutoCard({ settings }: { settings: { slikNoticeApproved: boolean; s
       </label>
       <label className="bk-auto-check">
         <input type="checkbox" checked={v.pdf} onChange={(e) => setV({ ...v, pdf: e.target.checked })} />
-        Admin boleh mengirim PDF ringkasan SLIK lengkap ke nasabah lewat tombol "Kirim PDF ke nasabah" di tab BI Checking. PDF ini memuat nama kreditur dan nominal, jadi nyalakan hanya setelah disetujui legal. Mati bawaan. Pesan otomatis ke nasabah tetap resume teks tanpa nama kreditur, nominal, atau Kol.
+        PDF ringkasan SLIK lengkap ke nasabah: terkirim otomatis setelah resume teks, dan admin juga bisa mengirim lewat tombol "Kirim PDF ke nasabah" di tab BI Checking. PDF ini memuat nama kreditur dan nominal, jadi nyalakan hanya setelah disetujui legal. Mati bawaan. Resume teks tanpa nama kreditur, nominal, atau Kol tetap terkirim apa pun pilihan ini.
       </label>
       <Fields>
         <Field label="Batas per hari"><Input type="number" min={0} max={200} value={v.perDay} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></Field>
