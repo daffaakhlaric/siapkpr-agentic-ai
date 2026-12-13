@@ -213,6 +213,85 @@ export async function slikReportPdf(r: SlikReport): Promise<SlikPdf> {
   para(r.rpc, rxi, sy + 21, rwi, { size: 8.8 });
   y += boxH + 14;
 
+  // ===== Skor SLIK dan kolektibilitas 5 tahun (sama dengan layar detail) =====
+  if (!r.empty && r.score.score !== null) {
+    section = "SKOR SLIK DAN RIWAYAT KOL";
+    newPage();
+    const sc = r.score;
+    const scoreColor = (sc.score ?? 0) >= 80 ? C.teal : (sc.score ?? 0) >= 60 ? C.amber : C.red;
+    put("Skor SLIK", MX, y, { font: "xbold", size: 13 });
+    chip("sementara", MX + 66, y - 1, C.yellow, C.yellowBg, { size: 6.8 });
+    y += 17;
+    y += para("Dihitung otomatis dari kol saat ini dan kol terburuk tiap fasilitas. Rumus resmi masih draf, jadi angka ini gambaran awal.", MX, y, CW, { size: 8.4, color: C.muted }) + 8;
+    const bad = sc.items.filter((i) => i.penalty > 0).sort((a, b) => b.penalty - a.penalty);
+    const okCount = sc.items.length - bad.length;
+    const MAXPEN = 10;
+    const penRows = bad.slice(0, MAXPEN), moreBad = bad.length - penRows.length;
+    const lx0 = MX + 14, numW0 = 104, px0 = lx0 + numW0 + 8, pw0 = CW - (px0 - MX) - 14, amtW = 36;
+    const rowsH = penRows.map((i) => paraH(`${i.org} ${i.note}`, pw0 - amtW, { size: 8.4 }) + 4);
+    let bodyH = rowsH.reduce((a, h) => a + h, 0);
+    if (!penRows.length) bodyH += lh({ size: 8.4 }) + 4;
+    if (moreBad > 0) bodyH += lh({ size: 8.2 }) + 4;
+    if (okCount > 0 && bad.length > 0) bodyH += lh({ size: 8.2 }) + 4;
+    const cardH = Math.max(78, bodyH + 24);
+    ensure(cardH + 8);
+    rect(MX, y, CW, cardH, { stroke: C.line, r: 8 });
+    put(String(sc.score), lx0, y + 14, { font: "monoBold", size: 40, color: scoreColor }, "c", numW0);
+    put("/ 100 · sementara", lx0, y + 14 + 50, { size: 7.6, color: C.muted }, "c", numW0);
+    let py = y + 12;
+    if (!penRows.length) { put("Tidak ada penalti: seluruh fasilitas lancar.", px0, py, { size: 8.4, color: C.muted }); py += lh({ size: 8.4 }) + 4; }
+    penRows.forEach((it, i) => {
+      const lines = wrap(`${it.org} ${it.note}`, pw0 - amtW, { size: 8.4 });
+      lines.forEach((l, k) => {
+        if (k === 0 && l.startsWith(it.org)) { const ow = textWidth(it.org, { font: "bold", size: 8.4 }); put(it.org, px0, py, { font: "bold", size: 8.4 }); put(l.slice(it.org.length), px0 + ow, py, { size: 8.4, color: C.muted }); }
+        else put(l, px0, py + k * lh({ size: 8.4 }), { size: 8.4, color: k === 0 ? C.ink : C.muted });
+      });
+      put(`-${Math.round(it.penalty * 10) / 10}`.replace(".", ","), px0, py, { font: "monoBold", size: 8.4, color: C.red }, "r", pw0);
+      py += rowsH[i];
+    });
+    if (moreBad > 0) { put(`Dan ${moreBad} fasilitas lain dengan penalti.`, px0, py, { size: 8.2, color: C.muted }); py += lh({ size: 8.2 }) + 4; }
+    if (okCount > 0 && bad.length > 0) put(`${okCount} fasilitas lain lancar (tanpa penalti).`, px0, py, { size: 8.2, color: C.muted });
+    y += cardH + 10;
+    const calc = `Cara hitung. 100 − total penalti ${sc.totalPenalty ?? 0} = ${sc.rawScore ?? sc.score}${(sc.rawScore ?? 0) < 0 ? `. Skor dibatasi minimal 0 karena skala 0–100; penalti sudah melampaui batas.` : "."}`;
+    const calcH = paraH(calc, CW - 28, { size: 8.6 }) + 14;
+    ensure(calcH + 22);
+    rect(MX, y, CW, calcH, { fill: C.tint, r: 6 });
+    para(calc, MX + 14, y + 7, CW - 28, { size: 8.6 });
+    y += calcH + 6;
+    y += para("Per fasilitas, kol terburuk dan kol saat ini dihitung yang terbesar (bukan dijumlah).", MX, y, CW, { size: 7.6, color: C.muted }) + 16;
+
+    // grid kol 5 tahun
+    const MN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const g = r.kolGrid, labW = 32, gcw = (CW - labW) / 12, ch = 17;
+    const gridH = 20 + 14 + g.years.length * (ch + 3) + 8 + 16 + 40;
+    ensure(gridH);
+    put("Kolektibilitas per bulan, 5 tahun", MX, y, { font: "xbold", size: 13 });
+    chip("sementara", MX + 205, y - 1, C.yellow, C.yellowBg, { size: 6.8 });
+    y += 17;
+    y += para("Sumber hanya memberi kol saat ini serta kol terburuk dan tanggalnya per fasilitas. Bulan tanpa data ditandai “?”, bukan dianggap lancar.", MX, y, CW, { size: 8.4, color: C.muted }) + 8;
+    MN.forEach((m, i) => put(m, MX + labW + gcw * i, y, { size: 7.4, color: C.muted }, "c", gcw));
+    y += 13;
+    const kolFill: Record<number, [string, string]> = { 1: ["#0E6B4F", C.white], 2: ["#E3B52A", C.ink], 3: ["#E08A1E", C.ink], 4: ["#E2552B", C.white], 5: ["#C62828", C.white] };
+    g.years.forEach((yr, yi) => {
+      put(String(yr), MX, y + 4, { font: "bold", size: 8 });
+      g.cells[yi].forEach((k, mi) => {
+        const x = MX + labW + gcw * mi + 1.2, w = gcw - 2.4;
+        if (k === null) { rect(x, y, w, ch, { fill: "#F4F6F6", r: 3 }); return; }
+        if (k === "unknown") { rect(x, y, w, ch, { fill: "#E6F0EF", r: 3 }); put("?", x, y + 4.5, { font: "bold", size: 7.6, color: C.muted }, "c", w); return; }
+        const [bg, fg] = kolFill[k] ?? kolFill[1];
+        rect(x, y, w, ch, { fill: bg, r: 3 });
+        put(`${k}${g.partial[yi][mi] ? "*" : ""}`, x, y + 4.5, { font: "bold", size: 7.6, color: fg }, "c", w);
+      });
+      y += ch + 3;
+    });
+    y += 6;
+    let lgx = MX;
+    for (const k of [1, 2, 3, 4, 5]) { rect(lgx, y + 1, 12, 8, { fill: kolFill[k][0], r: 2 }); put(`Kol ${k}`, lgx + 16, y, { size: 7.6 }); lgx += 52; }
+    rect(lgx, y + 1, 12, 8, { fill: "#E6F0EF", r: 2 }); put("berjalan, kol tidak tersedia", lgx + 16, y, { size: 7.6 });
+    y += 16;
+    y += para("* kol terburuk dari fasilitas yang diketahui; ada fasilitas berjalan lain tanpa data kol bulan itu. Bulan mulai pinjaman hapus buku Kol 5 ditandai Kol 5 (asumsi petugas); bulan lain hanya dari data yang ada.", MX, y, CW, { size: 7.6, color: C.muted }) + 10;
+  }
+
   // ===== Daftar fasilitas =====
   if (r.facilities.length) {
     section = "DAFTAR FASILITAS KREDIT";

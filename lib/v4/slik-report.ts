@@ -1,7 +1,8 @@
 // Perhitungan "Ringkasan Hasil SLIK" versi SiapKPR. Fungsi murni: tidak membaca database, jam, atau berkas; PDF digambar di slik-report-pdf.ts.
 // Sumber: daftar kredit mentah SkorPintar (credits-borrower). Langkah 0 (diperiksa pada 794 fasilitas): `baki_debit` adalah POKOK dan
 // `total_outstanding` adalah pokok + tunggakan bunga + denda. Total tagihan di sini dihitung dari pokok + bunga + denda, lalu dicocokkan dengan total_outstanding.
-import { kolNum, parseDates } from "./bank-detail";
+import { kolNum, parseDates, slikView } from "./bank-detail";
+import { indicativeSlikScore, type SlikIndicative } from "./slik-indicative";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
 export const dateId = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : "-");
@@ -48,6 +49,10 @@ export type SlikReport = {
   clear: ReportFacility[];
   notes: string[];
   rpc: string;
+  /** Skor SLIK sementara (sama dengan layar detail): rumus resmi masih draf. */
+  score: SlikIndicative;
+  /** Kol per bulan 5 tahun terakhir (sama dengan layar detail). */
+  kolGrid: { years: number[]; cells: (number | "unknown" | null)[][]; partial: boolean[][] };
 };
 
 const LENDER_LABEL: Record<Lender, string> = { fintech: "Pinjaman daring (fintech)", bank: "Bank", multifinance: "Pembiayaan (multifinance)", lainnya: "Lainnya" };
@@ -137,7 +142,11 @@ export function buildSlikReport(input: ReportInput): SlikReport {
     : order.length ? `Total yang perlu dibayar ${rupiah(totals.settle)}, termasuk bunga dan denda tertunggak.${small ? " Jumlahnya kecil, jadi jalur pelunasan bisa diselesaikan lebih dulu." : " Rencana pelunasan disusun bersama tim."}`
     : "Semua fasilitas lancar atau sudah lunas. Jalur berikutnya disesuaikan dengan tujuan nasabah.";
 
+  const visible = raw as Record<string, unknown>[];
+  const view = slikView(visible, null, check);
   return {
+    score: indicativeSlikScore(visible, check),
+    kolGrid: { years: view.years, cells: view.grid as (number | "unknown" | null)[][], partial: view.gridPartial },
     checkNo: input.checkNo || "-", printDate: (input.printDate ?? check).slice(0, 10), checkDate: check, name: input.name?.trim() || "Nasabah", age, source: "SLIK OJK via mitra",
     title, lead, empty: !base.length,
     kol: { now: kolNowMax, worst: kolWorstMax, headline: kolHeadline(kolNowMax), detail: kolDetail(base, statusCounts) },

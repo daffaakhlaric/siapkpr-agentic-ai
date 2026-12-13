@@ -21,16 +21,16 @@ const inside = (r: Awaited<ReturnType<typeof slikReportPdf>>) => {
   return r.boxes.filter((b) => b.x < 0 || b.top < 0 || b.x + b.w > w + 0.5 || b.top + b.h > h + 0.5);
 };
 
-test("data contoh: A4, 3 halaman, teks kunci ada, tidak ada teks di luar halaman", async () => {
+test("data contoh: A4, 4 halaman, teks kunci ada, tidak ada teks di luar halaman", async () => {
   const r = await slikReportPdf(buildSlikReport({ ...base, credits: EXAMPLE_CREDITS }));
-  assert.equal(r.pages, 3);
+  assert.equal(r.pages, 4);
   assert.deepEqual(r.size.map(Math.round), [595, 842]);
   assert.deepEqual(inside(r), []);
   const pages = await extract(r.bytes);
-  assert.equal(pages.length, 3);
+  assert.equal(pages.length, 4);
   assert.ok(pages.every((p) => p.size[0] === 595 && p.size[1] === 842), "semua halaman A4");
   const all = pages.map((p) => p.text).join(" ");
-  for (const needle of ["Ada 3 pinjaman yang perlu diselesaikan", "1.506.858", "1.081.168", "425.690", "12.649", "20.061.296", "Program Pelunasan dulu", "PT Pinjaman Kemakmuran Rakyat", "Catatan pemeriksaan data", "Halaman 1 dari 3", "Halaman 3 dari 3", "Mengikuti program tidak menjamin KPR disetujui"]) assert.ok(all.includes(needle), `harus memuat: ${needle}`);
+  for (const needle of ["Ada 3 pinjaman yang perlu diselesaikan", "1.506.858", "1.081.168", "425.690", "12.649", "20.061.296", "Program Pelunasan dulu", "PT Pinjaman Kemakmuran Rakyat", "Catatan pemeriksaan data", "Halaman 1 dari 4", "Halaman 4 dari 4", "Mengikuti program tidak menjamin KPR disetujui", "Skor SLIK", "Cara hitung", "Kolektibilitas per bulan, 5 tahun"]) assert.ok(all.includes(needle), `harus memuat: ${needle}`);
   assert.ok(!/logo/i.test(all));
 });
 
