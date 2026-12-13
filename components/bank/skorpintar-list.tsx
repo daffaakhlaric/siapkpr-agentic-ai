@@ -2,15 +2,14 @@
 // Nasabah yang sudah ada di SkorPintar (admin SiapKPR). "Lanjutkan data" menyalin nasabah beserta hasil OCR KTP dan
 // BI Checking yang sudah ada, lalu membuka form pengajuan supaya tinggal melengkapi nomor HP, rekening koran, dst.
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Search } from "lucide-react";
+import { ChevronRight, RefreshCw, Search } from "lucide-react";
 import { api } from "@/lib/v2/client";
 import { wizardHref } from "@/lib/v4/navigation";
 import { Avatar, Badge, Button, Empty, Notice, Progress, QueryState, type Tone } from "./ui";
 
-const cols = "minmax(220px,1.6fr) minmax(140px,1fr) 70px minmax(150px,.9fr) 280px";
+const cols = "minmax(220px,1.6fr) minmax(140px,1fr) 70px minmax(150px,.9fr) 110px";
 const programName: Record<string, string> = { debt: "Pelunasan utang", saving: "Save to Own" };
 const nameOf = (r: any) => r.borrower_name || r.customer_name || "Nama belum tersedia";
 const kolOf = (r: any) => Number(String(r.kolektibilitas ?? "").replace(/^kol\s*/i, "")) || null;
@@ -53,6 +52,13 @@ export function SkorPintarList() {
     }
   }
 
+  /** Klik baris: langsung ke detail (disalin dulu bila belum ada di SiapKPR). Tab mengikuti program yang sedang berjalan. */
+  const go = (r: any, local: string | undefined, programs: string) => () => {
+    if (busy !== null) return;
+    if (!local) return void open(r, "detail");
+    router.push(`/leads/${local}?tab=${programs ? (programs.startsWith("saving") ? "menabung" : "cicilan") : "bi"}`);
+  };
+
   return (
     <>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -77,15 +83,14 @@ export function SkorPintarList() {
                 const percent: number = local ? r.internal.completeness ?? 0 : 0;
                 const status = String(r.status || "");
                 const [label, tone] = statusOf[status] ?? [status || "Belum diketahui", "grey" as Tone];
-                const scored = !!local && !!r.internal.scored;
                 const programs: string = (local && r.internal.program) || "";
                 const program = programs.split(", ").filter(Boolean).map((p) => programName[p.split(":")[0]] ?? p.split(":")[0]).join(", ");
                 return (
-                  <div key={r.lead_id} className="bk-row" style={{ gridTemplateColumns: cols, cursor: "default" }}>
+                  <div key={r.lead_id} className="bk-row" style={{ gridTemplateColumns: cols, cursor: busy ? "progress" : "pointer" }} role="link" tabIndex={0} aria-label={`Buka detail ${nameOf(r)}`} onClick={go(r, local, programs)} onKeyDown={(e) => { if (e.key === "Enter") go(r, local, programs)(); }}>
                     <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
                       <Avatar text={nameOf(r).slice(0, 2).toUpperCase()} />
                       <div style={{ minWidth: 0 }}>
-                        {local ? <Link href={`/leads/${local}?tab=bi`}><b>{nameOf(r)}</b></Link> : <b>{nameOf(r)}</b>}
+                        <b>{nameOf(r)}</b>
                         <small>{r.sales_name || r.assigned_sales_name || "Belum ada PIC"}</small>
                       </div>
                     </div>
@@ -101,30 +106,7 @@ export function SkorPintarList() {
                         <small>Belum disalin</small>
                       )}
                     </div>
-                    <div style={{ textAlign: "right" }}>
-                      {program ? (
-                        <Button size="sm" variant="secondary" href={`/leads/${local}?tab=${programs.startsWith("saving") ? "menabung" : "cicilan"}`}>Buka program</Button>
-                      ) : scored ? (
-                        <div style={{ display: "grid", gap: 6, justifyItems: "end" }}>
-                          <Button size="sm" href={`/leads/${local}?tab=cicilan`}>Program pelunasan</Button>
-                          <Button size="sm" variant="secondary" href={`/leads/${local}?tab=menabung`}>Save to Own</Button>
-                        </div>
-                      ) : (
-                        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                          {local ? (
-                            <>
-                              <Button size="sm" variant="secondary" href={`/leads/${local}?tab=bi`}>Lihat detail</Button>
-                              <Button size="sm" href={wizardHref(local, r.internal.intake_status)}>Lanjutkan proses</Button>
-                            </>
-                          ) : (
-                            <>
-                              <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => open(r, "detail")}>Lihat detail</Button>
-                              <Button size="sm" disabled={busy !== null} onClick={() => open(r, "wizard")}>{busy === r.lead_id ? "Mengambil data…" : "Lanjutkan proses"}</Button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <div style={{ textAlign: "right", color: "var(--bk-muted)" }} aria-hidden="true">{busy === r.lead_id ? <small>Mengambil data…</small> : <ChevronRight size={18} />}</div>
                   </div>
                 );
               })}

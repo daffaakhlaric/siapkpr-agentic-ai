@@ -508,3 +508,21 @@
 .bk-app.portal-siapkpr .bk-ntable-prog small, .bk-app.portal-siapkpr .bk-ntable-inc small { color: var(--ds-ink-3); font-size: 12px; }
 .bk-app.portal-siapkpr .bk-ntable-next { color: var(--ds-ink-2); max-width: 280px; }
 .bk-app.portal-siapkpr .bk-ntable-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+/* ---------- Kepala detail nasabah (desain) ---------- */
+.bk-app.portal-siapkpr .bk-dhead.own { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); padding: 14px 20px; gap: 10px; }
+.bk-app.portal-siapkpr .bk-lh { display: grid; gap: 10px; }
+.bk-app.portal-siapkpr .bk-lh-crumb { display: flex; gap: 6px; align-items: center; font: 400 13px/18px var(--ds-font); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-lh-crumb a { color: var(--ds-brand-strong); text-decoration: underline; }
+.bk-app.portal-siapkpr .bk-lh-main { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.bk-app.portal-siapkpr .bk-lh-id { flex: 1; min-width: 240px; display: grid; gap: 6px; }
+.bk-app.portal-siapkpr .bk-lh-id h1 { margin: 0; font: 700 22px/28px var(--ds-font); color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-lh-tags { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bk-app.portal-siapkpr .bk-lh-tags small { color: var(--ds-ink-3); font-size: 12.5px; }
+.bk-app.portal-siapkpr .bk-lh-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bk-app.portal-siapkpr .bk-lh-print { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-md); background: var(--ds-surface); color: var(--ds-ink-2); cursor: pointer; }
+.bk-app.portal-siapkpr .bk-lh-print:hover { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-lh-facts { border-top: 1px solid var(--ds-line-soft); padding-top: 8px; }
+.bk-app.portal-siapkpr .bk-lh-facts summary { cursor: pointer; font: 600 13px/20px var(--ds-font); color: var(--ds-ink-2); display: flex; gap: 10px; align-items: baseline; }
+.bk-app.portal-siapkpr .bk-lh-facts summary small { color: var(--ds-ink-3); font-weight: 400; }
+.bk-app.portal-siapkpr .bk-lh-facts .bk-facts { margin: 12px 0; }

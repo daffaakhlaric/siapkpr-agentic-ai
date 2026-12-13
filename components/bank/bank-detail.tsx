@@ -35,6 +35,7 @@ import { ConversationTab } from "./agent-pages";
 import { isInternal } from "@/lib/v2/portal";
 import { movedTabs, resolveTab } from "@/lib/v4/detail-nav";
 import { DetailNav } from "./detail-nav";
+import { OwnLeadHeader } from "./detail-header";
 import { wizardHref } from "@/lib/v4/navigation";
 import { typeLabel } from "@/lib/v2/customer-type";
 import { Avatar, Badge, Button, Card, Empty, Grid, KeyValue, Meter, Page, Pills, Provisional, Sheet, Tabs, TextLink, fmtDate, fmtJt, fmtNum, fmtRp, fmtWhen, riskTone } from "./ui";
@@ -119,10 +120,13 @@ export function BankLeadDetail({ id, lead, state, source, projectName, canWrite,
   return (
     <Page>
       <ReadinessRecorder id={id} state={state} source={source} canWrite={canWrite} act={act} />
-      <TextLink href="/leads">{own ? "← Daftar nasabah" : "← Antrean pengajuan"}</TextLink>
-      {own && <TextLink href={`/leads/${id}?view=lama`}>Tampilan lengkap (aturan RAC, DBR, Rent to Own, simulasi KPR)</TextLink>}
+      {!own && <TextLink href="/leads">← Antrean pengajuan</TextLink>}
       <Sheet>
-        <section className="bk-dhead">
+        <section className={own ? "bk-dhead own" : "bk-dhead"}>
+          {own ? (
+            <OwnLeadHeader id={id} name={lead.name} initials={initials(lead.name)} stageLabel={row.stageLabel} kolNow={kolN(source?.visible_summary?.kolektabilitas)} pic={lead.assigned_sales || null} nik={nik} printing={printing} onPrint={() => setPrinting(true)} converse
+              primary={canWrite ? (!state.scores.length ? { label: "Lanjutkan proses", href: wizardHref(id, lead.intake_status) } : { label: "Lengkapi data", href: `/leads/new?lead=${id}&step=2&mode=rescore` }) : null} />
+          ) : (
           <header style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
             <Avatar text={initials(lead.name)} size="lg" />
             <div style={{ flex: 1, minWidth: 240 }}>
@@ -138,7 +142,14 @@ export function BankLeadDetail({ id, lead, state, source, projectName, canWrite,
               <Button variant="secondary" disabled={printing} onClick={() => setPrinting(true)}><Printer size={15} /> {printing ? "Menyiapkan…" : "Cetak resume"}</Button>
             </div>
           </header>
-          <div className="bk-facts">{facts.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+          )}
+          {own ? (
+            <details className="bk-lh-facts">
+              <summary>Data singkat <small className="bk-mono">No. {reference(id)} · {resume ? `resume ${fmtDate(resume)}` : "resume belum ada"}</small></summary>
+              <div className="bk-facts">{facts.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+              <TextLink href={`/leads/${id}?view=lama`}>Tampilan lengkap (aturan RAC, DBR, Rent to Own, simulasi KPR)</TextLink>
+            </details>
+          ) : <div className="bk-facts">{facts.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
         </section>
         <div className="bk-dnav-wrap">
           {own ? (
