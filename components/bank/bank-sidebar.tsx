@@ -82,14 +82,16 @@ function Crumbs({ path }: { path: string }) {
 export function BankFrame({ portal = "btn", email, onSignOut, children }: { portal?: Portal; email: string; onSignOut: () => void; children: React.ReactNode }) {
   const path = usePathname() || "";
   const own = portal === "siapkpr";
-  const [collapsed, setCollapsed] = useState(false),
+  // Admin SiapKPR: bawaan berupa rel ikon (sesuai desain); BTN tetap melebar seperti semula.
+  const storeKey = own ? "siapkpr-admin-rail" : "siapkpr-bank-collapsed";
+  const [collapsed, setCollapsed] = useState(own),
     [open, setOpen] = useState(false);
   useEffect(() => {
-    try { setCollapsed(localStorage.getItem("siapkpr-bank-collapsed") === "1"); } catch {}
-  }, []);
+    try { const s = localStorage.getItem(storeKey); setCollapsed(s === null ? own : s === "1"); } catch {}
+  }, [storeKey, own]);
   const toggle = () =>
     setCollapsed((v) => {
-      try { localStorage.setItem("siapkpr-bank-collapsed", v ? "0" : "1"); } catch {}
+      try { localStorage.setItem(storeKey, v ? "0" : "1"); } catch {}
       return !v;
     });
   const nasabahActive = nasabah.some((i) => isActive(path, i.href));
@@ -116,7 +118,7 @@ export function BankFrame({ portal = "btn", email, onSignOut, children }: { port
       <aside className={"bk-sidebar" + (collapsed ? " collapsed" : "") + (open ? " open" : "")} aria-label="Navigasi bank">
         <Link href="/leads" className="bk-brand" aria-label={own ? "Admin SiapKPR" : "SiapKPR untuk Bank BTN"} onClick={() => setOpen(false)}>
           <span className="bk-brand-box">
-            <BrandLogo />
+            {own && collapsed ? <span className="bk-brand-mark" aria-hidden="true">S</span> : <BrandLogo />}
             {!own && (
               <>
                 <span className="bk-brand-x">×</span>

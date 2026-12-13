@@ -11,6 +11,8 @@ import { declarationCopy } from "@/lib/v4/agent/journey";
 import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
 import { companionBoard } from "@/lib/v4/companion/board";
 import { inboxStage, inboxStageLabels, journeySteps } from "@/lib/v4/companion/inbox-stage";
+import { salaryOf, shortStep, type CustomerTableRow } from "@/lib/v4/companion/customer-table";
+import { nextSteps, pendingDocuments } from "@/lib/v4/agent/next-steps";
 import { stageOf } from "@/lib/v4/companion/lifecycle";
 import { confirmIdentity, releaseWave, startOpening } from "@/lib/v4/companion/opening";
 import { importNumbers, numbersView } from "@/lib/v4/companion/numbers";
@@ -113,6 +115,26 @@ export async function GET(req: Request) {
         const stages = Object.fromEntries(customers.map((x) => [x.lead_id, inboxStage(stageOf(x, today, { stopped, graduated }), prospects.find((p) => p.lead_id === x.lead_id), consents.find((k) => k.lead_id === x.lead_id))]));
         const rows = buildInbox({ customers: customers.map((x) => ({ lead_id: x.lead_id, name: x.name })), consents, messages, conversations, stages });
         return ok({ migrated: !probe.error, rows, labels: [...new Set(conversations.flatMap((x) => x.labels))].sort() });
+      }
+      // Tabel Nasabah: tahap, penanganan, penghasilan, langkah berikutnya (hanya baca).
+      if (resource === "customer-table") {
+        const [customers, consents, messages, conversations, prospects, settings] = await Promise.all([store.customers(), store.consents(), store.messages(), store.conversations(), store.prospects().catch(() => []), store.settings()]);
+        const stopped = new Set(consents.filter((x) => !!x.opted_out_at).map((x) => x.lead_id));
+        const graduated = new Set(settings.graduated ?? []);
+        const today = wibDate(new Date());
+        const stages = Object.fromEntries(customers.map((x) => [x.lead_id, inboxStage(stageOf(x, today, { stopped, graduated }), prospects.find((p) => p.lead_id === x.lead_id), consents.find((k) => k.lead_id === x.lead_id))]));
+        const inbox = new Map(buildInbox({ customers: customers.map((x) => ({ lead_id: x.lead_id, name: x.name })), consents, messages, conversations, stages }).map((r) => [r.lead_id, r]));
+        const rows: CustomerTableRow[] = customers.map((x) => {
+          const consent = consents.find((k) => k.lead_id === x.lead_id);
+          const sal = salaryOf(x.state as never);
+          return {
+            lead_id: x.lead_id, name: x.name, phone: consent ? "•••• " + consent.phone.slice(-4) : null,
+            stage: stages[x.lead_id], handler: inbox.get(x.lead_id)?.handler ?? "none",
+            next: stages[x.lead_id] === "berhenti" ? null : shortStep(nextSteps(x, today)[0]),
+            gaps: pendingDocuments(x, today).length, salary: sal.amount, salary_verified: sal.verified,
+          };
+        });
+        return ok({ rows });
       }
       // Salinan surat persis seperti yang akan dikirim, untuk ditinjau sebelum disetujui.
       if (resource === "attachment") {

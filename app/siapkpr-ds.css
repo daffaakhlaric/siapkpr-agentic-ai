@@ -401,8 +401,8 @@
 .bk-app.portal-siapkpr .bk-doc-filters label { display: inline-flex; align-items: center; gap: 8px; font: 600 13px var(--ds-font); color: var(--ds-ink-2); }
 
 /* ---------- Inbox sebagai pusat kerja: folder | daftar | percakapan | panel nasabah ---------- */
-.bk-app.portal-siapkpr .bk-inbox.hub { grid-template-columns: 220px minmax(300px, 340px) minmax(0, 1fr); gap: 0; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); background: var(--ds-surface); overflow: hidden; height: calc(100vh - 190px); }
-.bk-app.portal-siapkpr .bk-inbox.hub.with-panel { grid-template-columns: 220px minmax(300px, 340px) minmax(0, 1fr) 320px; }
+.bk-app.portal-siapkpr .bk-inbox.hub { grid-template-columns: 200px minmax(280px, 310px) minmax(0, 1fr); gap: 0; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); background: var(--ds-surface); overflow: hidden; height: calc(100vh - 132px); min-height: 520px; }
+.bk-app.portal-siapkpr .bk-inbox.hub.with-panel { grid-template-columns: 200px minmax(280px, 310px) minmax(0, 1fr) 300px; }
 .bk-app.portal-siapkpr .bk-inbox.hub > section, .bk-app.portal-siapkpr .bk-inbox.hub > aside, .bk-app.portal-siapkpr .bk-inbox.hub > nav { border: 0; border-radius: 0; border-right: 1px solid var(--ds-line); background: var(--ds-surface); min-height: 0; }
 .bk-app.portal-siapkpr .bk-inbox.hub > :last-child { border-right: 0; }
 .bk-app.portal-siapkpr .bk-inbox-thread { background: var(--ds-surface-2); }
@@ -456,13 +456,13 @@
 .bk-app.portal-siapkpr .bk-panel-docs small { display: block; font: 400 12px/16px var(--ds-font); color: var(--ds-ink-3); }
 .bk-app.portal-siapkpr .bk-panel-doc-actions { display: inline-flex; gap: 6px; align-items: center; flex: none; }
 /* Layar menengah: folder jadi saringan ringkas di atas daftar, panel nasabah tetap. */
-@media (max-width: 1480px) {
+@media (max-width: 1260px) {
   .bk-app.portal-siapkpr .bk-inbox.hub { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); }
   .bk-app.portal-siapkpr .bk-inbox.hub.with-panel { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr) 300px; }
   .bk-app.portal-siapkpr .bk-inbox-folders { display: none; }
   .bk-app.portal-siapkpr .bk-inbox-compact { display: grid; }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1120px) {
   .bk-app.portal-siapkpr .bk-inbox.hub.with-panel { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); }
   .bk-app.portal-siapkpr .bk-inbox-panel, .bk-app.portal-siapkpr .bk-inbox-panel-toggle { display: none; }
 }
@@ -474,3 +474,37 @@
 .bk-app.portal-siapkpr .bk-inbox.hub .bk-inbox-who { min-width: 180px; }
 .bk-app.portal-siapkpr .bk-inbox.hub .bk-inbox-who .bk-link { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bk-app.portal-siapkpr .bk-inbox.hub .bk-inbox-control { margin-left: auto; }
+
+/* ---------- Rel ikon (sidebar ciut) sesuai desain Inbox ---------- */
+.bk-app.portal-siapkpr.collapsed .bk-main { margin-left: 64px; }
+.bk-app.portal-siapkpr .bk-sidebar.collapsed { width: 64px; padding: 14px 8px 12px; }
+.bk-app.portal-siapkpr .bk-sidebar.collapsed .bk-brand { padding: 4px 0 14px; }
+.bk-app.portal-siapkpr .bk-sidebar.collapsed .bk-brand-box { justify-content: center; }
+.bk-app.portal-siapkpr .bk-brand-mark { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--ds-radius-md); background: var(--ds-brand); color: #fff; font: 700 17px/1 var(--ds-font); }
+.bk-app.portal-siapkpr .bk-sidebar.collapsed .bk-nav a { width: 44px; min-height: 40px; margin: 2px auto; padding: 0; justify-content: center; }
+@media (max-width: 760px) { .bk-app.portal-siapkpr.collapsed .bk-main { margin-left: 0; } }
+
+/* ---------- Tabel Nasabah (desain) ---------- */
+.bk-app.portal-siapkpr .bk-ntable-wrap { display: grid; gap: 12px; }
+.bk-app.portal-siapkpr .bk-ntable-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bk-app.portal-siapkpr .bk-ntable-tools .bk-inbox-search { max-width: 300px; flex: 1 1 220px; }
+.bk-app.portal-siapkpr .bk-ntable-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.bk-app.portal-siapkpr .bk-ntable-filters button { font: 500 13px/20px var(--ds-font); color: var(--ds-ink-2); background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: 999px; padding: 6px 14px; min-height: 36px; cursor: pointer; }
+.bk-app.portal-siapkpr .bk-ntable-filters button span { color: var(--ds-ink-3); margin-left: 4px; font-family: var(--ds-font-mono); font-size: 12px; }
+.bk-app.portal-siapkpr .bk-ntable-filters button.on { background: var(--ds-brand-strong); border-color: var(--ds-brand-strong); color: #fff; font-weight: 600; }
+.bk-app.portal-siapkpr .bk-ntable-filters button.on span { color: #fff; }
+.bk-app.portal-siapkpr .bk-ntable-wrap .bk-table-wrap { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); overflow-x: auto; }
+.bk-app.portal-siapkpr .bk-ntable { width: 100%; border-collapse: collapse; min-width: 980px; }
+.bk-app.portal-siapkpr .bk-ntable th { text-align: left; font: 600 12px/16px var(--ds-font); color: var(--ds-ink-3); padding: 12px 16px; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface); white-space: nowrap; }
+.bk-app.portal-siapkpr .bk-ntable td { padding: 12px 16px; border-bottom: 1px solid var(--ds-line-soft); vertical-align: middle; font: 400 13px/20px var(--ds-font); color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-ntable tbody tr { cursor: pointer; }
+.bk-app.portal-siapkpr .bk-ntable tbody tr:hover, .bk-app.portal-siapkpr .bk-ntable tbody tr:focus-visible { background: var(--ds-surface-2); }
+.bk-app.portal-siapkpr .bk-ntable tbody tr:last-child td { border-bottom: 0; }
+.bk-app.portal-siapkpr .bk-ntable-who { display: flex; align-items: center; gap: 10px; }
+.bk-app.portal-siapkpr .bk-ntable-who > span { display: grid; min-width: 0; }
+.bk-app.portal-siapkpr .bk-ntable-who small { color: var(--ds-ink-3); font-size: 12px; }
+.bk-app.portal-siapkpr .bk-ntable-who small.none { color: var(--ds-danger-text); }
+.bk-app.portal-siapkpr .bk-ntable-prog, .bk-app.portal-siapkpr .bk-ntable-inc { display: grid; gap: 4px; min-width: 120px; }
+.bk-app.portal-siapkpr .bk-ntable-prog small, .bk-app.portal-siapkpr .bk-ntable-inc small { color: var(--ds-ink-3); font-size: 12px; }
+.bk-app.portal-siapkpr .bk-ntable-next { color: var(--ds-ink-2); max-width: 280px; }
+.bk-app.portal-siapkpr .bk-ntable-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

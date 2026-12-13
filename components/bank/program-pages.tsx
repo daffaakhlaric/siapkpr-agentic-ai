@@ -11,6 +11,7 @@ import { programLabels, programStatusLabels, type ProgramRow, type ProgramStatus
 import { useBankQueue } from "./bank-sidebar";
 import { deltaText } from "./program-tabs";
 import { SkorPintarList } from "./skorpintar-list";
+import { CustomerTable } from "./customer-table";
 import { Avatar, Badge, Button, Card, Empty, Grid, Notice, PageHeader, Pills, Progress, Provisional, QueryState, Sheet, Stat, TextLink, fmtWhen, type Tone } from "./ui";
 
 const statusTone: Record<ProgramStatus, Tone> = { none: "grey", draft: "amber", running: "blue", action: "red", ready: "green" };
@@ -26,7 +27,7 @@ export function ProgramList() {
   const q = useBankQueue();
   const [tab, setTab] = useState<Tab>("all"),
     [search, setSearch] = useState(""),
-    [source, setSource] = useState<"local" | "skorpintar">("skorpintar");
+    [source, setSource] = useState<"nasabah" | "local" | "skorpintar">("nasabah");
   // Kunci sama dengan halaman pertama SkorPintarList, jadi tidak menambah permintaan.
   const provider = useQuery({ queryKey: ["v2", "provider-leads", 1, false], queryFn: () => api<any>({ resource: "provider-leads", page: "1", bi: "false" }) });
   const all: any[] = (q.data?.rows || []).filter((r) => r.program);
@@ -38,7 +39,7 @@ export function ProgramList() {
     <Sheet>
       <PageHeader
         title="Nasabah"
-        desc={source === "local" ? "Nasabah SiapKPR, programnya, dan progresnya." : "Nasabah yang sudah ada di SkorPintar. Lanjutkan datanya tanpa mengulang KTP dan BI Checking."}
+        desc={source === "skorpintar" ? "Nasabah yang sudah ada di SkorPintar. Lanjutkan datanya tanpa mengulang KTP dan BI Checking." : source === "local" ? "Nasabah SiapKPR, programnya, dan progresnya." : `${(provider.data?.pagination?.total ?? 0) + all.length} nasabah · ${provider.data?.pagination?.total ?? 0} dari SkorPintar, ${all.length} di SiapKPR`}
         actions={
           <>
             {!!q.data?.summary.needDocs && <Button variant="secondary" href="/operations/lengkapi">Lengkapi dokumen ({q.data.summary.needDocs})</Button>}
@@ -47,7 +48,8 @@ export function ProgramList() {
           </>
         }
       />
-      <Pills items={[{ key: "skorpintar", label: "Dari SkorPintar", count: provider.data?.pagination?.total }, { key: "local", label: "Sudah di SiapKPR", count: all.length }]} value={source} onChange={setSource} />
+      <Pills items={[{ key: "nasabah", label: "Semua nasabah" }, { key: "skorpintar", label: "Dari SkorPintar", count: provider.data?.pagination?.total }, { key: "local", label: "Program dan rescore", count: all.length }]} value={source} onChange={setSource} />
+      {source === "nasabah" && <CustomerTable />}
       {source === "skorpintar" && <SkorPintarList />}
       {source === "local" && <QueryState q={q} />}
       {source === "local" && q.data && (

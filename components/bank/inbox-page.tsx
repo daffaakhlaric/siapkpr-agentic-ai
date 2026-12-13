@@ -9,7 +9,7 @@ import { agentApi } from "@/lib/v4/agent/client";
 import type { InboxRow } from "@/lib/v4/agent/inbox";
 import { INBOX_STAGES, inboxStageLabels, type InboxStage, type JourneyStep } from "@/lib/v4/companion/inbox-stage";
 import { mappingLabel, openLeadFile } from "./wa-files";
-import { Avatar, Badge, Button, Empty, Input, Notice, PageHeader, QueryState, Segmented, Select, TextLink, fmtWhen, type Tone } from "./ui";
+import { Avatar, Badge, Button, Empty, Input, Notice, QueryState, Segmented, Select, TextLink, fmtWhen, type Tone } from "./ui";
 
 type Filter = "all" | "unread" | "admin" | "attention" | "agent";
 type InboxData = { migrated: boolean; rows: InboxRow[]; labels: string[] };
@@ -34,7 +34,7 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { hour:
 const who: Record<Message["author"], string> = { customer: "Nasabah", agent: "Jennie", admin: "Admin" };
 const stageText = (s: InboxStage | undefined) => (s ? inboxStageLabels[s] : "");
 /** Penanda tahap: kotak kecil berwarna + nama tahap (warna tidak berdiri sendiri). */
-function StageTag({ stage }: { stage?: InboxStage }) {
+export function StageTag({ stage }: { stage?: InboxStage }) {
   if (!stage) return null;
   return <span className="bk-stage-tag" data-stage={stage}><i aria-hidden="true" />{inboxStageLabels[stage]}</span>;
 }
@@ -79,7 +79,6 @@ export function InboxPage() {
   const folders: [Filter, string, number | null][] = [["all", "Semua", rows.length], ["attention", "Perlu Anda", counts.attention], ["agent", "Ditangani Jennie", counts.agent], ["admin", "Ditangani admin", counts.admin], ["unread", "Belum dibaca", counts.unread]];
   return (
     <div className="bk-page">
-      <PageHeader title="Inbox" desc="Semua percakapan WhatsApp nasabah di satu tempat, dikelompokkan menurut tahap prosesnya. Balas langsung dari sini; membalas menjeda Jennie 1 jam untuk nasabah itu, lalu Jennie aktif lagi untuk pengingat dan follow-up." />
       {list.data && !list.data.migrated && <Notice tone="warn">Migrasi inbox (202612120001) belum dijalankan: label, status dibaca, dan aktif-lagi-otomatis setelah 1 jam belum tersedia. Percakapan dan balasan tetap bisa dipakai.</Notice>}
       {!list.data ? (
         <QueryState q={list} />
