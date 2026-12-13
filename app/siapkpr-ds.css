@@ -526,3 +526,74 @@
 .bk-app.portal-siapkpr .bk-lh-facts summary { cursor: pointer; font: 600 13px/20px var(--ds-font); color: var(--ds-ink-2); display: flex; gap: 10px; align-items: baseline; }
 .bk-app.portal-siapkpr .bk-lh-facts summary small { color: var(--ds-ink-3); font-weight: 400; }
 .bk-app.portal-siapkpr .bk-lh-facts .bk-facts { margin: 12px 0; }
+
+/* ---------- Dokumen masuk: daftar | pratinjau | bacaan Jennie ---------- */
+.bk-app.portal-siapkpr .bk-dq-grid { display: grid; grid-template-columns: 320px minmax(0, 1fr) 380px; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); background: var(--ds-surface); overflow: hidden; min-height: 560px; }
+.bk-app.portal-siapkpr .bk-dq-grid > * { min-width: 0; border-right: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-dq-grid > :last-child { border-right: 0; }
+.bk-app.portal-siapkpr .bk-dq-list { padding: 16px 0 0; overflow-y: auto; max-height: calc(100vh - 160px); }
+.bk-app.portal-siapkpr .bk-dq-list h2 { margin: 0 16px 4px; font: 700 20px/28px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-dq-list > p { margin: 0 16px 12px; }
+.bk-app.portal-siapkpr .bk-dq-list ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-dq-row { width: 100%; display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--ds-line-soft); background: transparent; cursor: pointer; font: inherit; color: inherit; }
+.bk-app.portal-siapkpr .bk-dq-row:hover { background: var(--ds-surface-2); }
+.bk-app.portal-siapkpr .bk-dq-row.on { background: var(--ds-brand-soft); }
+.bk-app.portal-siapkpr .bk-dq-ext { flex: none; width: 40px; height: 48px; display: grid; place-items: end center; padding-bottom: 6px; border: 1px solid var(--ds-line); border-radius: 6px; background: var(--ds-surface); font: 700 10px/1 var(--ds-font); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-dq-main { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.bk-app.portal-siapkpr .bk-dq-top { display: flex; justify-content: space-between; gap: 8px; }
+.bk-app.portal-siapkpr .bk-dq-top b { font: 600 14px/20px var(--ds-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-app.portal-siapkpr .bk-dq-top small { color: var(--ds-ink-3); font-size: 12px; white-space: nowrap; }
+.bk-app.portal-siapkpr .bk-dq-sug { font: 400 13px/18px var(--ds-font); color: var(--ds-ink-2); }
+.bk-app.portal-siapkpr .bk-dq-main .bk-badge { justify-self: start; }
+.bk-app.portal-siapkpr .bk-dq-preview { display: grid; grid-template-rows: auto 1fr; background: var(--ds-canvas); padding: 16px; gap: 12px; }
+.bk-app.portal-siapkpr .bk-dq-previewhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 400 13px/18px var(--ds-font); color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-dq-canvas { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); display: grid; place-items: center; overflow: hidden; min-height: 480px; }
+.bk-app.portal-siapkpr .bk-dq-canvas iframe { width: 100%; height: 100%; min-height: 520px; border: 0; }
+.bk-app.portal-siapkpr .bk-dq-canvas img { max-width: 100%; max-height: 640px; object-fit: contain; }
+.bk-app.portal-siapkpr .bk-dq-panel { padding: 20px; overflow-y: auto; max-height: calc(100vh - 160px); }
+.bk-app.portal-siapkpr .bk-dq-panel .bk-doc-item { border: 0; padding: 0; gap: 14px; }
+.bk-app.portal-siapkpr .bk-dq-reading { display: grid; gap: 4px; }
+.bk-app.portal-siapkpr .bk-dq-eyebrow { font: 700 12px/16px var(--ds-font); color: var(--ds-attention-text, #b4400b); }
+.bk-app.portal-siapkpr .bk-dq-reading h2 { margin: 0; font: 700 20px/26px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-dq-reading small { color: var(--ds-ink-3); }
+.bk-app.portal-siapkpr .bk-dq-fields { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.bk-app.portal-siapkpr .bk-dq-fields th { text-align: left; font: 600 12px/16px var(--ds-font); color: var(--ds-ink-3); padding: 6px 0; border-bottom: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-dq-fields td { padding: 8px 0; border-bottom: 1px solid var(--ds-line-soft); font: 400 14px/20px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-dq-fields td:first-child { color: var(--ds-ink-3); width: 38%; }
+.bk-app.portal-siapkpr .bk-dq-fields .ok { color: var(--ds-success-text); }
+.bk-app.portal-siapkpr .bk-dq-fields .low { color: var(--ds-warning-text); }
+@media (max-width: 1280px) { .bk-app.portal-siapkpr .bk-dq-grid { grid-template-columns: 280px minmax(0, 1fr); } .bk-app.portal-siapkpr .bk-dq-panel { grid-column: 1 / -1; border-top: 1px solid var(--ds-line); border-right: 0; max-height: none; } }
+@media (max-width: 800px) { .bk-app.portal-siapkpr .bk-dq-grid { grid-template-columns: 1fr; } .bk-app.portal-siapkpr .bk-dq-list { max-height: 320px; } }
+
+/* ---------- Detail nasabah: kepala + tab menjadi satu pita (desain) ---------- */
+.bk-app.portal-siapkpr .bk-dhead.own { border-radius: var(--ds-radius-lg) var(--ds-radius-lg) 0 0; border-bottom: 0; margin-bottom: calc(-1 * var(--bk-8)); padding-bottom: 6px; }
+.bk-app.portal-siapkpr .bk-dhead.own:has(.bk-lh-facts[open]) { padding-bottom: 14px; }
+.bk-app.portal-siapkpr .bk-dnav-wrap > .bk-dnav { background: var(--ds-surface); border: 1px solid var(--ds-line); border-top: 0; border-radius: 0 0 var(--ds-radius-lg) var(--ds-radius-lg); padding: 0 20px 12px; gap: 10px; }
+.bk-app.portal-siapkpr .bk-dnav-groups { gap: 22px; border-bottom: 1px solid var(--ds-line); }
+.bk-app.portal-siapkpr .bk-dnav-groups button { padding: 10px 0; font: 500 14px/20px var(--ds-font); color: var(--ds-ink-3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.bk-app.portal-siapkpr .bk-dnav-groups button.on { color: var(--ds-brand-strong); font-weight: 600; border-bottom-color: var(--ds-brand); }
+.bk-app.portal-siapkpr .bk-dnav-subs { display: flex; gap: 6px; padding: 0; background: none; border-radius: 0; box-shadow: none; }
+.bk-app.portal-siapkpr .bk-dnav-subs button { border: 0; background: transparent; color: var(--ds-ink-2); border-radius: 999px; padding: 6px 14px; font: 500 14px/20px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-dnav-subs button:hover { background: var(--ds-sunken); }
+.bk-app.portal-siapkpr .bk-dnav-subs button.on { background: var(--ds-brand-soft); color: var(--ds-brand-strong); font-weight: 600; box-shadow: none; }
+.bk-app.portal-siapkpr .bk-dnav-body { padding-top: 20px; }
+
+/* ---------- Prospek (desain) ---------- */
+.bk-app.portal-siapkpr .bk-pr { display: grid; gap: 16px; }
+.bk-app.portal-siapkpr .bk-pr-top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+.bk-app.portal-siapkpr .bk-pr-side { display: grid; gap: 12px; }
+.bk-app.portal-siapkpr .bk-pr-rules { margin: 0 0 12px; display: grid; gap: 8px; }
+.bk-app.portal-siapkpr .bk-pr-rules > div { display: flex; justify-content: space-between; gap: 12px; font: 400 13px/20px var(--ds-font); }
+.bk-app.portal-siapkpr .bk-pr-rules dt { color: var(--ds-ink-2); }
+.bk-app.portal-siapkpr .bk-pr-rules dd { margin: 0; font-weight: 700; color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-pr-chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 12px; background: var(--ds-surface-2); border: 1px solid var(--ds-line-soft); border-radius: var(--ds-radius-md); }
+.bk-app.portal-siapkpr .bk-pr-funnel { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg); overflow: hidden; }
+.bk-app.portal-siapkpr .bk-pr-funnel > div { display: grid; gap: 2px; padding: 14px 18px; border-left: 1px solid var(--ds-line-soft); }
+.bk-app.portal-siapkpr .bk-pr-funnel > div:first-child { border-left: 0; }
+.bk-app.portal-siapkpr .bk-pr-funnel small { color: var(--ds-ink-3); font-size: 12.5px; }
+.bk-app.portal-siapkpr .bk-pr-funnel b { font: 700 22px/28px var(--ds-font-mono); color: var(--ds-ink); }
+.bk-app.portal-siapkpr .bk-pr-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.bk-app.portal-siapkpr .bk-pr-tools select { width: auto; min-width: 150px; }
+.bk-app.portal-siapkpr .bk-pr-tools input { max-width: 260px; margin-left: auto; }
+.bk-app.portal-siapkpr .bk-pr-table small { display: block; color: var(--ds-ink-3); font-size: 12px; }
+@media (max-width: 1100px) { .bk-app.portal-siapkpr .bk-pr-top { grid-template-columns: 1fr; } }

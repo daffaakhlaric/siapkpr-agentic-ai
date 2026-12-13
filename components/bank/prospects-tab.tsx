@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { agentApi } from "@/lib/v4/agent/client";
 import { useAgent } from "./agent-pages";
-import { Badge, Button, Card, Empty, Field, Fields, Grid, Input, Notice, QueryState, Stat, fmtNum } from "./ui";
+import { Badge, Button, Card, Empty, Field, Fields, Input, Notice, QueryState, Select, TextLink, fmtNum, fmtWhen } from "./ui";
 
 function useRun() {
   const qc = useQueryClient();
@@ -57,7 +57,7 @@ function Register({ d }: { d: any }) {
   const rows = parseRows(text, d.sources, source, project, masterId ? { master_id: masterId, unit: unit || undefined } : undefined);
   const ready = rows.length > 0 && rows.every((r) => !!r.source);
   return (
-    <Card title="Daftarkan prospek" sub="Tempel satu nomor per baris (nomor, nama panggilan, sumber, proyek; hanya nomor yang wajib) atau unggah CSV. Nomor yang sudah jadi nasabah, prospek, atau pernah STOP ditolak.">
+    <Card title="Tambah nomor" sub="Satu nomor WhatsApp per baris (nomor, nama panggilan, sumber, proyek; hanya nomor yang wajib), bisa juga tempel dari Excel atau unggah CSV. Nomor yang sudah jadi nasabah, prospek, atau pernah STOP ditolak.">
       <textarea className="bk-input" rows={5} value={text} onChange={(e) => { setText(e.target.value); setPreview(null); }} placeholder={"0812…, Sari\n0813…, Budi, acara"} />
       <input type="file" accept=".csv,text/csv,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then((t) => { setText(t); setPreview(null); }); }} />
       <Fields>
@@ -95,7 +95,10 @@ function Register({ d }: { d: any }) {
       </div>
       {preview && (
         <>
-          <Notice tone={preview.rejected.length ? "warn" : "success"}>{preview.accepted} nomor siap{preview.rejected.length ? `, ${preview.rejected.length} ditolak.` : "."}</Notice>
+          <div className="bk-pr-chips" aria-label="Hasil pemeriksaan">
+            <Badge tone="green">{preview.accepted} siap didaftarkan</Badge>
+            {[...new Set(preview.rejected.map((p) => p.problem))].map((pr) => <Badge key={pr} tone="amber">{preview.rejected.filter((p) => p.problem === pr).length} {pr}</Badge>)}
+          </div>
           {preview.rejected.length > 0 && (
             <div className="bk-table-wrap">
               <table className="bk-table">
@@ -110,44 +113,61 @@ function Register({ d }: { d: any }) {
   );
 }
 
+const phoneOf = (r: any) => r.phone ?? "Belum ada nomor";
+const lastText = (r: any) => (r.last ? `${r.last.direction === "in" ? "" : "Jennie: "}${r.last.body ?? ""}` : "—");
+
 export function ProspectsTab() {
   const q = useAgent({ resource: "prospects" }, { refetchInterval: 60_000 });
   const { run, busy, msg } = useRun();
+  const [stage, setStage] = useState(""), [src, setSrc] = useState(""), [term, setTerm] = useState("");
   const d = q.data;
+  const rows: any[] = (d?.rows ?? []).filter((r: any) => (!stage || r.stage === stage) && (!src || r.source === src) && (!term.trim() || `${r.name} ${r.phone ?? ""}`.toLowerCase().includes(term.trim().toLowerCase())));
   return (
     <>
       <QueryState q={q} />
       {d && (
-        <>
-          <Notice tone="warn">Pesan pertama ke nomor yang belum pernah menghubungi SiapKPR adalah pola yang paling berisiko membuat nomor WhatsApp diblokir (jalur Baileys). Jalur WhatsApp Business Cloud API dengan templat yang disetujui Meta belum disiapkan. Pakai jatah harian kecil dulu ({fmtNum(d.coldPerDay)} nomor baru per hari).</Notice>
-          <Grid cols={4}>
-            {d.funnel.slice(0, 4).map((f: any) => <Stat key={f.step} label={f.label} value={fmtNum(f.count)} />)}
-          </Grid>
-          <Grid cols={3}>
-            {d.funnel.slice(4).map((f: any) => <Stat key={f.step} label={f.label} value={fmtNum(f.count)} />)}
-          </Grid>
-          <Card title="Persetujuan legal teks pembuka" sub="Teks pesan pertama menyebut sumber nomor. Pesan tidak dilepas sebelum legal menyetujuinya.">
-            {!d.approved && <Notice tone="warn">Belum disetujui legal, jadi semua pesan pertama ditahan.</Notice>}
-            <label className="bk-auto-check">
-              <input type="checkbox" checked={d.approved} disabled={busy} onChange={(e) => void run({ action: "settings", prospectApproved: e.target.checked }, "Tersimpan.")} />
-              Teks pembuka prospek sudah disetujui legal
-            </label>
-          </Card>
-          <Register d={d} />
+        <div className="bk-pr">
+          <div className="bk-pr-top">
+            <Register d={d} />
+            <aside className="bk-pr-side">
+              <Card title="Aturan Jennie untuk prospek">
+                <dl className="bk-pr-rules">
+                  <div><dt>Nomor baru per hari</dt><dd className="bk-mono">{d.coldPerDay}</dd></div>
+                  <div><dt>BI Checking prospek</dt><dd>Satu klik admin</dd></div>
+                  <div><dt>Teks pembuka disetujui legal</dt><dd>{d.approved ? "Sudah" : "Belum"}</dd></div>
+                </dl>
+                <label className="bk-auto-check">
+                  <input type="checkbox" checked={d.approved} disabled={busy} onChange={(e) => void run({ action: "settings", prospectApproved: e.target.checked }, "Tersimpan.")} />
+                  Teks pembuka prospek sudah disetujui legal
+                </label>
+                <TextLink href="/operations/companion?tab=aturan">Ubah di Aturan</TextLink>
+              </Card>
+              {!d.approved && <Notice tone="warn">Belum disetujui legal, jadi semua pesan pertama ditahan.</Notice>}
+              <Notice tone="warn">Pesan pertama ke nomor yang belum pernah menghubungi SiapKPR paling berisiko membuat nomor WhatsApp diblokir (jalur Baileys). Jalur WhatsApp Business Cloud API dengan templat yang disetujui Meta belum disiapkan. Pakai jatah harian kecil.</Notice>
+            </aside>
+          </div>
+          <div className="bk-pr-funnel" role="group" aria-label="Corong prospek">
+            {d.funnel.map((f: any) => <div key={f.step}><small>{f.label}</small><b className="bk-mono">{fmtNum(f.count)}</b></div>)}
+          </div>
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-          <Card title="Daftar prospek" sub="Biaya token per prospek belum dicatat, jadi belum ditampilkan.">
-            {d.rows.length === 0 ? <Empty title="Belum ada prospek." /> : (
+          <Card title="Semua prospek" sub="Biaya token per prospek belum dicatat, jadi belum ditampilkan.">
+            <div className="bk-pr-tools">
+              <Select aria-label="Saring tahap" value={stage} onChange={setStage} placeholder="Tahap: semua" options={[...new Set<string>(d.rows.map((r: any) => r.stage))].map((s) => [s, s] as [string, string])} />
+              <Select aria-label="Saring sumber" value={src} onChange={setSrc} placeholder="Sumber: semua" options={[...new Set<string>(d.rows.map((r: any) => r.source))].map((s) => [s, s] as [string, string])} />
+              <Input aria-label="Cari nama atau nomor" placeholder="Cari nama atau nomor" value={term} onChange={(e) => setTerm(e.target.value)} />
+            </div>
+            {d.rows.length === 0 ? <Empty title="Belum ada prospek." /> : !rows.length ? <Empty title="Tidak ada prospek yang cocok">Ubah saringan atau pencarian.</Empty> : (
               <div className="bk-table-wrap">
-                <table className="bk-table">
+                <table className="bk-table bk-pr-table">
                   <thead><tr><th>Prospek</th><th>Sumber</th><th>Tahap</th><th>Pesan terakhir</th><th>Berikutnya</th><th>Jalur</th><th></th></tr></thead>
                   <tbody>
-                    {d.rows.map((r: any) => (
+                    {rows.map((r: any) => (
                       <tr key={r.lead_id}>
-                        <td>{r.name}{r.project ? <div className="bk-sub">{r.project}</div> : null}</td>
+                        <td><b>{r.name}</b><small className="bk-mono">{phoneOf(r)}</small>{r.project ? <small>{r.project}</small> : null}</td>
                         <td>{r.source}</td>
                         <td><Badge tone={r.status === "aktif" ? "blue" : "grey"}>{r.stage}</Badge>{r.paused && <> <Badge tone="amber">Dijeda</Badge></>}</td>
-                        <td>{r.last ? `${r.last.direction === "in" ? "Dari prospek" : "Dari Jennie"}, ${r.last.at.slice(0, 10)}` : "—"}</td>
-                        <td>{r.next ? <>{r.next.text}{r.next.held ? <div className="bk-sub">{r.next.held}</div> : null}</> : "—"}</td>
+                        <td>{lastText(r)}{r.last ? <small>{fmtWhen(r.last.at)}</small> : null}</td>
+                        <td>{r.next ? <>{r.next.text}{r.next.held ? <small>{r.next.held}</small> : null}</> : "—"}</td>
                         <td>{r.path ?? "—"}</td>
                         <td>
                           {r.status === "aktif" && (
@@ -165,7 +185,7 @@ export function ProspectsTab() {
               </div>
             )}
           </Card>
-        </>
+        </div>
       )}
     </>
   );

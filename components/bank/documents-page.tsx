@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { agentApi } from "@/lib/v4/agent/client";
 import { mappingLabel, openLeadFile } from "./wa-files";
 import { ProofPage } from "./proof-page";
+import { DocQueue } from "./doc-queue";
 import { Badge, Button, Empty, Input, PageHeader, QueryState, Tabs, TextLink, fmtWhen } from "./ui";
 
 export type WaFileRow = {
@@ -21,7 +22,7 @@ export type WaFileRow = {
   created_at: string;
   mapped: { kind: string; month: string; periods?: string[] } | null;
 };
-const tabs = [["semua", "Semua berkas"], ["belum", "Belum dipetakan"], ["bukti", "Bukti bayar"]] as const;
+const tabs = [["perlu", "Perlu dipetakan"], ["semua", "Semua berkas"], ["belum", "Belum dipetakan"], ["bukti", "Bukti bayar"]] as const;
 type Tab = (typeof tabs)[number][0];
 const sizeText = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const kindText = (m: string) => m.replace("application/", "").replace("image/", "").toUpperCase();
@@ -41,20 +42,24 @@ export function DocumentsPage() {
   const router = useRouter();
   const params = useSearchParams();
   const fromQuery = params?.get("tab");
-  const tab: Tab = (tabs.find((t) => t[0] === fromQuery)?.[0] as Tab | undefined) ?? (path.startsWith("/operations/proofs") ? "bukti" : "semua");
+  const tab: Tab = (tabs.find((t) => t[0] === fromQuery)?.[0] as Tab | undefined) ?? (path.startsWith("/operations/proofs") ? "bukti" : "perlu");
   const [term, setTerm] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ["agent", { resource: "files-all" }], queryFn: () => agentApi<{ files: WaFileRow[] }>({ resource: "files-all" }), enabled: tab !== "bukti", refetchInterval: 30_000 });
+  const q = useQuery({ queryKey: ["agent", { resource: "files-all" }], queryFn: () => agentApi<{ files: WaFileRow[] }>({ resource: "files-all" }), enabled: tab === "semua" || tab === "belum", refetchInterval: 30_000 });
   const rows = q.data?.files ?? [];
-  const shown = tab === "bukti" ? [] : filterFiles(rows, tab, term, from, to);
+  const shown = tab === "semua" || tab === "belum" ? filterFiles(rows, tab, term, from, to) : [];
+  const queue = useQuery({ queryKey: ["agent", { resource: "docs" }], queryFn: () => agentApi<{ items: unknown[] }>({ resource: "docs" }), refetchInterval: 30_000 });
+  const waiting = queue.data?.items?.length ?? 0;
   const unmapped = rows.filter((r) => !r.mapped && r.category !== "payment_proof").length;
   return (
     <div className="bk-page">
       <PageHeader title="Dokumen dari WhatsApp" desc="Semua berkas yang dikirim nasabah lewat WhatsApp. Buka untuk memeriksa; pemetaan jenis dan bulan dilakukan di tab Dokumen nasabah." />
-      <Tabs items={tabs.map(([k, l]) => [k, k === "belum" && unmapped ? `${l} ${unmapped}` : l] as const)} value={tab} onChange={(v) => router.replace(v === "semua" ? "/operations/documents" : `/operations/documents?tab=${v}`)} />
-      {tab === "bukti" ? (
+      <Tabs items={tabs.map(([k, l]) => [k, k === "belum" && unmapped ? `${l} ${unmapped}` : k === "perlu" && waiting ? `${l} ${waiting}` : l] as const)} value={tab} onChange={(v) => router.replace(v === "perlu" ? "/operations/documents" : `/operations/documents?tab=${v}`)} />
+      {tab === "perlu" ? (
+        <DocQueue />
+      ) : tab === "bukti" ? (
         <ProofPage />
       ) : (
         <>
