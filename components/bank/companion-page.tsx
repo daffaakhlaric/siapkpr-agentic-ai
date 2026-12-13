@@ -16,17 +16,19 @@ import { KnowledgeCard } from "./knowledge-card";
 import { LevelsCard, PersonaCard, ReliefPolicyCard } from "./jennie-cards";
 import { NumbersTab } from "./numbers-tab";
 import { ProspectsTab } from "./prospects-tab";
-import { PerformanceCards } from "./performance-cards";
+import { InsightTab } from "./jennie-insight";
+import { CorrectionsCard, JennieKpi, PerformanceCards } from "./performance-cards";
 import { Badge, Button, Card, Empty, Field, Fields, Grid, Input, Notice, PageHeader, Pills, QueryState, Sheet, Skeleton, Stat, TextLink, fmtNum } from "./ui";
 
 export const companionTabs = [
+  ["insight", "Insight"],
   ["hari-ini", "Hari ini"],
   ["nasabah", "Nasabah dalam program"],
   ["dokumen", "Dokumen masuk"],
   ["prospek", "Prospek"],
   ["nomor", "Nomor nasabah"],
   ["aturan", "Aturan"],
-  ["kinerja", "Kinerja"],
+  ["kinerja", "Kinerja & otonomi"],
   ["pengaturan", "Pengaturan"],
 ] as const;
 export type CompanionTab = (typeof companionTabs)[number][0];
@@ -331,6 +333,7 @@ function Body({ tab }: { tab: CompanionTab }) {
   const o = overview.data;
   const c = companion.data;
 
+  if (tab === "insight") return <InsightTab />;
   if (tab === "nasabah") return <><QueryState q={companion} />{c?.columns && <Board board={c} />}</>;
   if (tab === "dokumen") return <DocQueue />;
   if (tab === "prospek") return <ProspectsTab />;
@@ -365,6 +368,7 @@ function Body({ tab }: { tab: CompanionTab }) {
       )}
       {o?.migrated && tab === "kinerja" && (
         <>
+          <JennieKpi />
           <Grid cols={4}>
             <Stat label="Pesan terkirim" value={fmtNum(o.stats.sent)} note="30 hari terakhir" />
             <Stat label="Dibalas nasabah" value={o.stats.replyRate === null ? "—" : o.stats.replyRate + "%"} note="dari nasabah yang dikirimi" />
@@ -381,6 +385,7 @@ function Body({ tab }: { tab: CompanionTab }) {
             )}
           </AutomationGate>
           <LevelsCard />
+          <CorrectionsCard />
           <PerformanceCards />
         </>
       )}
@@ -401,7 +406,7 @@ export function CompanionPage() {
   const w = useQuery({ queryKey: ["v2", "workspace"], queryFn: () => api({ resource: "workspace" }) });
   const router = useRouter();
   const params = useSearchParams();
-  const tab: CompanionTab = isTab(params.get("tab")) ? (params.get("tab") as CompanionTab) : "hari-ini";
+  const tab: CompanionTab = isTab(params.get("tab")) ? (params.get("tab") as CompanionTab) : "insight";
   const pending: number = useAgent({ resource: "companion" }, { refetchInterval: 60_000 }).data?.docsPending ?? 0;
   if (w.isLoading) return <Skeleton />;
   if (!isInternal(w.data?.role)) return <Sheet><Notice tone="warn">Agen pendamping hanya untuk admin SiapKPR.</Notice></Sheet>;

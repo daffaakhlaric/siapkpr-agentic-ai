@@ -63,3 +63,41 @@ export function PerformanceCards() {
     </>
   );
 }
+
+/** Pita angka utama Jennie (tab Kinerja & otonomi). Hanya angka yang benar-benar tercatat; sisanya "—" dengan alasan. */
+export function JennieKpi() {
+  const q = useAgent({ resource: "performance" }, { refetchInterval: 300_000 });
+  const d = q.data;
+  const m = d?.metrics;
+  const reply = d?.reply as { minutes: number | null; n: number } | undefined;
+  return (
+    <>
+      <QueryState q={q} />
+      {m && (
+        <section className="bk-kpi" aria-label="Angka utama Jennie">
+          <div><small>Dokumen terpetakan benar</small><b className="bk-mono">{show(m.docs.suggestionAccuracy)}</b><span>dari {m.docs.suggestionAccuracy.n} keputusan admin</span></div>
+          <div><small>Jawaban lolos validator pertama</small><b className="bk-mono">{show(m.conversation.firstPass)}</b><span>dari {m.conversation.firstPass.n} jawaban</span></div>
+          <div><small>Median waktu balas</small><b className="bk-mono">{reply?.minutes == null ? "—" : `${reply.minutes.toLocaleString("id-ID")} mnt`}</b><span>{reply?.n ? `dari ${reply.n} pesan nasabah, 30 hari` : "belum ada data"}</span></div>
+          <div><small>Setoran tepat waktu sesudah agen</small><b className="bk-mono">{show(m.onTime.after)}</b><span>{m.onTime.after.n} setoran</span></div>
+          <div><small>Biaya model</small><b className="bk-mono">—</b><span>token model belum dicatat</span></div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Koreksi admin terbaru atas kerja Jennie; kosong bila belum ada koreksi tercatat. */
+export function CorrectionsCard() {
+  const q = useAgent({ resource: "performance" }, { refetchInterval: 300_000 });
+  const rows: { at: string; text: string; tag: string }[] = q.data?.corrections ?? [];
+  if (!q.data) return null;
+  return (
+    <Card title="Koreksi admin terbaru" sub="Perubahan yang Anda buat atas jawaban dan pemetaan Jennie. Dipakai untuk menilai akurasi dan level otonomi.">
+      {!rows.length ? <Empty title="Belum ada koreksi tercatat" /> : (
+        <ul className="bk-corr">
+          {rows.map((r, i) => <li key={i}><small>{new Date(r.at).toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" })}</small><span>{r.text}</span><Badge tone="grey">{r.tag}</Badge></li>)}
+        </ul>
+      )}
+    </Card>
+  );
+}

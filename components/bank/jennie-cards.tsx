@@ -68,6 +68,15 @@ export function PersonaCard() {
   );
 }
 
+/** Status singkat kenaikan level, dari aturan yang sama dengan evaluasi harian. */
+export function levelStatus(r: { level: number; cap: number; events: number; accuracy: number | null; violations: number }): [string, "green" | "amber" | "blue" | "grey"] {
+  if (r.violations > 0) return ["Ada pelanggaran", "amber"];
+  if (r.level >= r.cap) return r.level >= 3 && (r.accuracy ?? 0) >= 95 ? ["Stabil", "green"] : ["Sudah di batas maksimum", "grey"];
+  if (r.accuracy !== null && r.accuracy < 95) return ["Akurasi di bawah 95%", "amber"];
+  if (r.events < 50) return [`Butuh ${50 - r.events} kejadian lagi`, "grey"];
+  return ["Siap naik (menunggu evaluasi harian)", "blue"];
+}
+
 export function LevelsCard() {
   const q = useAgent({ resource: "levels" }, { refetchInterval: 120_000 });
   const { run, busy, msg } = useRun();
@@ -80,24 +89,32 @@ export function LevelsCard() {
           <Notice>Level tercatat dan dihitung otomatis. Karena keputusan 10 Des (tanpa antrean persetujuan), level 0 dan 1 belum menahan pesan; yang berjalan: naik-turun, batas maksimum, audit sampel, dan pemberitahuan.</Notice>
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
           <div className="bk-table-wrap">
-            <table className="bk-table">
-              <thead><tr><th>Kemampuan</th><th>Level</th><th>Maks.</th><th>Kejadian 14 hari</th><th>Akurasi</th><th>Kunci</th></tr></thead>
+            <table className="bk-table bk-lv">
+              <thead><tr><th>Kemampuan</th><th>Level</th><th>Akurasi 14 hari</th><th>Kejadian</th><th>Status</th><th>Kunci maks.</th></tr></thead>
               <tbody>
-                {d.rows.map((r: any) => (
-                  <tr key={r.kind}>
-                    <td>{r.label}</td>
-                    <td><Badge tone={r.level >= 2 ? "green" : r.level === 1 ? "amber" : "grey"} title={r.why}>{r.level} · {levelLabels[r.level as Level]}</Badge></td>
-                    <td>{r.cap}</td>
-                    <td>{r.events}</td>
-                    <td>{r.accuracy === null ? "—" : r.accuracy + "%"}</td>
-                    <td>
-                      <select className="bk-input" disabled={busy} value={r.lock ?? ""} onChange={(e) => void run({ action: "level-lock", kind: r.kind, lock: e.target.value === "" ? null : Number(e.target.value) })}>
-                        <option value="">Tanpa kunci</option>
-                        {[0, 1, 2, 3].filter((n) => n <= r.cap).map((n) => <option key={n} value={n}>Maks. {n}</option>)}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
+                {d.rows.map((r: any) => {
+                  const [status, tone] = levelStatus(r);
+                  return (
+                    <tr key={r.kind}>
+                      <td><b>{r.label}</b></td>
+                      <td>
+                        <span className="bk-lv-bars" title={r.why || undefined}>
+                          {[0, 1, 2].map((i) => <i key={i} className={i < r.level ? "on" : i >= r.cap ? "cap" : ""} />)}
+                        </span>
+                        <span className="bk-lv-label">{levelLabels[r.level as Level].toLowerCase()}</span>
+                      </td>
+                      <td className="bk-mono">{r.accuracy === null ? "—" : r.accuracy.toLocaleString("id-ID") + "%"}</td>
+                      <td className="bk-mono">{r.events}</td>
+                      <td><Badge tone={tone}>{status}</Badge></td>
+                      <td>
+                        <select className="bk-input" aria-label={`Kunci level ${r.label}`} disabled={busy} value={r.lock ?? ""} onChange={(e) => void run({ action: "level-lock", kind: r.kind, lock: e.target.value === "" ? null : Number(e.target.value) })}>
+                          <option value="">Tanpa kunci</option>
+                          {[0, 1, 2, 3].filter((n) => n <= r.cap).map((n) => <option key={n} value={n}>Maks. {n}</option>)}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

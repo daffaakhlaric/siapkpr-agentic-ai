@@ -10,7 +10,8 @@ import { buildInbox, normalizeLabels } from "@/lib/v4/agent/inbox";
 import { declarationCopy } from "@/lib/v4/agent/journey";
 import { earlyWarnings, priorities } from "@/lib/v4/agent/insights";
 import { companionBoard } from "@/lib/v4/companion/board";
-import { inboxStage, inboxStageLabels, journeySteps } from "@/lib/v4/companion/inbox-stage";
+import { inboxStage, inboxStageLabels, journeySteps, type InboxStage } from "@/lib/v4/companion/inbox-stage";
+import { buildPlans, buildReport, recentCorrections, replyMedian } from "@/lib/v4/companion/insight";
 import { salaryOf, shortStep, type CustomerTableRow } from "@/lib/v4/companion/customer-table";
 import { nextSteps, pendingDocuments } from "@/lib/v4/agent/next-steps";
 import { stageOf } from "@/lib/v4/companion/lifecycle";
@@ -115,6 +116,26 @@ export async function GET(req: Request) {
         const stages = Object.fromEntries(customers.map((x) => [x.lead_id, inboxStage(stageOf(x, today, { stopped, graduated }), prospects.find((p) => p.lead_id === x.lead_id), consents.find((k) => k.lead_id === x.lead_id))]));
         const rows = buildInbox({ customers: customers.map((x) => ({ lead_id: x.lead_id, name: x.name })), consents, messages, conversations, stages });
         return ok({ migrated: !probe.error, rows, labels: [...new Set(conversations.flatMap((x) => x.labels))].sort() });
+      }
+      // Insight Jennie: laporan 24 jam dan rencana per nasabah (hanya baca; semua dihitung dari data yang tercatat).
+      if (resource === "insight") {
+        const [customers, consents, messages, conversations, prospects, settings, actions] = await Promise.all([store.customers(), store.consents(), store.messages(), store.conversations(), store.prospects().catch(() => []), store.settings(), store.actions()]);
+        const now = new Date(), today = wibDate(now);
+        const stopped = new Set(consents.filter((x) => !!x.opted_out_at).map((x) => x.lead_id));
+        const graduated = new Set(settings.graduated ?? []);
+        const stages = Object.fromEntries(customers.map((x) => [x.lead_id, inboxStage(stageOf(x, today, { stopped, graduated }), prospects.find((p) => p.lead_id === x.lead_id), consents.find((k) => k.lead_id === x.lead_id))])) as Record<string, InboxStage>;
+        const handlers = Object.fromEntries(buildInbox({ customers: customers.map((x) => ({ lead_id: x.lead_id, name: x.name })), consents, messages, conversations, stages }).map((r) => [r.lead_id, r.handler]));
+        const lastOut: Record<string, string> = {}, lastIn: Record<string, string> = {};
+        for (const m of messages) { const map = m.direction === "out" ? lastOut : lastIn; if (!map[m.lead_id] || map[m.lead_id] < m.at) map[m.lead_id] = m.at; }
+        const live = customers.filter((x) => !graduated.has(x.lead_id));
+        const planned = nextActions(live, today, { lastOut, lastIn, summaryDay: settings.summaryDay, actions, ctx: { graduated }, stopped }).filter((a) => a.template).map((a) => ({ lead_id: a.lead_id, trigger: a.trigger }));
+        const risk = Object.fromEntries(earlyWarnings(live, today, { lastOut, lastIn }, { medium: settings.riskMedium, high: settings.riskHigh }).filter((w) => w.level !== "Rendah").map((w) => [w.lead_id, { level: w.level as "Sedang" | "Tinggi", reasons: w.reasons }]));
+        const docsByLead: Record<string, number> = {};
+        for (const a of docQueue(actions, customers)) if (a.lead_id) docsByLead[a.lead_id] = (docsByLead[a.lead_id] ?? 0) + 1;
+        const biWaiting = new Set(actions.filter((a) => (a.kind === ("ktp_job" as never) && a.data.step === "ready_check") || (a.dedupe_key.startsWith("slik-recheck:") && a.data.runnable === true && !a.data.done)).map((a) => a.lead_id ?? ""));
+        const plans = buildPlans({ customers, stages, handlers, planned, actions, risk, steps: (x) => nextSteps(x, today), docsByLead, biWaiting });
+        const silentProspects = prospects.filter((p) => p.status === "aktif" && messages.filter((m) => m.lead_id === p.lead_id).sort((a, b) => b.at.localeCompare(a.at))[0]?.direction === "out").length;
+        return ok({ migrated: true, report: buildReport({ messages, actions, plans, silentProspects, now }), plans });
       }
       // Tabel Nasabah: tahap, penanganan, penghasilan, langkah berikutnya (hanya baca).
       if (resource === "customer-table") {
@@ -238,7 +259,7 @@ export async function GET(req: Request) {
           const n = customerNote(cu, today, { messages, actions, cmp: s.cmp, lastOut, lastIn, limit: { medium: settings.riskMedium, high: settings.riskHigh } });
           if (n) notes.push(n);
         }
-        return ok({ migrated: true, funnel: funnelCounts(await store.prospects()), metrics: computeMetrics({ actions, messages, customers, consents, graduated, now: new Date(), isPembukaan }), notes: notes.slice(0, 100) });
+        return ok({ migrated: true, reply: replyMedian(messages, new Date()), corrections: recentCorrections(actions), funnel: funnelCounts(await store.prospects()), metrics: computeMetrics({ actions, messages, customers, consents, graduated, now: new Date(), isPembukaan }), notes: notes.slice(0, 100) });
       }
       if (resource === "overview") {
         const [settings, policyRows, actions, messages, customers] = await Promise.all([store.settings(), store.policies(), store.actions(), store.messages(), store.customers()]);
