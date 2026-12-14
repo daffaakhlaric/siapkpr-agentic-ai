@@ -29,7 +29,9 @@ const lead = async (store: MemoryStore) => (await store.prospects())[0].lead_id;
 
 test("kode rumah dikenali dari teks bebas; simulasi memakai DP 10% dan tenor 20 tahun", () => {
   assert.equal(listingFromText("Saya tertarik dengan rumah ini, kode bri-kir-01 ya")?.name, "Kirana Residence");
-  assert.equal(listingFromText("kode BRI KIR 01")?.code, "BRI-KIR-01");
+  assert.equal(listingFromText("kode BRI KIR 01")?.code, "KI-0181");
+  assert.equal(listingFromText("Halo Jennie, saya tertarik Kirana Residence (Cluster Arumdalu, Rp 985 jt, kode KI-0181). Saya mau ajukan KPR BRI.")?.name, "Kirana Residence");
+  assert.equal(listingFromText("kode ZZ-9999"), null);
   assert.equal(listingFromText("kode BRI-XXX-99"), null);
   const s = simulate(1_000_000_000);
   assert.equal(s.dp, 100_000_000);

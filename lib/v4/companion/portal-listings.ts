@@ -4,20 +4,43 @@
 export type Listing = { code: string; name: string; cluster: string; lb: number; lt: number; kt: number; km: number; price: number; developer: string; promos: string[] };
 
 export const LISTINGS: Listing[] = [
-  { code: "BRI-KIR-01", name: "Kirana Residence", cluster: "Cluster Arumdalu", lb: 100, lt: 120, kt: 3, km: 2, price: 985_000_000, developer: "PT Kirana Land", promos: ["Subsidi BPHTB 50%", "Cashback Rp 25 juta"] },
-  { code: "BRI-TNR-02", name: "Taman Nirwana", cluster: "Cluster Sakura", lb: 90, lt: 105, kt: 3, km: 2, price: 920_000_000, developer: "PT Nirwana Graha", promos: ["Gratis biaya KPR dan notaris"] },
-  { code: "BRI-LVP-03", name: "Lavanya Park", cluster: "Cluster Orchid", lb: 110, lt: 128, kt: 4, km: 3, price: 1_050_000_000, developer: "PT Lavanya Properti", promos: ["Free AC 3 unit dan kanopi"] },
-  { code: "BRI-GSM-04", name: "Griya Samara", cluster: "Cluster Lotus", lb: 85, lt: 98, kt: 3, km: 2, price: 870_000_000, developer: "PT Samara Bangun", promos: ["Diskon 5% unit ready"] },
+  { code: "KI-0181", name: "Kirana Residence", cluster: "Cluster Arumdalu", lb: 100, lt: 120, kt: 3, km: 2, price: 985_000_000, developer: "PT Kirana Land", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "NI-0188", name: "Taman Nirwana", cluster: "Cluster Sakura", lb: 90, lt: 105, kt: 3, km: 2, price: 920_000_000, developer: "PT Nirwana Graha", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "LA-0195", name: "Lavanya Park", cluster: "Cluster Orchid", lb: 110, lt: 128, kt: 4, km: 3, price: 1050_000_000, developer: "PT Lavanya Properti", promos: [] },
+  { code: "SA-0202", name: "Griya Samara", cluster: "Cluster Lotus", lb: 85, lt: 98, kt: 3, km: 2, price: 870_000_000, developer: "PT Samara Bangun", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "AN-0209", name: "Puri Anggrek", cluster: "Tipe Melati", lb: 54, lt: 72, kt: 2, km: 1, price: 640_000_000, developer: "PT Anggrek Persada", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "CE-0216", name: "Bumi Cendana", cluster: "Tipe 45", lb: 45, lt: 84, kt: 2, km: 1, price: 485_000_000, developer: "PT Cendana Asri", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "HA-0223", name: "Harmoni Hills", cluster: "Cluster Edelweis", lb: 120, lt: 150, kt: 4, km: 3, price: 1180_000_000, developer: "PT Harmoni Land", promos: [] },
+  { code: "SE-0230", name: "Sentosa Garden", cluster: "Cluster Kenari", lb: 70, lt: 90, kt: 3, km: 2, price: 760_000_000, developer: "PT Sentosa Jaya", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "AR-0237", name: "Arunika Village", cluster: "Tipe Sora", lb: 105, lt: 120, kt: 3, km: 3, price: 1090_000_000, developer: "PT Arunika Kreasi", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
 ];
+/** Kode lama dari versi awal demo; tetap dikenali. */
+const LEGACY: Record<string, string> = {
+  "BRI-KIR-01": "KI-0181",
+  "BRI-TNR-02": "NI-0188",
+  "BRI-LVP-03": "LA-0195",
+  "BRI-GSM-04": "SA-0202",
+};
 export const BANK_PROMOS = ["Bunga fix 4,75% selama 3 tahun", "Gratis biaya provisi untuk pengajuan lewat portal", "DP mulai 10% untuk rumah pertama"];
-export const LISTING_RE = /\bBRI[-\s]?([A-Z]{3})[-\s]?(\d{2})\b/i;
+/** Kode rumah di portal: dua huruf dan empat angka, misalnya KI-0181 (boleh didahului "BRI"). */
+export const LISTING_RE = /(?<![A-Z0-9])(?:BRI[-\s]?)?([A-Z]{2})[-\s]?(\d{4})(?!\d)/i;
+const LEGACY_RE = /\bBRI[-\s]?([A-Z]{3})[-\s]?(\d{2})\b/i;
 
-/** Kode rumah dari teks pesan ("... kode BRI-KIR-01"); null bila tidak ada atau tidak dikenal. */
+/** Kode rumah dari teks pesan ("... kode KI-0181"); null bila tidak ada atau tidak dikenal. */
 export function listingFromText(text: string): Listing | null {
-  const m = LISTING_RE.exec(text || "");
-  if (!m) return null;
-  const code = `BRI-${m[1].toUpperCase()}-${m[2]}`;
-  return LISTINGS.find((l) => l.code === code) ?? null;
+  const t = text || "";
+  const m = LISTING_RE.exec(t);
+  if (m) {
+    const code = `${m[1].toUpperCase()}-${m[2]}`;
+    const hit = LISTINGS.find((l) => l.code === code);
+    if (hit) return hit;
+  }
+  const o = LEGACY_RE.exec(t);
+  if (o) {
+    const code = LEGACY[`BRI-${o[1].toUpperCase()}-${o[2]}`];
+    return LISTINGS.find((l) => l.code === code) ?? null;
+  }
+  return null;
 }
 export const listingByCode = (code: string | undefined | null) => LISTINGS.find((l) => l.code === code) ?? null;
 
