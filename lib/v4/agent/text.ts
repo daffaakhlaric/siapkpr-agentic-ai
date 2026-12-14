@@ -142,9 +142,12 @@ export const defaultTemplates = {
 } as const;
 export type TemplateCode = keyof typeof defaultTemplates;
 
+/** Nama sementara prospek (mis. "Prospek ····5033", draf) tidak pantas disapa; disapa "Kak" saja. */
+const PLACEHOLDER_NAME = /^(draf|draft|prospek\b|nama belum tersedia)/i;
 export function render(template: string, vars: Vars): { ok: boolean; body: string | null; missing: string[] } {
   const missing: string[] = [];
-  const body = template.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ? vars[k] : (missing.push(k), "")));
+  const value = (k: string) => (k === "nama" && vars[k] && PLACEHOLDER_NAME.test(String(vars[k]).trim()) ? "Kak" : vars[k]);
+  const body = template.replace(/\{(\w+)\}/g, (_, k) => (value(k) ? value(k) : (missing.push(k), ""))).replace(/\bKak Kak\b/g, "Kak");
   return { ok: !missing.length, body: missing.length ? null : body, missing };
 }
 

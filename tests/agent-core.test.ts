@@ -122,3 +122,10 @@ test("persetujuan yang sudah berakhir memakai kalimat 'sudah berakhir', bukan 'b
   assert.equal(due("2026-12-04").template, "consent_expired");
   assert.match(render(defaultTemplates[due("2026-12-04").template!], due("2026-12-04").vars).body!, /sudah berakhir pada /);
 });
+
+test("render: nama sementara prospek disapa 'Kak' saja, nama asli tetap dipakai", () => {
+  const t = "KTP-nya sudah saya terima, Kak {nama}. Saya baca datanya dulu ya.";
+  assert.equal(render(t, { nama: "Prospek ····5033" }).body, "KTP-nya sudah saya terima, Kak. Saya baca datanya dulu ya.");
+  assert.equal(render(t, { nama: "Draf lead" }).body, "KTP-nya sudah saya terima, Kak. Saya baca datanya dulu ya.");
+  assert.equal(render(t, { nama: "Fitri" }).body, "KTP-nya sudah saya terima, Kak Fitri. Saya baca datanya dulu ya.");
+});
