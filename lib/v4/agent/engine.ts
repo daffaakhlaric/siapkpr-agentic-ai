@@ -26,6 +26,7 @@ import type { MilestoneAi } from "../companion/milestones-ai";
 import { docsCycle } from "../companion/docs-step";
 import type { BiRunner } from "../companion/bi-flow";
 import { slikPdfAttachment } from "../companion/slik-pdf-send";
+import { handlePortalText, portalCycle, portalSp3kAttachment } from "../companion/portal-flow";
 import { askKtpCycle, handleKtpInbound, ktpFile, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
@@ -52,6 +53,7 @@ export async function fastCycle(store: AgentStore, now: Date, deps: { bi?: BiRun
   await ktpPipeline(store, now, deps.bi).catch(() => {});
   await prospectSlikCycle(store, now).catch(() => {});
   await profileCycle(store, now).catch(() => {});
+  await portalCycle(store, now).catch(() => {});
 }
 
 export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner; milestones?: MilestoneAi } = {}) {
@@ -66,6 +68,7 @@ export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner; 
   await prospectSlikCycle(store, now).catch(() => {});
   await profileCycle(store, now).catch(() => {});
   await docsCycle(store, now).catch(() => {});
+  await portalCycle(store, now).catch(() => {});
   await programCycle(store, now, { milestones: (await store.settings()).convAi ? deps.milestones : undefined }).catch(() => {});
   await askKtpCycle(store, now).catch(() => {});
   await ktpPipeline(store, now, deps.bi).catch(() => {});
@@ -222,6 +225,12 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
         await change(store, a, { status: "ditahan", reason: "PDF ringkasan SLIK tidak bisa dibuat." });
         continue;
       }
+    } else if (a.data.portal_sp3k && a.lead_id) {
+      file = await portalSp3kAttachment(store, a.lead_id, now).catch(() => null);
+      if (!file) {
+        await change(store, a, { status: "ditahan", reason: "SP3K tidak bisa dibuat." });
+        continue;
+      }
     } else if (a.data.attach) {
       file = await declarationCopy(customers.find((c) => c.lead_id === a.lead_id), String(a.data.declarationId)).catch(() => null);
       if (!file) {
@@ -355,6 +364,11 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   if (customer && !shared && /^\s*[1-5]\s*[.)]?\s*$/.test(msg.text) && mode === "normal" && enabled && !consent.paused) {
     const answered = await answerDocQuestion(store, customer, msg, now, docSay);
     if (answered) return answered;
+  }
+  // Prospek dari portal KPR (demo BRI): pilih rumah, ajukan, SP3K, dan jadwal akad. Tanpa status portal tidak melakukan apa pun.
+  if (customer && !shared && msg.text && (mode === "normal" || mode === "bayangan")) {
+    const portal = await handlePortalText(store, customer, msg, now, enabled && !consent.paused && mode === "normal");
+    if (portal) return portal;
   }
   // Jalur KTP (hanya bila pemilik menyetujui teks pemberitahuan): KTP setelah pemberitahuan = persetujuan, lalu OCR dan konfirmasi.
   if (customer && !shared && (msg.image || msg.text || ktpFile(msg)) && (mode === "normal" || mode === "bayangan")) {

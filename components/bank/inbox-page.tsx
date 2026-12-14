@@ -251,6 +251,44 @@ export function Thread({ leadId, stage, labels: known, migrated, onBack, panelOp
   );
 }
 
+type PortalInfo = { code: string; stage: string; app_no?: string; house: { name: string; price: number; developer: string } | null; closed?: { reason: string }; rac?: { checks: { label: string; value: string; ok: boolean }[]; passed: boolean }; score?: { value: number }; approval?: { status: "menunggu" | "disetujui" | "info"; note?: string }; akad?: { chosen?: string } };
+const portalStageLabel: Record<string, string> = { rumah: "Memilih rumah", berjalan: "Pengajuan berjalan (KTP, SLIK, data, dokumen)", ditolak: "Ditutup di tahap SLIK", persetujuan: "Menunggu keputusan pemutus", sp3k: "SP3K terkirim, menunggu persetujuan nasabah", akad: "Memilih jadwal akad", selesai: "Akad terjadwal" };
+function PortalCard({ leadId, p }: { leadId: string; p: PortalInfo }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const decide = async (decision: "setuju" | "info") => {
+    setBusy(true); setErr(null);
+    try { await agentApi({ action: "portal-decision", lead_id: leadId, decision }, "POST"); await qc.invalidateQueries({ queryKey: ["agent"] }); } catch (e) { setErr(e instanceof Error ? e.message : "Gagal."); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <div className="bk-panel-sec">KPR dari portal</div>
+      <dl className="bk-panel-facts">
+        <dt>Rumah</dt><dd>{p.house?.name ?? p.code}</dd>
+        <dt>Aplikasi</dt><dd>{p.app_no ?? "Belum diajukan"}</dd>
+        <dt>Tahap</dt><dd>{portalStageLabel[p.stage] ?? p.stage}</dd>
+        {p.score && (<><dt>Skor</dt><dd>{p.score.value} / 1000</dd></>)}
+        {p.akad?.chosen && (<><dt>Akad</dt><dd>{p.akad.chosen}</dd></>)}
+      </dl>
+      {p.closed && <Notice tone="warn">{p.closed.reason}</Notice>}
+      {p.rac && (
+        <ul className="bk-journey" aria-label="Pemeriksaan RAC">
+          {p.rac.checks.map((c) => (<li key={c.label} className={c.ok ? "done" : "current"}><i aria-hidden="true" /><span><b>{c.label}</b><small>{c.value}</small></span></li>))}
+        </ul>
+      )}
+      {p.stage === "persetujuan" && p.approval?.status === "menunggu" && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+          <Button type="button" disabled={busy} onClick={() => decide("setuju")}>Setujui kredit</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => decide("info")}>Minta info tambahan</Button>
+        </div>
+      )}
+      {p.approval?.status === "info" && <Notice tone="info">Menunggu nasabah mengirim info tambahan.</Notice>}
+      {err && <Notice tone="error">{err}</Notice>}
+    </>
+  );
+}
+
 type Panel = {
   stage: InboxStage;
   stage_label: string;
@@ -258,6 +296,7 @@ type Panel = {
   facts: { phone: string | null; source: string | null; project: string | null; program: string | null; programs: number };
   files: { id: string; path: string; name: string; mime: string; category: string; created_at: string; mapped: { kind: string; month: string; periods?: string[] } | null }[];
   generated: { id: string; type: string; status: string; title: string }[];
+  portal: PortalInfo | null;
   history: { id: string; at: string; text: string; status: string }[];
 };
 const declStatus: Record<string, [string, Tone]> = { draft: ["Draf", "grey"], generated: ["Siap", "blue"], awaiting_signature: ["Menunggu tanda tangan", "amber"], signed: ["Ditandatangani", "blue"], verified: ["Terverifikasi", "green"], rejected: ["Ditolak", "red"], superseded: ["Diganti", "grey"] };
@@ -292,6 +331,7 @@ export function LeadPanel({ leadId, name }: { leadId: string; name: string }) {
               </li>
             ))}
           </ol>
+          {d.portal && <PortalCard leadId={leadId} p={d.portal} />}
           <div className="bk-panel-sec">Data singkat</div>
           <dl className="bk-panel-facts">
             <dt>Tahap</dt><dd><StageTag stage={d.stage} /></dd>

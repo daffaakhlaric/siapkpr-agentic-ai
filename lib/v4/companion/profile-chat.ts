@@ -177,7 +177,8 @@ export const askRow = async (store: AgentStore, lead: string) => (await store.ac
 export const data = (a: AgentAction) => a.data as unknown as AskRow;
 export const setRow = (store: AgentStore, a: AgentAction, patch: Partial<AskRow>) => store.updateAction(a.id, { data: { ...a.data, ...patch } as never });
 
-const nextField = (p: Person, skipped: string[], x: Ctx) => FIELDS.find((f) => f.blank(p, x) && !skipped.includes(f.key)) ?? null;
+// Prospek portal KPR: rumah, harga, dan uang muka sudah diketahui dari katalog; tidak menanyakan proyek/periode program.
+const nextField = (p: Person, skipped: string[], x: Ctx) => FIELDS.find((f) => f.blank(p, x) && !skipped.includes(f.key) && !(x.prospect?.portal && f.scope)) ?? null;
 async function ctxFor(store: AgentStore, c: Customer): Promise<Ctx> {
   const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
   let prop: Person = {};

@@ -1,0 +1,121 @@
+// Alur KPR dari portal rumah (demo Bank BRI): masuk lewat kode rumah, ajukan, SLIK Kol 1 atau Kol 5 dari hasil nyata, RAC, persetujuan, SP3K, akad.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { dispatch, handleInbound } from "../lib/v4/agent/engine";
+import { MemoryStore } from "../lib/v4/agent/store";
+import { MockTransport } from "../lib/v4/agent/transport";
+import { listingFromText, simulate } from "../lib/v4/companion/portal-listings";
+import { decidePortalApproval, handlePortalEntry, portalCycle } from "../lib/v4/companion/portal-flow";
+import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
+import { defaultDocumentPolicy, expectedMonths } from "../lib/v4/financial-documents";
+
+const at = (s: string) => new Date(s + "+07:00");
+let seq = 0;
+const wa = "6281200000042";
+const msg = (text: string) => ({ from: wa, text, wa_id: "in-" + ++seq });
+const credit = (over: Record<string, unknown>) => ({ credit_id: String(Math.random()), organisasi: "Kreditur Rahasia", jenis_kredit: "Kredit Tanpa Agunan", kolektabilitas: "1", status: "Aktif", waktu_pinjam: "2022-01-01 - 2030-01-01", baki_debit: 5_000_000, plafon_awal: 9_000_000, estimasi_cicilan: 1_500_000, ...over });
+
+async function world() {
+  const store = new MemoryStore([]);
+  store.settingsValue = { ...store.settingsValue, enabled: true, mode: "normal", smartSend: false, quietStart: "00:00", quietEnd: "00:00", perMinute: 1000, perDay: 100000, slikPdfApproved: true } as never;
+  const t = new MockTransport();
+  await t.connect();
+  let clock = at("2026-12-14T10:00:00").getTime();
+  const tick = () => new Date((clock += 90_000));
+  const flush = async () => { for (let i = 0; i < 25; i++) await dispatch(store, t, tick()); };
+  return { store, t, tick, flush };
+}
+const lead = async (store: MemoryStore) => (await store.prospects())[0].lead_id;
+
+test("kode rumah dikenali dari teks bebas; simulasi memakai DP 10% dan tenor 20 tahun", () => {
+  assert.equal(listingFromText("Saya tertarik dengan rumah ini, kode bri-kir-01 ya")?.name, "Kirana Residence");
+  assert.equal(listingFromText("kode BRI KIR 01")?.code, "BRI-KIR-01");
+  assert.equal(listingFromText("kode BRI-XXX-99"), null);
+  const s = simulate(1_000_000_000);
+  assert.equal(s.dp, 100_000_000);
+  assert.equal(s.loan, 900_000_000);
+  assert.ok(s.floatInstallment > s.promoInstallment);
+});
+
+test("nomor baru dengan kode rumah dibuka sebagai prospek, dibalas rumah, promo, dan simulasi; AJUKAN meminta KTP", async () => {
+  const { store, t, tick, flush } = await world();
+  assert.equal(await handlePortalEntry(store, msg("halo"), tick()), false, "tanpa kode tidak dibuka");
+  assert.equal(await handlePortalEntry(store, msg("Saya tertarik dengan rumah ini, kode BRI-KIR-01"), tick()), true);
+  const l = await lead(store);
+  assert.equal((await store.prospects())[0].portal?.stage, "rumah");
+  assert.ok((await store.consent(l))?.opted_in_at, "nasabah memulai sendiri, jadi opt-in");
+  await flush();
+  assert.match(t.sent[0].text, /Kirana Residence/);
+  assert.match(t.sent[0].text, /Promo bank/);
+  assert.match(t.sent[1].text, /Angsuran tahun 1–3/);
+  // pesan kedua dari nomor yang sama bukan nomor baru
+  assert.equal(await handlePortalEntry(store, msg("BRI-KIR-01"), tick()), false);
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  const p = (await store.prospects())[0];
+  assert.equal(p.portal?.stage, "berjalan");
+  assert.match(p.portal?.app_no ?? "", /^KPR-\d{4}-\d{4}$/);
+  const notice = store.actionRows.find((a) => a.dedupe_key === `ktp-notice:${l}`);
+  assert.ok(notice && notice.kind === ("ktp_notice" as never));
+  assert.match(notice.body ?? "", /foto KTP/);
+});
+
+test("SLIK nyata Kol 5: resume dan PDF tetap terkirim, pengajuan ditutup sopan, admin diberi tahu, tidak lanjut ke profil", async () => {
+  const { store, t, tick, flush } = await world();
+  await handlePortalEntry(store, msg("kode BRI-TNR-02"), tick());
+  const l = await lead(store);
+  await handleInbound(store, msg("ajukan"), tick(), {});
+  store.slikRows.set(l, [{ at: "2026-12-14T03:30:00Z", raw: { credits: [credit({ kolektabilitas: "5", baki_debit: 18_000_000, jenis_kredit: "Kartu Kredit" })], bi_check_run_id: "abcdef12-0000-4000-8000-000000000000" } }]);
+  assert.equal(await prospectSlikCycle(store, tick()), 1);
+  await flush();
+  const resume = t.sent.find((m) => /resume hasil pemeriksaan SLIK/i.test(m.text));
+  assert.ok(resume);
+  assert.match(resume!.text, /belum bisa kami lanjutkan/);
+  assert.ok(t.sent.some((m) => m.document && Buffer.from(m.bytes!.slice(0, 4)).toString() === "%PDF"), "PDF SLIK ikut terkirim");
+  const p = (await store.prospects())[0];
+  assert.equal(p.portal?.stage, "ditolak");
+  assert.ok(p.declined_at);
+  assert.ok(store.actionRows.some((a) => a.dedupe_key === `portal-closed:${l}` && a.recipient === "admin"));
+  assert.equal(await portalCycle(store, tick()), 0);
+});
+
+test("SLIK nyata Kol 1: lanjut; setelah profil dan dokumen lengkap RAC dan skor dikirim, admin memutuskan, SP3K PDF, setuju, pilih akad", async () => {
+  const { store, t, tick, flush } = await world();
+  await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
+  const l = await lead(store);
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  store.slikRows.set(l, [{ at: "2026-12-14T03:30:00Z", raw: { credits: [credit({})], bi_check_run_id: "abcdef12-0000-4000-8000-000000000000" } }]);
+  assert.equal(await prospectSlikCycle(store, tick()), 1);
+  const slikOnly = (await store.prospects())[0];
+  assert.equal(slikOnly.portal?.stage, "berjalan");
+  assert.equal(slikOnly.path, "KPR BRI");
+  assert.ok(slikOnly.agreed_at);
+  // profil dan dokumen dianggap selesai (mesin profil dan dokumen yang sudah ada diuji terpisah): semua berkas wajib terverifikasi
+  const docs = [...expectedMonths("2026-12-14", defaultDocumentPolicy.statement_months).map((m) => ({ kind: "statement", periods: [m], month: m })), { kind: "income" }].map((d, i) => ({ id: "d" + i, owner: "borrower", status: "verified", ...d }));
+  store.customerRows.find((c) => c.lead_id === l)!.state = { profiles: [], financial_documents: docs } as never;
+  await store.saveProspect({ ...slikOnly, funnel: { ...slikOnly.funnel, data_at: tick().toISOString() } });
+  assert.equal(await portalCycle(store, tick()), 1);
+  assert.equal(await portalCycle(store, tick()), 0, "sekali per pengajuan");
+  const st = (await store.prospects())[0].portal!;
+  assert.equal(st.stage, "persetujuan");
+  assert.ok(st.score && st.score.value >= 0 && st.score.value <= 1000);
+  assert.ok(store.actionRows.some((a) => a.dedupe_key === `portal-approval:${l}` && a.recipient === "admin"));
+  // keputusan hanya saat menunggu; minta info lalu nasabah menjawab membuka keputusan lagi
+  assert.deepEqual(await decidePortalApproval(store, l, "info", "admin", tick(), "bukti dana uang muka"), { ok: true });
+  assert.equal((await decidePortalApproval(store, l, "setuju", "admin", tick())).ok, false, "menunggu jawaban nasabah");
+  await handleInbound(store, msg("sudah saya kirim ya"), tick(), {});
+  assert.equal((await store.prospects())[0].portal?.approval?.status, "menunggu");
+  assert.deepEqual(await decidePortalApproval(store, l, "setuju", "admin", tick()), { ok: true });
+  await flush();
+  const sp3k = t.sent.find((m) => m.document && /^SP3K/.test(m.document));
+  assert.ok(t.sent.some((m) => m.document && /^Ringkasan-/.test(m.document)), "PDF SLIK juga terkirim");
+  assert.ok(sp3k && /^SP3K-KPR-/.test(sp3k.document!), "SP3K terkirim sebagai PDF");
+  assert.equal(Buffer.from(sp3k!.bytes!.slice(0, 4)).toString(), "%PDF");
+  await handleInbound(store, msg("SETUJU"), tick(), {});
+  assert.equal((await store.prospects())[0].portal?.stage, "akad");
+  await handleInbound(store, msg("2"), tick(), {});
+  const done = (await store.prospects())[0].portal!;
+  assert.equal(done.stage, "selesai");
+  assert.ok(done.akad?.chosen);
+  await flush();
+  assert.match(t.sent.at(-1)!.text, /Jadwal akad sudah terkunci/);
+});

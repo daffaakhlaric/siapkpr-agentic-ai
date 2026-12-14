@@ -77,7 +77,7 @@ export interface AgentStore {
   prospects(): Promise<Prospect[]>;
   saveProspect(p: Prospect): Promise<void>;
   /** lead lokal untuk prospek (draf, belum ada di SkorPintar); mengembalikan lead_id */
-  createProspectLead(name: string): Promise<string>;
+  createProspectLead(name: string, fallback?: { project_id: string; company_id: string }): Promise<string>;
   knowledgeVersions(): Promise<KnowledgeVersion[]>;
   saveKnowledgeVersion(v: KnowledgeVersion): Promise<void>;
   deleteKnowledgeVersion(version: number): Promise<void>;
@@ -186,7 +186,7 @@ export class MemoryStore implements AgentStore {
     const i = this.prospectRows.findIndex((x) => x.lead_id === p.lead_id);
     if (i < 0) this.prospectRows.push(structuredClone(p)); else this.prospectRows[i] = structuredClone(p);
   }
-  async createProspectLead(name: string) {
+  async createProspectLead(name: string, _fallback?: { project_id: string; company_id: string }) {
     const lead_id = "p" + ++this.seq;
     this.customerRows.push({ lead_id, name, state: null, accounts: [], bi_consent_expires: null } as never);
     return lead_id;

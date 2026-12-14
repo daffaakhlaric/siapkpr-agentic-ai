@@ -109,7 +109,7 @@ export async function buildProgramDraft(store: AgentStore, c: Customer, p: Prosp
 export async function programCycle(store: AgentStore, now: Date, deps: { milestones?: MilestoneAi } = {}) {
   let n = 0;
   const [prospects, customers] = await Promise.all([store.prospects(), store.customers()]);
-  for (const p of prospects.filter((x) => x.status === "aktif" && x.agreed_at && x.funnel.data_at && x.funnel.slik_at && !x.program?.built_at)) {
+  for (const p of prospects.filter((x) => x.status === "aktif" && !x.portal && x.agreed_at && x.funnel.data_at && x.funnel.slik_at && !x.program?.built_at)) {
     const c = customers.find((x) => x.lead_id === p.lead_id);
     if (!c) continue;
     // Draf program (dan milestone-nya) dibuat lebih dulu; surat pernyataan baru disusun setelah dokumen wajib lengkap.

@@ -10,6 +10,7 @@ import { aiEnv } from "../lib/v4/agent/ai-config";
 import { BaileysTransport } from "../lib/v4/agent/baileys";
 import { dispatch, fastCycle, handleInbound, plan, queueMessage } from "../lib/v4/agent/engine";
 import { releaseProspects } from "../lib/v4/companion/prospect";
+import { handlePortalEntry } from "../lib/v4/companion/portal-flow";
 import { tick } from "../lib/v4/agent/playbook-engine";
 import { intents, normalizePhone } from "../lib/v4/agent/inbound";
 import { emptyReading, parseProof } from "../lib/v4/agent/proof";
@@ -43,6 +44,7 @@ const db = createClient(url, key, { auth: { persistSession: false, autoRefreshTo
 const store = new SupabaseStore(db, org);
 // Satu nomor WhatsApp untuk beberapa organisasi (mis. demo Bank BRI memakai nomor SiapKPR). Organisasi pertama (WA_ORG_ID) memegang sesi dan pilihan transport;
 // WA_EXTRA_ORG_IDS (dipisah koma) hanya menambah antrean kirim, siklus agen, dan pencocokan pesan masuk lewat nomor nasabah masing-masing.
+const portalOrg = env.WA_PORTAL_ORG_ID?.trim() || null;
 const extraOrgs = (env.WA_EXTRA_ORG_IDS || "").split(",").map((v) => v.trim()).filter((v) => v && v !== org);
 const stores = [{ org, store }, ...extraOrgs.map((o) => ({ org: o, store: new SupabaseStore(db, o) }))];
 // Pengguna agen per organisasi: organisasi utama memakai WA_AGENT_USER_ID, lainnya admin organisasi pertama yang ditemukan.
@@ -143,8 +145,15 @@ async function use(name: TransportName) {
     inbox = inbox.then(async (): Promise<unknown> => {
       // Pesan masuk dicocokkan ke organisasi yang punya nomor itu; tidak ada yang cocok → organisasi utama (diabaikan seperti biasa).
       const phone = normalizePhone(m.from);
-      let target = stores[0];
-      if (phone) for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).length) { target = s; break; }
+      let target = stores[0],
+        known = false;
+      if (phone) for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).length) { target = s; known = true; break; }
+      // Nomor baru yang mengirim kode rumah dari portal (WA_PORTAL_ORG_ID, mis. demo Bank BRI) dibuka sebagai prospek di organisasi itu.
+      const portal = !known && portalOrg ? stores.find((s) => s.org === portalOrg) : undefined;
+      if (portal && (await handlePortalEntry(portal.store, m, new Date(), env.WA_PORTAL_PROJECT_ID && env.WA_PORTAL_COMPANY_ID ? { project_id: env.WA_PORTAL_PROJECT_ID, company_id: env.WA_PORTAL_COMPANY_ID } : undefined).catch(() => false))) {
+        await transport.markRead?.(m.wa_id).catch(() => {});
+        return "started";
+      }
       const r = await handleInbound(target.store, m, new Date(), { llm: classify, readProof: readProofFor(target.org), document: documentDeps, conversation: conversationDeps });
       // Status dibaca hanya untuk nomor nasabah yang pesannya sudah diproses.
       if (r !== "ignored" && r !== "duplicate") await transport.markRead?.(m.wa_id).catch(() => {});

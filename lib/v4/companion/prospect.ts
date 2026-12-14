@@ -8,6 +8,7 @@ import type { AgentStore } from "../agent/store";
 import type { TemplateCode, Vars } from "../agent/text";
 import { firstName } from "../agent/tools";
 import type { AgentAction, Consent, Customer } from "../agent/types";
+import type { PortalState } from "./portal-listings";
 
 export const PROSPEK_SOURCE = "Prospek: menunggu persetujuan dihubungi";
 export const PROSPEK_OPTIN = "Prospek: setuju dihubungi (membalas YA)";
@@ -22,6 +23,7 @@ export const SOURCES = {
   iklan: { label: "Iklan", say: "tanggapan Anda atas iklan SiapKPR" },
   datang_langsung: { label: "Datang langsung", say: "kunjungan Anda langsung kepada kami" },
   lainnya: { label: "Lainnya", say: "kontak yang Anda berikan kepada kami" },
+  portal: { label: "Portal rumah", say: "pertanyaan Anda lewat portal rumah" },
 } as const;
 export type SourceKey = keyof typeof SOURCES;
 
@@ -49,6 +51,8 @@ export type Prospect = {
   /** pilihan program dari obrolan; built_at terisi setelah draf program dan SP dibuat agen */
   program?: { period?: 3 | 6 | 12; developer?: string; /** id draf program yang sudah dibuat agen (SP menyusul setelah dokumen lengkap) */ draft_id?: string; built_at?: string; tried_at?: string; sp_id?: string };
   declined_at?: string;
+  /** alur KPR dari portal rumah (demo Bank BRI); tidak ada = prospek biasa */
+  portal?: PortalState;
 };
 
 export type ProspectInput = { phone: string; nickname?: string | null; source?: string | null; project?: string | null; /** id proyek di Master proyek */ master_id?: string | null; /** tipe unit di proyek itu */ unit?: string | null };

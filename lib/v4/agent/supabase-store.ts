@@ -269,11 +269,12 @@ export class SupabaseStore implements AgentStore {
     }
   }
   /** Draf lead lokal memakai proyek dan perusahaan dari lead terbaru organisasi; belum ada panggilan ke SkorPintar. */
-  async createProspectLead(name: string): Promise<string> {
+  async createProspectLead(name: string, fallback?: { project_id: string; company_id: string }): Promise<string> {
     const { data: ref, error: e1 } = await this.db.from("leads").select("project_id,company_id").eq("organization_id", this.org).order("created_at", { ascending: false }).limit(1).maybeSingle();
     check(e1, "leads");
-    if (!ref) throw new Error("Belum ada lead di organisasi ini sebagai acuan proyek. Buat satu draf lead dulu.");
-    const { data, error } = await this.db.from("leads").insert({ organization_id: this.org, name, project_id: ref.project_id, company_id: ref.company_id }).select("id").single();
+    if (!ref && !fallback) throw new Error("Belum ada lead di organisasi ini sebagai acuan proyek. Buat satu draf lead dulu.");
+    const from = ref ?? fallback!;
+    const { data, error } = await this.db.from("leads").insert({ organization_id: this.org, name, project_id: from.project_id, company_id: from.company_id }).select("id").single();
     check(error, "leads");
     return String((data as { id: string }).id);
   }

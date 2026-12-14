@@ -40,6 +40,7 @@ import { openRows } from "@/lib/v4/agent/proof";
 import { findProject, projectSchema } from "@/lib/v4/projects";
 import { capabilities, resolvePolicies, wibDate } from "@/lib/v4/agent/policy";
 import { queueSlikPdf } from "@/lib/v4/companion/slik-pdf-send";
+import { decidePortalApproval, portalPanel } from "@/lib/v4/companion/portal-flow";
 import { AgentNotMigratedError, SupabaseStore } from "@/lib/v4/agent/supabase-store";
 import { defaultTemplates, render } from "@/lib/v4/agent/text";
 import { listDueActions, optedIn } from "@/lib/v4/agent/tools";
@@ -355,6 +356,7 @@ export async function GET(req: Request) {
           },
           files,
           generated: declarations,
+          portal: await portalPanel(store, id),
           history: actions.filter((a) => a.lead_id === id).slice(0, 15).map((a) => ({ id: a.id, at: a.sent_at ?? a.created_at, text: a.trigger || a.kind, status: a.status })),
         });
       }
@@ -420,6 +422,7 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("knowledge-sync") }),
   z.object({ action: z.literal("takeover"), lead_id: z.uuid() }),
   z.object({ action: z.literal("slik-pdf-send"), lead_id: z.uuid() }),
+  z.object({ action: z.literal("portal-decision"), lead_id: z.uuid(), decision: z.enum(["setuju", "info"]), note: z.string().trim().max(300).optional() }),
   z.object({ action: z.literal("release"), lead_id: z.uuid() }),
   z.object({ action: z.literal("inbox-read"), lead_id: z.uuid() }),
   z.object({ action: z.literal("labels"), lead_id: z.uuid(), labels: z.array(z.string().max(60)).max(20) }),
@@ -485,6 +488,11 @@ async function act(c: Context, v: z.infer<typeof body>) {
     case "knowledge-approve": return approveKnowledge(store, v.version, c.user, now);
     case "knowledge-discard": return discardKnowledge(store, v.version);
     case "knowledge-sync": return void (await syncKnowledgeFromSite(store, fetch, c.user, now));
+    case "portal-decision": {
+      const out = await decidePortalApproval(store, v.lead_id, v.decision, c.user, now, v.note);
+      if (!out.ok) throw new HttpError(422, out.reason);
+      return out;
+    }
     case "slik-pdf-send": {
       const out = await queueSlikPdf(store, v.lead_id, c.user, now);
       if (!out.ok) throw new HttpError(422, out.reason);
