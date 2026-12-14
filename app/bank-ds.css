@@ -882,3 +882,13 @@ button.bk-rep-chip { cursor: pointer; }
   .bk-map, .bk-app [role="application"] { touch-action: pan-y; }
 }
 @media (max-width: 380px) { .bk-dhead .bk-facts { grid-template-columns: minmax(0, 1fr); } }
+
+/* Periksa dokumen: daftar di kiri, pemeriksaan di kanan (bertumpuk hanya di layar sempit). */
+.bk-docsplit { display: grid; grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.bk-docsplit-list { min-width: 0; }
+.bk-docsplit-list .bk-table td, .bk-docsplit-list .bk-table th { padding-left: 8px; padding-right: 8px; }
+.bk-docsplit-list .bk-table td small { display: block; }
+.bk-docsplit-list .bk-table td .bk-badge + .bk-badge, .bk-docsplit-list .bk-table td span + span { margin-top: 4px; }
+.bk-docsplit-view { min-width: 0; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.bk-docsplit-empty { border: 1px dashed var(--bk-line, #d5dbe1); border-radius: 12px; padding: 32px 16px; text-align: center; color: #6b7785; }
+@media (max-width: 1100px) { .bk-docsplit { grid-template-columns: 1fr; } .bk-docsplit-view { position: static; max-height: none; } }

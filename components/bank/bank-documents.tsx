@@ -229,7 +229,8 @@ export function DocumentManager({ leadId, state, role, act, readErrors: shared }
   }
   const compareDoc = docs.find((d) => d.id === compare) || null;
   return (
-    <Card title="Dokumen nasabah" sub="Dokumen dibaca otomatis setelah diunggah. Klik Periksa untuk mencocokkan dengan dokumen asli dan memverifikasi.">
+    <>
+    <Card title="Unggah dokumen" sub="Dokumen dibaca otomatis setelah diunggah. Unggah tidak memotong token.">
       <div className="bk-fields">
         <Field label="Jenis dokumen">
           <Select value={kind} onChange={setKind} placeholder={null} options={Object.entries(documentTitles).filter(([k]) => !["repayment", "kk"].includes(k))} />
@@ -271,38 +272,42 @@ export function DocumentManager({ leadId, state, role, act, readErrors: shared }
           <span className="bk-sub">{progress || "Membaca ulang dari file yang sudah diunggah dengan pembaca dan aturan kategori terbaru. Tidak perlu unggah ulang."}</span>
         </div>
       )}
-      <div id="bk-compare-anchor" />
-      {compareDoc && <ComparePanel key={compareDoc.id} leadId={leadId} doc={compareDoc} state={state} act={act} role={role} onClose={() => setCompare(null)} />}
+    </Card>
+    <Card title="Periksa dokumen" sub="Pilih dokumen di kiri, lalu cocokkan hasil baca dengan dokumen asli di kanan dan verifikasi.">
       {docs.length === 0 ? (
         <Empty title="Belum ada dokumen" />
       ) : (
-        <div className="bk-table-wrap">
-          <table className="bk-table bk-check-table">
-            <thead><tr><th>Dokumen</th><th>Pemilik</th><th>Periode</th><th>Hasil baca</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {docs.map((d) => {
-                const r = (state.statement_runs || []).filter((x: any) => x.document_id === d.id).at(-1) as any;
-                const tx = r ? { rows: (r.original || []).length + (r.resolved_rows || []).length, unrecognized: (r.unrecognized || []).length } : null;
-                const [readLabel, readTone, readNote] = readCell(d, auto.current === d.id, readErrors[d.id] || null, tx);
-                const st = documentStatus(d, today());
-                const [label, tone] = statusInfo[st] || [st, "grey"];
-                const open = compare === d.id;
-                return (
-                  <tr key={d.id} className={open ? "active" : undefined}>
-                    <td><b>{documentTitles[d.kind] || d.kind}</b><small>{d.name}</small></td>
-                    <td>{d.owner === "borrower" ? "Debitur" : "Pasangan"}</td>
-                    <td className="bk-mono">{coverLabel(d)}</td>
-                    <td><Badge tone={readTone}>{readLabel}</Badge>{readNote && <small>{readNote}</small>}</td>
-                    <td><Badge tone={tone}>{label}</Badge>{d.reason && st === "rejected" && <small>{d.reason}</small>}</td>
-                    <td className="num"><Button variant={open ? "primary" : "secondary"} size="sm" onClick={() => { setCompare(open ? null : d.id); if (!open) setTimeout(() => document.getElementById("bk-compare-anchor")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}>{open ? "Tutup" : "Periksa"}</Button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="bk-docsplit">
+          <div className="bk-docsplit-list bk-table-wrap">
+            <table className="bk-table bk-check-table">
+              <thead><tr><th>Dokumen</th><th>Hasil baca / status</th><th /></tr></thead>
+              <tbody>
+                {docs.map((d) => {
+                  const r = (state.statement_runs || []).filter((x: any) => x.document_id === d.id).at(-1) as any;
+                  const tx = r ? { rows: (r.original || []).length + (r.resolved_rows || []).length, unrecognized: (r.unrecognized || []).length } : null;
+                  const [readLabel, readTone, readNote] = readCell(d, auto.current === d.id, readErrors[d.id] || null, tx);
+                  const st = documentStatus(d, today());
+                  const [label, tone] = statusInfo[st] || [st, "grey"];
+                  const open = compare === d.id;
+                  const per = coverLabel(d);
+                  return (
+                    <tr key={d.id} className={open ? "active" : undefined}>
+                      <td><b>{documentTitles[d.kind] || d.kind}</b><small>{d.name}</small><small>{d.owner === "borrower" ? "Debitur" : "Pasangan"}{per && per !== "-" ? " · " + per : ""}</small></td>
+                      <td><Badge tone={readTone}>{readLabel}</Badge> <Badge tone={tone}>{label}</Badge>{readNote && <small>{readNote}</small>}{d.reason && st === "rejected" && <small>{d.reason}</small>}</td>
+                      <td className="num"><Button variant={open ? "primary" : "secondary"} size="sm" onClick={() => setCompare(open ? null : d.id)}>{open ? "Tutup" : "Periksa"}</Button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="bk-docsplit-view">
+            {compareDoc ? <ComparePanel key={compareDoc.id} leadId={leadId} doc={compareDoc} state={state} act={act} role={role} onClose={() => setCompare(null)} /> : <div className="bk-docsplit-empty">Pilih dokumen di kiri, lalu klik Periksa untuk membandingkan hasil baca dengan dokumen asli.</div>}
+          </div>
         </div>
       )}
     </Card>
+    </>
   );
 }
 
