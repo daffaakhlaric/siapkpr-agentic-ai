@@ -48,13 +48,13 @@ export function houseText(l: Listing) {
 export function simText(l: Listing, st?: Pick<PortalState, "dp" | "tenor">) {
   const s = simulate(l.price, st?.dp, st?.tenor);
   return [
-    `Ini simulasi KPR untuk ${l.name}:`,
+    `*${l.name}* pilihan yang bagus. Ini simulasi KPR-nya:`,
     `• Harga rumah: ${rp(s.price)}\n• Uang muka ${s.dpPercent}%: ${rp(s.dp)}\n• Plafon KPR: ${rp(s.loan)}\n• Tenor: ${s.tenor} tahun\n• Angsuran tahun 1–3 (fix ${String(SIM.promoRate * 100).replace(".", ",")}%): ${rp(s.promoInstallment)}\n• Setelahnya (asumsi floating 11%): ${rp(s.floatInstallment)}`,
-    `Angka ini perkiraan untuk simulasi. Mau langsung ajukan KPR-nya? Balas *AJUKAN* ya, Kak.`,
+    `Angka ini perkiraan untuk simulasi. Mau langsung ajukan KPR? Prosesnya bisa diselesaikan di sini. Balas *AJUKAN* ya, Kak.`,
   ].join("\n\n");
 }
 const ktpText = (app: string) =>
-  `Siap, Kak. Aplikasi KPR *${app}* sudah saya buat. Langkah pertama, boleh saya minta foto KTP Kakak? KTP dipakai untuk memeriksa riwayat kredit lewat SLIK OJK (berlaku 180 hari, Kakak bisa menarik persetujuan kapan saja). Dengan mengirim foto KTP setelah pesan ini, Kakak menyetujui pemeriksaan tersebut.\n\nFotonya yang jelas dan tidak silau ya, Kak 🙏`;
+  `Siap, Kak. Aplikasi KPR *${app}* sudah saya buat. Langkah pertama: kirim foto KTP Kakak. KTP dipakai untuk memeriksa riwayat kredit lewat SLIK OJK (berlaku 180 hari, Kakak bisa menarik persetujuan kapan saja). Dengan mengirim foto KTP setelah pesan ini, Kakak menyetujui pemeriksaan tersebut.\n\nFotonya yang jelas dan tidak silau ya, Kak 🙏`;
 
 /* ---------- masuk dari portal ---------- */
 /** Nomor baru yang mengirim kode rumah. true bila ditangani (nomor baru dibuat sebagai prospek). Pemanggil menjamin organisasinya benar. */
@@ -107,7 +107,8 @@ export async function handlePortalText(store: AgentStore, c: Customer, msg: Inbo
   if (st.stage === "sp3k" && AGREE.test(text) && text.length <= 60) {
     const slots = akadSlots(now);
     await save({ stage: "akad", accepted_at: now.toISOString(), akad: { slots } });
-    return reply(`portal-akad:${lead}`, akadText(slots));
+    const lk = listingByCode(st.code) ?? LISTINGS[0];
+    return reply(`portal-akad:${lead}`, akadText(slots, lk.developer, akadFee(lk, st)));
   }
   if (st.stage === "akad" && st.akad && !st.akad.chosen) {
     const m = text.match(/^\s*([1-3])\b/);
@@ -115,7 +116,9 @@ export async function handlePortalText(store: AgentStore, c: Customer, msg: Inbo
       const chosen = st.akad.slots[+m[1] - 1];
       await save({ stage: "selesai", akad: { ...st.akad, chosen }, done_at: now.toISOString() });
       await escalateToAdmin(store, { lead_id: lead, key: `portal-akad-admin:${lead}`, reason: `Jadwal akad dikunci nasabah: ${chosen} WIB.`, trigger: "Akad KPR" }, now);
-      return reply(`portal-akad-set:${lead}`, `Jadwal akad sudah terkunci: *${chosen} WIB*. Undangan dan daftar dokumen yang perlu dibawa saya kirim ke WhatsApp ini. Saya ingatkan lagi H-3 dan H-1. Selamat, Kak, sebentar lagi rumah baru! 🏡`);
+      const done = await reply(`portal-akad-set:${lead}`, `Jadwal akad sudah terkunci: *${chosen} WIB*. Daftar dokumen yang perlu dibawa saya kirim di pesan berikutnya. Saya akan mengingatkan lagi H-3 dan H-1.\n\nSelamat, Kak, sebentar lagi rumah baru! 🏡`);
+      if (live) await say(store, lead, `portal-akad-docs:${lead}`, AKAD_DOCS, now);
+      return done;
     }
   }
   return null;
@@ -131,8 +134,10 @@ function akadSlots(now: Date) {
     return `${new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long" }).format(x)}, ${times[i]}`;
   });
 }
-const akadText = (slots: string[]) =>
-  `Terima kasih sudah menyetujui SP3K, Kak. Langkah terakhir: akad kredit di kantor cabang bersama notaris.\n\nYang perlu disiapkan: bukti setor uang muka ke developer dan setoran biaya akad.\n\nPilih jadwal akad:\n${slots.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\nBalas dengan nomornya ya, Kak.`;
+const akadFee = (l: Listing, st: Pick<PortalState, "dp" | "tenor">) => SIM.adminFee + Math.round((simulate(l.price, st.dp, st.tenor).loan * SIM.insuranceRate) / 1000) * 1000;
+const akadText = (slots: string[], developer: string, fee: number) =>
+  `Terima kasih, Kak. Langkah terakhir: akad kredit. Dokumen Kakak hampir lengkap, tinggal 2 hal:\n• Bukti setor uang muka ke ${developer}\n• Setoran biaya akad ${rp(fee)}\n\nPilih jadwal akad di kantor cabang bersama notaris:\n${slots.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\nBalas dengan nomornya ya, Kak.`;
+const AKAD_DOCS = `Daftar dokumen yang perlu dibawa saat akad:\n• KTP dan KK asli\n• Buku nikah asli (bila sudah menikah)\n• NPWP\n• SP3K yang sudah ditandatangani\n• Dokumen tanah dan IMB/PBG dari developer\n• Polis asuransi\n• Bukti setor uang muka ke developer\n• Bukti setoran biaya akad`;
 
 /* ---------- hasil SLIK untuk prospek portal ---------- */
 /** Resume teks + keputusan lanjut/berhenti dari hasil SLIK nyata. Mengembalikan baris pesan resume (null bila sudah pernah). */
@@ -142,8 +147,10 @@ export async function portalSlikResult(store: AgentStore, p: Prospect, c: Custom
   const v = slikMessageVars(facts, "tim");
   const head = `${nama}, ini resume hasil pemeriksaan SLIK Kakak:\n• Status: ${v.status}\n• Riwayat kredit: ${v.riwayat}\n• Fasilitas aktif: ${v.aktif}\n• Bermasalah: ${v.bermasalah}`;
   const stop = facts.bad > 0;
+  const kinds = /\(([^)]*)\)/.exec(v.bermasalah)?.[1]?.split(",").map((x) => x.trim().replace(/^\d+\s*/, "")).filter(Boolean) ?? [];
+  const fasilitas = kinds.length === 1 ? `fasilitas ${kinds[0]}` : "fasilitas kredit";
   const body = stop
-    ? `${head}\n\nDari hasil ini, saat ini ada fasilitas yang tercatat menunggak, sehingga pengajuan KPR belum bisa kami lanjutkan. Yang bisa Kakak lakukan:\n• Melunasi tunggakan dan meminta surat keterangan lunas\n• Menunggu status di SLIK diperbarui menjadi lancar\n• Mengajukan kembali lewat portal (data Kakak sudah tersimpan)\n\nPetugas kami juga akan menghubungi Kakak untuk membantu 🙏`
+    ? `${head}\n\nTerima kasih sudah mengajukan, Kak. Dari hasil pengecekan riwayat kredit, saat ini ada ${fasilitas} yang tercatat menunggak, sehingga pengajuan KPR belum bisa kami lanjutkan. Yang bisa Kakak lakukan:\n• Melunasi tunggakan dan meminta surat keterangan lunas\n• Menunggu status di SLIK diperbarui menjadi lancar\n• Mengajukan kembali di portal ini, data Kakak sudah tersimpan\n\nPetugas kami juga akan menghubungi Kakak untuk membantu.`
     : `${head}\n\nRiwayat kredit Kakak lancar, jadi pengajuan bisa lanjut ✅ Saya tanya beberapa data singkat dulu ya, Kak.`;
   const row = await say(store, lead, `prospect-slik:${lead}`, body, now, { kind: "program_update" as never, data: { slik_resume: false } });
   if (!row) return null;
@@ -199,8 +206,8 @@ export async function assessPortal(store: AgentStore, c: Customer, p: Prospect, 
   return { checks, passed: checks.every((x) => x.ok), score, components, dbr };
 }
 
-const racText = (a: PortalAssessment, nama: string) =>
-  `Terima kasih, ${nama}, data dan dokumen sudah lengkap ✅\n\nPemeriksaan kriteria bank (ilustrasi): ${a.checks.filter((x) => x.ok).length} dari ${a.checks.length} terpenuhi\n${a.checks.map((x) => `${x.ok ? "✓" : "✗"} ${x.label}: ${x.value}`).join("\n")}\n\nSkor kredit: *${a.score} / 1000*.\n\nPengajuan Kakak sekarang diputuskan oleh pemutus kredit bank. Saya kabari begitu ada hasilnya.`;
+const racText = (nama: string) =>
+  `Terima kasih, ${nama}, semua dokumen sudah lengkap dan terverifikasi ✅\n\nPengajuan Kakak sedang diputuskan oleh bank. Saya kabari begitu ada hasil.`;
 
 /** Siklus: setelah profil dan dokumen lengkap, jalankan RAC dan skor lalu minta keputusan pemutus. Juga membuka kembali keputusan saat nasabah mengirim berkas info. */
 export async function portalCycle(store: AgentStore, now: Date) {
@@ -219,7 +226,7 @@ export async function portalCycle(store: AgentStore, now: Date) {
       const a = await assessPortal(store, c, p, now, true);
       const nama = greet(c.name);
       await store.saveProspect({ ...p, portal: { ...st, stage: "persetujuan", rac: { at: now.toISOString(), checks: a.checks, passed: a.passed }, score: { value: a.score, components: a.components }, approval: { status: "menunggu", at: now.toISOString() } } });
-      await say(store, lead, `portal-rac:${lead}`, racText(a, nama), now, { kind: "program_update" as never });
+      await say(store, lead, `portal-rac:${lead}`, racText(nama), now, { kind: "program_update" as never });
       await escalateToAdmin(store, { lead_id: lead, key: `portal-approval:${lead}`, reason: `Memo kredit ${st.app_no ?? ""} menunggu keputusan (skor ${a.score}, RAC ${a.checks.filter((x) => x.ok).length}/${a.checks.length}). Buka Inbox, panel KPR BRI, lalu putuskan.`, trigger: "Persetujuan KPR" }, now);
       n++;
     }
@@ -238,13 +245,13 @@ export async function decidePortalApproval(store: AgentStore, leadId: string, de
   const nama = greet(c?.name);
   if (decision === "info") {
     await store.saveProspect({ ...p, portal: { ...st, approval: { status: "info", at: now.toISOString(), by: actor, note } } });
-    await say(store, leadId, `portal-info:${leadId}:${now.getTime()}`, `${nama}, bank meminta satu hal tambahan sebelum memutuskan: ${note?.trim() || "bukti dana uang muka (mutasi tabungan)"}. Silakan kirim di chat ini ya, Kak.`, now);
+    await say(store, leadId, `portal-info:${leadId}:${now.getTime()}`, `${nama}, bank meminta satu dokumen tambahan: ${note?.trim() || "bukti dana uang muka (mutasi tabungan)"}. Silakan kirim di chat ini ya.`, now);
     await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: null, reason: note ?? null, result: "minta info tambahan" });
     return { ok: true };
   }
   const l = listingByCode(st.code) ?? LISTINGS[0];
   await store.saveProspect({ ...p, portal: { ...st, stage: "sp3k", approval: { status: "disetujui", at: now.toISOString(), by: actor, note }, sp3k_at: now.toISOString() } });
-  await say(store, leadId, `portal-sp3k:${leadId}`, `*Selamat, ${nama}! KPR Kakak disetujui.* 🎉\n\nSP3K untuk ${l.name} dengan plafon ${rp(simulate(l.price, st.dp, st.tenor).loan)} saya lampirkan di sini. Silakan periksa. Kalau sudah sesuai, balas *SETUJU* ya, Kak.`, now, { kind: "program_update" as never, data: { portal_sp3k: true } });
+  await say(store, leadId, `portal-sp3k:${leadId}`, `*Selamat, ${nama}! KPR Kakak disetujui.* 🎉\n\nSP3K untuk ${l.name} dengan plafon ${rp(simulate(l.price, st.dp, st.tenor).loan)} sudah terbit dan saya lampirkan di sini. Silakan periksa lalu konfirmasi: kalau sudah sesuai, balas *SETUJU* ya, Kak.`, now, { kind: "program_update" as never, data: { portal_sp3k: true } });
   await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: null, reason: note ?? null, result: "disetujui, SP3K diantrekan" });
   return { ok: true };
 }

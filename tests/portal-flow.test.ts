@@ -133,7 +133,8 @@ test("SLIK nyata Kol 1: lanjut; setelah profil dan dokumen lengkap RAC dan skor 
   assert.equal(done.stage, "selesai");
   assert.ok(done.akad?.chosen);
   await flush();
-  assert.match(t.sent.at(-1)!.text, /Jadwal akad sudah terkunci/);
+  assert.ok(t.sent.some((m) => /Jadwal akad sudah terkunci/.test(m.text)), "jadwal terkunci");
+  assert.match(t.sent.at(-1)!.text, /Daftar dokumen yang perlu dibawa saat akad/, "daftar dokumen akad benar-benar dikirim");
 });
 
 test("DP dan tenor dari pesan portal dipakai di simulasi; sapaan tanpa nama tidak jadi 'Kak Kak'", async () => {
