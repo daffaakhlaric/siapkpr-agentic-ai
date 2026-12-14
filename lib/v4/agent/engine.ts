@@ -83,7 +83,9 @@ export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner; 
   if (!settings.enabled || time < "08:00") return;
   const policies = resolvePolicies(await store.policies());
   if (time >= "09:00") {
-    const [customers, messages] = await Promise.all([store.customers(), store.messages()]);
+    const portalLeads = new Set((await store.prospects()).filter((p) => p.portal).map((p) => p.lead_id));
+    const [allCustomers, messages] = await Promise.all([store.customers(), store.messages()]);
+    const customers = allCustomers.filter((c) => !portalLeads.has(c.lead_id)); // prospek portal KPR punya alur sendiri
     const lastOut: Record<string, string> = {},
       lastIn: Record<string, string> = {};
     for (const m of messages) {

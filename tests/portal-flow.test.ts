@@ -8,6 +8,7 @@ import { listingFromText, simulate } from "../lib/v4/companion/portal-listings";
 import { decidePortalApproval, handlePortalEntry, portalCycle } from "../lib/v4/companion/portal-flow";
 import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
 import { profileCycle } from "../lib/v4/companion/profile-chat";
+import { tick as tickPlaybooks } from "../lib/v4/agent/playbook-engine";
 import { askKtpCycle } from "../lib/v4/companion/ktp";
 import { defaultDocumentPolicy, expectedMonths } from "../lib/v4/financial-documents";
 
@@ -229,4 +230,19 @@ test("prospek portal Kol 1 tanpa jenis kelamin di KTP: sapaan netral 'Bapak/Ibu'
   const pdf = texts.find((x) => x.startsWith("[PDF]"))!;
   assert.match(pdf, /^\[PDF\] Berikut hasil pemeriksaan SLIK Bapak\/Ibu dalam bentuk PDF sebagai bukti\. Silakan disimpan\.$/);
   assert.ok(!texts.some((x) => /rencana program|SiapKPR|bekerja di mana|Status:|Fasilitas aktif/.test(x)), "tanpa bahasa atau butir SiapKPR");
+});
+
+test("siklus harian dan playbook SiapKPR tidak mengirim apa pun ke prospek portal (tidak ada 'lewat SiapKPR', tagihan dokumen, tindak lanjut)", async () => {
+  const { store, t, tick, flush } = await world();
+  await handlePortalEntry(store, msg("kode KI-0181"), tick());
+  const l = await lead(store);
+  const c = store.customerRows.find((x) => x.lead_id === l)!;
+  c.created_at = "2026-12-14T02:00:00Z";
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  store.slikRows.set(l, [{ at: "2026-12-14T03:30:00Z", raw: { credits: [credit({})], bi_check_run_id: "abcdef12-0000-4000-8000-000000000000" } }]);
+  await prospectSlikCycle(store, tick());
+  for (let i = 0; i < 6; i++) { await plan(store, tick(), {}); await tickPlaybooks(store, tick()); await flush(); }
+  const all = t.sent.map((m) => m.text ?? "").join("\n");
+  assert.doesNotMatch(all, /SiapKPR|Berkas yang kami perlukan|rekening koran \(/i);
+  assert.equal(store.runRows?.filter((r) => r.lead_id === l).length ?? 0, 0, "tidak ada run playbook untuk prospek portal");
 });

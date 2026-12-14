@@ -220,7 +220,11 @@ export async function tick(store: AgentStore, now: Date) {
   if (!settings.enabled || wibTime(now) < "08:00") return;
   const books = resolvePlaybooks(await store.playbooks()).filter((p) => !p.handledBy && p.active && p.autonomy !== "mati");
   if (!books.length) return;
-  const [customers, messages, proofs, consents, runs] = await Promise.all([store.customers(), store.messages(), store.proofs(), store.consents(), store.runs()]);
+  const [allCustomers, messages, proofs, consents, allRuns, prospects] = await Promise.all([store.customers(), store.messages(), store.proofs(), store.consents(), store.runs(), store.prospects()]);
+  // Prospek portal KPR BRI punya alurnya sendiri (portal-flow); playbook SiapKPR (onboarding, tagih dokumen) tidak menyentuhnya.
+  const portal = new Set(prospects.filter((p) => p.portal).map((p) => p.lead_id));
+  const customers = allCustomers.filter((c) => !portal.has(c.lead_id));
+  const runs = allRuns.filter((r) => !portal.has(r.lead_id));
   const today = wibDate(now);
   const last = (direction: "in" | "out") => Object.fromEntries(messages.filter((m) => m.direction === direction).map((m) => [m.lead_id, m.at]));
   const risk = new Set(earlyWarnings(customers, today, { lastOut: last("out"), lastIn: last("in") }, { medium: settings.riskMedium, high: settings.riskHigh }).filter((w) => w.level === "Tinggi").map((w) => w.lead_id));
