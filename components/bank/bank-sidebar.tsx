@@ -79,9 +79,12 @@ function Crumbs({ path }: { path: string }) {
 }
 
 /** Kerangka bank: sidebar + konten. Dipakai V2Shell untuk Bank BTN (portal "btn") dan admin SiapKPR (portal "siapkpr"). */
-export function BankFrame({ portal = "btn", email, onSignOut, children }: { portal?: Portal; email: string; onSignOut: () => void; children: React.ReactNode }) {
+export function BankFrame({ portal = "btn", orgName, email, onSignOut, children }: { portal?: Portal; orgName?: string | null; email: string; onSignOut: () => void; children: React.ReactNode }) {
   const path = usePathname() || "";
   const own = portal === "siapkpr";
+  // Demo Bank BRI: tampilan dan fungsi sama dengan admin SiapKPR (organisasi sendiri), hanya mereknya berganti.
+  const bri = own && /\bbri\b/i.test(orgName || "");
+  const adminName = bri ? "Admin Bank BRI" : "Admin SiapKPR";
   // Admin SiapKPR: bawaan berupa rel ikon (sesuai desain); BTN tetap melebar seperti semula.
   const storeKey = own ? "siapkpr-admin-rail" : "siapkpr-bank-collapsed";
   const [collapsed, setCollapsed] = useState(own),
@@ -116,9 +119,16 @@ export function BankFrame({ portal = "btn", email, onSignOut, children }: { port
     <div className={"bk-app" + (collapsed ? " collapsed" : "") + (own ? " portal-siapkpr" : "")}>
       {open && <button type="button" className="bk-scrim" aria-label="Tutup menu" onClick={() => setOpen(false)} />}
       <aside className={"bk-sidebar" + (collapsed ? " collapsed" : "") + (open ? " open" : "")} aria-label="Navigasi bank">
-        <Link href="/leads" className="bk-brand" aria-label={own ? "Admin SiapKPR" : "SiapKPR untuk Bank BTN"} onClick={() => setOpen(false)}>
+        <Link href="/leads" className="bk-brand" aria-label={own ? adminName : "SiapKPR untuk Bank BTN"} onClick={() => setOpen(false)}>
           <span className="bk-brand-box">
-            {own && collapsed ? <span className="bk-brand-mark" aria-hidden="true">S</span> : <BrandLogo />}
+            {own && collapsed ? (bri ? <img className="bk-brand-bri-mark" src="/brand/bri-logo.jpg" alt="BRI" /> : <span className="bk-brand-mark" aria-hidden="true">S</span>) : <BrandLogo />}
+            {bri && !collapsed && (
+              <>
+                <span className="bk-brand-x">×</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="bk-brand-btn" src="/brand/bri-logo.jpg" alt="BRI" width={50} height={26} />
+              </>
+            )}
             {!own && (
               <>
                 <span className="bk-brand-x">×</span>
@@ -211,7 +221,7 @@ export function BankFrame({ portal = "btn", email, onSignOut, children }: { port
             <Avatar text={email.slice(0, 2).toUpperCase()} size="sm" white />
             {!collapsed && (
               <div>
-                <b>{own ? "Admin SiapKPR" : "Analis kredit"}</b>
+                <b>{own ? adminName : "Analis kredit"}</b>
                 <small>{email}</small>
               </div>
             )}
@@ -232,7 +242,7 @@ export function BankFrame({ portal = "btn", email, onSignOut, children }: { port
           <button aria-label="Navigasi" onClick={() => setOpen(!open)}>
             <Menu size={20} />
           </button>
-          <b className="bk-topbar-title">{own ? "Admin SiapKPR" : "SiapKPR × BTN"}</b>
+          <b className="bk-topbar-title">{own ? adminName : "SiapKPR × BTN"}</b>
           {own && <Crumbs path={path} />}
           {own && (
             <span className="bk-topbar-user">

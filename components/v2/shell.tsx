@@ -145,7 +145,7 @@ function Inner({ children }: { children: React.ReactNode }) {
   // Peran Bank BTN memakai kerangka dan design system sendiri (components/bank).
   if (isBank)
     return (
-      <BankFrame portal={portalOf(role)} email={email} onSignOut={() => supabase!.auth.signOut()}>
+      <BankFrame portal={portalOf(role)} orgName={workspace.data?.organization_name} email={email} onSignOut={() => supabase!.auth.signOut()}>
         {workspace.error ? <Notice tone="error">{workspace.error.message}</Notice> : workspace.isLoading ? <Skeleton /> : children}
       </BankFrame>
     );

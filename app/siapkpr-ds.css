@@ -654,3 +654,7 @@
 .bk-app.portal-siapkpr .bk-corr li { display: grid; grid-template-columns: 70px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ds-line-soft); font: 400 14px/20px var(--ds-font); }
 .bk-app.portal-siapkpr .bk-corr li:last-child { border-bottom: 0; }
 .bk-app.portal-siapkpr .bk-corr small { color: var(--ds-ink-3); }
+
+/* Demo Bank BRI: logo BRI di rel ikon yang menyempit */
+.portal-siapkpr .bk-brand-bri-mark { height: 28px; width: 44px; object-fit: contain; display: block; }
+.portal-siapkpr .bk-brand-btn[alt="BRI"] { height: 26px; width: auto; }

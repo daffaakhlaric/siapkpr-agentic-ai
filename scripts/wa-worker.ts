@@ -41,6 +41,18 @@ if (!url || !key || !org || !token || token.length < 24 || !env.INTEGRATION_ENCR
 
 const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 const store = new SupabaseStore(db, org);
+// Satu nomor WhatsApp untuk beberapa organisasi (mis. demo Bank BRI memakai nomor SiapKPR). Organisasi pertama (WA_ORG_ID) memegang sesi dan pilihan transport;
+// WA_EXTRA_ORG_IDS (dipisah koma) hanya menambah antrean kirim, siklus agen, dan pencocokan pesan masuk lewat nomor nasabah masing-masing.
+const extraOrgs = (env.WA_EXTRA_ORG_IDS || "").split(",").map((v) => v.trim()).filter((v) => v && v !== org);
+const stores = [{ org, store }, ...extraOrgs.map((o) => ({ org: o, store: new SupabaseStore(db, o) }))];
+// Pengguna agen per organisasi: organisasi utama memakai WA_AGENT_USER_ID, lainnya admin organisasi pertama yang ditemukan.
+const agentUsers = new Map<string, string | undefined>([[org, env.WA_AGENT_USER_ID]]);
+async function agentUserOf(o: string) {
+  if (agentUsers.has(o)) return agentUsers.get(o);
+  const { data } = await db.from("organization_members").select("user_id").eq("organization_id", o).eq("role", "organization_admin").limit(1).maybeSingle();
+  agentUsers.set(o, data?.user_id as string | undefined);
+  return agentUsers.get(o);
+}
 // Gerbang kirim sungguhan ada di env worker: tanpa WA_TRANSPORT (atau "mock"), pilihan di halaman admin diabaikan.
 const allowed: TransportName = env.WA_TRANSPORT === "baileys" || env.WA_TRANSPORT === "cloud-api" ? env.WA_TRANSPORT : "mock";
 
@@ -56,7 +68,7 @@ const session = {
   },
 };
 
-async function readProof(image: { bytes: Uint8Array; mime: string }, leadId: string) {
+const readProofFor = (org: string) => async (image: { bytes: Uint8Array; mime: string }, leadId: string) => {
   let path: string | null = `${org}/${leadId}/${randomUUID()}`;
   const up = await db.storage.from("lead-documents").upload(path, image.bytes, { contentType: image.mime });
   if (up.error) path = null;
@@ -74,7 +86,7 @@ async function readProof(image: { bytes: Uint8Array; mime: string }, leadId: str
   } catch {
     return { ...emptyReading, path };
   }
-}
+};
 
 let transport: WhatsAppTransport = new MockTransport();
 let transportName: TransportName = "mock";
@@ -129,23 +141,29 @@ async function use(name: TransportName) {
       return;
     }
     inbox = inbox.then(async (): Promise<unknown> => {
-      const r = await handleInbound(store, m, new Date(), { llm: classify, readProof, document: documentDeps, conversation: conversationDeps });
+      // Pesan masuk dicocokkan ke organisasi yang punya nomor itu; tidak ada yang cocok → organisasi utama (diabaikan seperti biasa).
+      const phone = normalizePhone(m.from);
+      let target = stores[0];
+      if (phone) for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).length) { target = s; break; }
+      const r = await handleInbound(target.store, m, new Date(), { llm: classify, readProof: readProofFor(target.org), document: documentDeps, conversation: conversationDeps });
       // Status dibaca hanya untuk nomor nasabah yang pesannya sudah diproses.
       if (r !== "ignored" && r !== "duplicate") await transport.markRead?.(m.wa_id).catch(() => {});
       return r;
     }).catch(() => console.error("Pesan masuk gagal diproses."));
   });
-  transport.onReceipt((id, status) => store.updateMessageStatus(id, status).catch(() => {}));
+  transport.onReceipt((id, status) => { for (const s of stores) s.store.updateMessageStatus(id, status).catch(() => {}); });
   if (name === "baileys" && (await session.load())) await transport.connect(); // pulihkan sesi setelah restart
 }
 
-let wasConnected = false,
-  nextPlan = 0;
+let wasConnected = false;
+const nextPlan = new Map<string, number>();
 async function recordStatus() {
   const s = transport.status();
   const connected = s.state === "connected" && transportName !== "mock";
-  const { error } = await db.from("wa_session").upsert({ organization_id: org, status: s.state, transport: transportName, phone_last4: s.phone?.slice(-4) ?? null, connected_at: s.since ?? null }, { onConflict: "organization_id" });
-  if (error) console.error("Status sesi gagal dicatat.");
+  for (const o of stores) {
+    const { error } = await db.from("wa_session").upsert({ organization_id: o.org, status: s.state, transport: transportName, phone_last4: s.phone?.slice(-4) ?? null, connected_at: s.since ?? null }, { onConflict: "organization_id" });
+    if (error) console.error("Status sesi gagal dicatat.");
+  }
   if (wasConnected && !connected)
     await queueMessage(store, { lead_id: null, kind: "escalation", trigger: "Sesi WhatsApp", dedupe_key: `wa-down:${new Date().toISOString().slice(0, 13)}`, status: "ditahan", autonomy: "usulan", reason: "Sesi WhatsApp terputus. Periksa halaman Integrasi WhatsApp.", body: null, data: {}, recipient: "admin", reply: false, not_after: wibDate(new Date()) }, new Date());
   wasConnected = connected;
@@ -169,21 +187,29 @@ async function loop() {
       if (wanted !== transportName) await use(wanted);
       // Worker mock (mis. di laptop) tidak menulis apa pun: database dipakai bersama server.
       if (allowed !== "mock") await recordStatus();
-      if (allowed !== "mock" && Date.now() >= nextPlan) {
-        const agentUser = env.WA_AGENT_USER_ID;
-        await plan(store, new Date(), { bi: agentUser ? createBiRunner(db, org!, agentUser) : undefined, milestones: async (input) => aiMilestones(input, await aiSettings()) });
-        // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.
-        await tick(store, new Date()).catch((e) => console.error(e instanceof Error ? e.message : "Playbook gagal."));
-        nextPlan = Date.now() + 15 * 60_000;
-      } else if (allowed !== "mock" && settings.enabled) {
-        // KTP, hasil SLIK, dan pertanyaan profil tidak menunggu siklus 15 menit.
-        const agentUser = env.WA_AGENT_USER_ID;
-        await fastCycle(store, new Date(), { bi: agentUser ? createBiRunner(db, org!, agentUser) : undefined });
+      // Siklus tiap organisasi memakai nomor yang sama; pengirimnya satu per putaran (jeda kirim berlaku bersama).
+      let sentWait: number | null = null;
+      for (const o of stores) {
+        const st = o.store;
+        const ss = o.org === org ? settings : await st.settings();
+        if (o.org !== org) await st.loadAgentActor(await agentUserOf(o.org));
+        const agentUser = await agentUserOf(o.org);
+        const bi = agentUser ? createBiRunner(db, o.org, agentUser) : undefined;
+        if (allowed !== "mock" && Date.now() >= (nextPlan.get(o.org) ?? 0)) {
+          await plan(st, new Date(), { bi, milestones: async (input) => aiMilestones(input, await aiSettings()) });
+          // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.
+          await tick(st, new Date()).catch((e) => console.error(e instanceof Error ? e.message : "Playbook gagal."));
+          nextPlan.set(o.org, Date.now() + 15 * 60_000);
+        } else if (allowed !== "mock" && ss.enabled) {
+          // KTP, hasil SLIK, dan pertanyaan profil tidak menunggu siklus 15 menit.
+          await fastCycle(st, new Date(), { bi });
+        }
+        // Prospek baru dibuka segera (tanpa menunggu siklus plan 15 menit). Batas harian, jam tenang, dan persetujuan legal tetap berlaku.
+        if (allowed !== "mock" && ss.enabled) await releaseProspects(st, new Date()).catch(() => {});
+        // Mock tidak pernah menandai pesan sebagai terkirim di database sungguhan.
+        if ((transportName !== "mock" || (ss.mode !== "normal" && allowed !== "mock")) && (await dispatch(st, transport, new Date()))) sentWait = Math.max(sentWait ?? 0, 1000 * (ss.jitterMin + Math.random() * Math.max(0, ss.jitterMax - ss.jitterMin)));
       }
-      // Prospek baru dibuka segera (tanpa menunggu siklus plan 15 menit). Batas harian, jam tenang, dan persetujuan legal tetap berlaku.
-      if (allowed !== "mock" && settings.enabled) await releaseProspects(store, new Date()).catch(() => {});
-      // Mock tidak pernah menandai pesan sebagai terkirim di database sungguhan.
-      if ((transportName !== "mock" || (settings.mode !== "normal" && allowed !== "mock")) && (await dispatch(store, transport, new Date()))) wait = 1000 * (settings.jitterMin + Math.random() * Math.max(0, settings.jitterMax - settings.jitterMin));
+      if (sentWait !== null) wait = sentWait;
       lastError = null;
     } catch (e) {
       lastError = e instanceof Error ? e.message : "Galat worker.";
