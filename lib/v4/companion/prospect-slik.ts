@@ -28,7 +28,9 @@ export async function prospectSlikCycle(store: AgentStore, now: Date) {
     // Prospek dari portal KPR (demo BRI): resume dan keputusan lanjut/berhenti mengikuti alur KPR, bukan program SiapKPR.
     if (p.portal) {
       const r = await portalSlikResult(store, p, c, latest, facts, now);
-      if (r) { n++; if (s.slikPdfApproved) await queueSlikPdf(store, p.lead_id, "agen", now).catch(() => null); if (facts.bad === 0) await portalAskIncome(store, p.lead_id, now); }
+      if (r) { n++; // Waktu dibuat digeser 1 detik per pesan: antrean kirim mengurut dari waktu dibuat, jadi tanpa jeda urutannya acak.
+        if (s.slikPdfApproved) await queueSlikPdf(store, p.lead_id, "agen", new Date(now.getTime() + 1000)).catch(() => null);
+        if (facts.bad === 0) await portalAskIncome(store, p.lead_id, new Date(now.getTime() + 2000)); }
       continue;
     }
     const draft = await draftMessage(store, "prospect_slik_result", { nama_lengkap: fullName(c?.name, p.nickname), tgl: tanggal(wibDate(now)), ...slikMessageVars(facts, path) });

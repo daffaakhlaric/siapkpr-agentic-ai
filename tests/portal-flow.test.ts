@@ -219,6 +219,9 @@ test("SLIK nyata Kol 1: pertanyaan penghasilan, tujuh dokumen masuk sistem, RAC 
   const order = t.sent.map((m) => (m.document ? "pdf" : /penghasilan bersih per bulan\?/.test(m.text) ? "tanya" : /^Riwayat kredit/.test(m.text) ? "hasil" : "")).filter(Boolean);
   assert.deepEqual(order, ["hasil", "pdf", "tanya"], "hasil SLIK dan PDF dulu, baru pertanyaan penghasilan");
   assert.ok(t.sent.some((m) => m.document && /^Ringkasan-/.test(m.document)), "PDF SLIK terkirim sebagai bukti");
+  // Antrean kirim mengurut dari waktu dibuat: hasil, PDF, pertanyaan harus punya waktu berbeda dan berurutan.
+  const at = (re: RegExp) => store.actionRows.find((x) => x.body && re.test(x.body))?.created_at ?? "";
+  assert.ok(at(/^Riwayat kredit/) < at(/penghasilan bersih per bulan\?/), "hasil SLIK dibuat lebih dulu dari pertanyaan penghasilan");
   // tidak ada alur SiapKPR yang menyela
   assert.equal(await profileCycle(store, tick()), 0);
   // jawaban penghasilan: tersimpan ke profil di sistem, lalu daftar dokumen persis skenario
