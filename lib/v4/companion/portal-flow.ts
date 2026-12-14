@@ -163,7 +163,7 @@ export async function portalSlikResult(store: AgentStore, p: Prospect, c: Custom
   const kinds = /\(([^)]*)\)/.exec(v.bermasalah)?.[1]?.split(",").map((x) => x.trim().replace(/^\d+\s*/, "")).filter(Boolean) ?? [];
   const fasilitas = kinds.length === 1 ? `fasilitas ${kinds[0]}` : "fasilitas kredit";
   const body = stop
-    ? `Terima kasih sudah mengajukan, ${who.sebut}. Dari hasil pengecekan riwayat kredit, saat ini ada ${fasilitas} yang tercatat menunggak, sehingga pengajuan KPR belum bisa kami lanjutkan. Yang bisa ${who.sapa} lakukan:\n• Melunasi tunggakan dan meminta surat keterangan lunas\n• Menunggu status di SLIK diperbarui menjadi lancar\n• Mengajukan kembali di portal ini, data ${who.sapa} sudah tersimpan\n\nPetugas kami juga akan menghubungi ${who.sapa} untuk membantu.`
+    ? `Terima kasih sudah mengajukan, ${who.sebut}. Dari hasil pengecekan riwayat kredit, saat ini ada ${fasilitas} yang tercatat menunggak, sehingga pengajuan KPR belum bisa kami lanjutkan.\n\nYang bisa ${who.sapa} lakukan:\n• Melunasi tunggakan dan meminta surat keterangan lunas\n• Menunggu status di SLIK diperbarui menjadi lancar\n• Mengajukan kembali di portal ini, data ${who.sapa} sudah tersimpan\n\nPetugas kami juga akan menghubungi ${who.sapa} untuk membantu.`
     : `Riwayat kredit ${who.sapa} lancar. Satu pertanyaan singkat: berapa penghasilan bersih per bulan?`;
   const row = await say(store, lead, `prospect-slik:${lead}`, body, now, { kind: "program_update" as never, data: { slik_resume: false } });
   if (!row) return null;

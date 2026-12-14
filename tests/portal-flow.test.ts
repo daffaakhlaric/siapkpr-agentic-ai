@@ -76,7 +76,7 @@ test("SLIK nyata Kol 5: resume dan PDF tetap terkirim, pengajuan ditutup sopan, 
   await flush();
   const resume = t.sent.find((m) => /belum bisa kami lanjutkan/i.test(m.text));
   assert.ok(resume);
-  assert.match(resume!.text, /^Terima kasih sudah mengajukan, Bapak\/Ibu\./);
+  assert.equal(resume!.text, "Terima kasih sudah mengajukan, Bapak/Ibu. Dari hasil pengecekan riwayat kredit, saat ini ada fasilitas kartu kredit yang tercatat menunggak, sehingga pengajuan KPR belum bisa kami lanjutkan.\n\nYang bisa Bapak/Ibu lakukan:\n• Melunasi tunggakan dan meminta surat keterangan lunas\n• Menunggu status di SLIK diperbarui menjadi lancar\n• Mengajukan kembali di portal ini, data Bapak/Ibu sudah tersimpan\n\nPetugas kami juga akan menghubungi Bapak/Ibu untuk membantu.");
   assert.doesNotMatch(resume!.text, /Status:|Riwayat kredit:|Fasilitas aktif/, "tanpa butir resume SiapKPR");
   assert.ok(t.sent.some((m) => m.document && Buffer.from(m.bytes!.slice(0, 4)).toString() === "%PDF"), "PDF SLIK ikut terkirim");
   const p = (await store.prospects())[0];
