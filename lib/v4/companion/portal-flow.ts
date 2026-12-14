@@ -39,12 +39,10 @@ async function say(store: AgentStore, lead: string, key: string, body: string, n
 
 /* ---------- teks ---------- */
 export function houseText(l: Listing) {
-  const others = LISTINGS.filter((x) => x.code !== l.code).slice(0, 3).map((x) => `• ${x.name} (${short(x.price)}), kode ${x.code}`).join("\n");
   return [
     `Halo Kak 👋 Saya Jennie, asisten KPR Bank BRI. Terima kasih sudah tertarik dengan *${l.name}*.`,
     `🏠 ${l.name}, ${l.cluster}\nLB ${l.lb} m² / LT ${l.lt} m² · ${l.kt} KT ${l.km} KM\nHarga ${rp(l.price)}\nDeveloper: ${l.developer}`,
     `🎁 Promo bank:\n${BANK_PROMOS.map((p) => `• ${p}`).join("\n")}\nPromo developer:\n${l.promos.map((p) => `• ${p}`).join("\n")}`,
-    `Mau lihat rumah lain yang mirip? Kirim kodenya:\n${others}`,
   ].join("\n\n");
 }
 export function simText(l: Listing, st?: Pick<PortalState, "dp" | "tenor">) {

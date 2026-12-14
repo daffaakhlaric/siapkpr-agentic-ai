@@ -50,6 +50,7 @@ test("nomor baru dengan kode rumah dibuka sebagai prospek, dibalas rumah, promo,
   await flush();
   assert.match(t.sent[0].text, /Kirana Residence/);
   assert.match(t.sent[0].text, /Promo bank/);
+  assert.doesNotMatch(t.sent[0].text, /rumah lain|Kirim kodenya/, "rumah sudah dipilih di portal; tidak menawarkan rumah lain");
   assert.match(t.sent[1].text, /Angsuran tahun 1–3/);
   // pesan kedua dari nomor yang sama bukan nomor baru
   assert.equal(await handlePortalEntry(store, msg("BRI-KIR-01"), tick()), false);
