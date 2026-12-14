@@ -37,6 +37,7 @@ import { detailGroups, movedTabs, resolveTab } from "@/lib/v4/detail-nav";
 import { briDetailGroups } from "@/lib/v4/bri-ui";
 import { useBri } from "./bri-context";
 import { BriOverview } from "./bri-overview";
+import { useSearchParams } from "next/navigation";
 import { DetailNav } from "./detail-nav";
 import { OwnLeadHeader } from "./detail-header";
 import { wizardHref } from "@/lib/v4/navigation";
@@ -77,6 +78,8 @@ export function BankLeadDetail({ id, lead, state, source, projectName, canWrite,
   const own = isInternal(role) && !!internal;
   // Demo BRI: tanpa grup Program dan sub-tab Rescore; tab itu dibuka sebagai Ringkasan.
   const bri = useBri() && own;
+  // Dibuka dari menu Meja Analis: Ringkasan berisi lima langkah kerja analis; dari menu Nasabah Ringkasan biasa.
+  const analis = useSearchParams()?.get("view") === "analis";
   const groups = bri ? briDetailGroups(detailGroups) : detailGroups;
   const moved = own ? movedTabs[tab] : undefined;
   // Admin: tab lama yang digabung dibuka sebagai sub-tab penggantinya.
@@ -201,8 +204,10 @@ export function BankLeadDetail({ id, lead, state, source, projectName, canWrite,
             <DocumentManager leadId={id} state={state} role={role} act={act} readErrors={readErrors} />
           </>
         ) : (
-          bri ? (
+          bri && analis ? (
             <BriOverview id={id} state={state} onTab={onTab} fallback={<Overview id={id} lead={lead} state={state} source={source} ledger={ledger} card={card} aff={aff} canWrite={canWrite} projectName={projectName} onTab={onTab} maxTenor={maxTenor} />} />
+          ) : bri ? (
+            <Overview id={id} lead={lead} state={state} source={source} ledger={ledger} card={card} aff={aff} canWrite={canWrite} projectName={projectName} onTab={onTab} maxTenor={maxTenor} />
           ) : (
             <Overview id={id} lead={lead} state={state} source={source} ledger={ledger} card={card} aff={aff} canWrite={canWrite} projectName={projectName} onTab={onTab} maxTenor={maxTenor} />
           )

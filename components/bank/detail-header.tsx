@@ -1,6 +1,7 @@
 "use client";
 // Kepala detail nasabah (admin SiapKPR) sesuai desain: jejak, nama, penanda tahap/SLIK/penanganan, dan dua tombol utama.
 // Hanya tampilan: data tahap dan penanganan dari resource "customer-table"; tombol memakai tautan yang sama seperti sebelumnya.
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,6 +23,7 @@ export function OwnLeadHeader({ id, name, initials, stageLabel, kolNow, pic, pri
   const row = table.data?.rows.find((r) => r.lead_id === id);
   const chip = handlerChip(row?.handler);
   const bri = useBri();
+  const analis = useSearchParams()?.get("view") === "analis";
   const qc = useQueryClient();
   const [approving, setApproving] = useState(false);
   const [approveErr, setApproveErr] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export function OwnLeadHeader({ id, name, initials, stageLabel, kolNow, pic, pri
   };
   return (
     <header className="bk-lh">
-      <nav className="bk-lh-crumb" aria-label="Jejak halaman"><Link href="/leads">{bri ? BRI_LEADS_LABEL : "Nasabah"}</Link><span aria-hidden="true">/</span><span>{name}</span></nav>
+      <nav className="bk-lh-crumb" aria-label="Jejak halaman">{bri && analis ? <Link href="/operations/analis">Meja Analis</Link> : <Link href="/leads">{bri ? BRI_LEADS_LABEL : "Nasabah"}</Link>}<span aria-hidden="true">/</span><span>{name}</span></nav>
       <div className="bk-lh-main">
         <Avatar text={initials} />
         <div className="bk-lh-id">

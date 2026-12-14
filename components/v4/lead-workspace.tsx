@@ -46,7 +46,7 @@ export function LeadWorkspace({ id }: { id: string }) {
   }, [q.data]);
   const lead = leadQuery.data?.rows[0] as Lead | undefined;
   // Admin SiapKPR yang membuka tampilan lengkap tetap di sana saat pindah tab.
-  const keepView = () => (query.get("view") === "lama" ? "&view=lama" : "");
+  const keepView = () => (query.get("view") === "lama" ? "&view=lama" : query.get("view") === "analis" ? "&view=analis" : "");
   function go(section: string) {
     router.push(leadHref(id, section) + keepView(), { scroll: false });
   }

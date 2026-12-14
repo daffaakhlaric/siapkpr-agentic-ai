@@ -8,6 +8,8 @@ import { Search } from "lucide-react";
 import { agentApi } from "@/lib/v4/agent/client";
 import type { CustomerTableRow } from "@/lib/v4/companion/customer-table";
 import { useBankQueue } from "./bank-sidebar";
+import { useBri } from "./bri-context";
+import { inAnalisQueue } from "@/lib/v4/bri-ui";
 import { StageTag } from "./inbox-page";
 import { Avatar, Badge, Empty, Progress, QueryState, type Tone } from "./ui";
 
@@ -30,7 +32,9 @@ export function CustomerTable({ externalCount }: { externalCount?: number }) {
   const queue = useBankQueue();
   const [filter, setFilter] = useState<Filter>("all"), [term, setTerm] = useState(""), [limit, setLimit] = useState(PAGE);
   const byId = useMemo(() => new Map((queue.data?.rows ?? []).map((r: any) => [r.id as string, r])), [queue.data]);
-  const all = useMemo(() => (table.data?.rows ?? []).map((r) => ({ ...r, kol: (byId.get(r.lead_id)?.program?.kol ?? null) as number | null })), [table.data, byId]);
+  const bri = useBri();
+  // BRI: pengajuan portal yang belum disetujui ada di Meja Analis; setelah disetujui masuk ke sini.
+  const all = useMemo(() => (table.data?.rows ?? []).filter((r) => !(bri && inAnalisQueue(r.kpr))).map((r) => ({ ...r, kol: (byId.get(r.lead_id)?.program?.kol ?? null) as number | null })), [table.data, byId, bri]);
   const count = (f: Filter) => filterCustomers(all, f, "").length;
   const shown = filterCustomers(all, filter, term);
   const filters: [Filter, string][] = [["all", "Semua"], ["attention", "Perlu Anda"], ["agent", "Ditangani Jennie"], ["nophone", "Belum ada nomor"], ["kol", "Kol 3-5"]];

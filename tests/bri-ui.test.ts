@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mainMenu, masterMenu, moreMenu, ownMenuGroups } from "../lib/v4/admin-menu";
 import { detailGroups, resolveTab } from "../lib/v4/detail-nav";
-import { briDetailGroups, briMenuGroups, briMenuItems, isBriOrg } from "../lib/v4/bri-ui";
+import { briDetailGroups, briMenuGroups, briMenuItems, inAnalisQueue, isBriOrg } from "../lib/v4/bri-ui";
 
 test("organisasi BRI dikenali dari nama; organisasi lain tidak", () => {
   assert.equal(isBriOrg("Bank BRI"), true);
@@ -35,8 +35,17 @@ test("susunan menu dan tab SiapKPR tidak berubah", () => {
   assert.equal(resolveTab("sto").tab, "sto");
 });
 
-test("di BRI menu Nasabah menjadi Meja Analis (tujuan sama); menu SiapKPR tetap Nasabah", () => {
+test("di BRI ada menu Meja Analis sebelum Nasabah; Nasabah tetap Nasabah", () => {
   const bri = briMenuGroups(ownMenuGroups).flatMap(([, i]) => i);
-  assert.equal(bri.find((x) => x.href === "/leads")?.label, "Meja Analis");
-  assert.equal(ownMenuGroups.flatMap(([, i]) => i).find((x) => x.href === "/leads")?.label, "Nasabah");
+  assert.equal(bri.find((x) => x.href === "/operations/analis")?.label, "Meja Analis");
+  assert.ok(bri.findIndex((x) => x.href === "/operations/analis") < bri.findIndex((x) => x.href === "/leads"));
+  assert.equal(bri.find((x) => x.href === "/leads")?.label, "Nasabah");
+  assert.ok(!ownMenuGroups.flatMap(([, i]) => i).some((x) => x.href === "/operations/analis"));
+});
+
+test("antrian Meja Analis: tahap sebelum SP3K; setelah disetujui masuk Nasabah", () => {
+  assert.equal(inAnalisQueue({ stage: "persetujuan" }), true);
+  assert.equal(inAnalisQueue({ stage: "dokumen" }), true);
+  for (const s of ["rumah", "sp3k", "akad", "selesai", "ditolak"]) assert.equal(inAnalisQueue({ stage: s }), false, s);
+  assert.equal(inAnalisQueue(null), false);
 });
