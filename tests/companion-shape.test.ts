@@ -36,3 +36,10 @@ test("pesan suara: dibalas sopan meminta teks, admin diberi tahu, tidak ada tran
   assert.ok(store.actionRows.some((a) => /pesan suara/i.test(a.body ?? "")));
   assert.ok(store.actionRows.some((a) => a.kind === "escalation" && /suara/i.test(a.reason ?? "")));
 });
+
+test("daftar bernomor atau berpoin tidak dipotong jadi beberapa gelembung", () => {
+  const daftar = "Kabar baik, pengajuan bisa lanjut. Mohon lengkapi dokumen berikut:\n1. Kartu Keluarga\n2. KTP pasangan & buku nikah\n3. NPWP\n4. Slip gaji 3 bulan terakhir\n5. Rekening koran 6 bulan\n6. Surat keterangan kerja\n7. Kontak HRD (nama, email, telepon)\n\nKirim fotonya di chat ini, boleh sekaligus.";
+  assert.deepEqual(splitBubbles(daftar), [daftar]);
+  const poin = "Terima kasih sudah mengajukan. Dari hasil pengecekan, ada fasilitas yang menunggak.\n\nYang bisa Bapak lakukan:\n• Melunasi tunggakan dan meminta surat keterangan lunas\n• Menunggu status diperbarui\n\nPetugas kami juga akan menghubungi Bapak untuk membantu.";
+  assert.equal(splitBubbles(poin).length, 1);
+});

@@ -5,6 +5,8 @@
 export function splitBubbles(text: string, target = 200, max = 3): string[] {
   const body = text.trim();
   if (body.length <= target * 1.25) return [body];
+  // Daftar bernomor atau berpoin tidak boleh terpotong ("6." di satu gelembung, isinya di gelembung lain): satu gelembung utuh.
+  if (/^\s*(\d+[.)]|[•\-*])\s/m.test(body)) return [body];
   const sentences = body.split(/(?<=[.!?])\s+/).filter(Boolean);
   const out: string[] = [];
   let cur = "";
