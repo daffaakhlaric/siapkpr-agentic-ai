@@ -173,7 +173,7 @@ export async function portalSlikResult(store: AgentStore, p: Prospect, c: Custom
 }
 
 /* ---------- penghasilan dan dokumen (masuk ke profil dan tab Dokumen di sistem) ---------- */
-const docsText = () => `Kabar baik, pengajuan bisa lanjut. Mohon lengkapi dokumen berikut:\n${PORTAL_DOC_SLOTS.map((d, i) => `${i + 1}. ${d.label}`).join("\n")}\n\nKirim fotonya di chat ini satu per satu. Untuk kontak HRD, cukup ketik nama, email, dan teleponnya.`;
+const docsText = () => `Kabar baik, pengajuan bisa lanjut. Mohon lengkapi dokumen berikut:\n${PORTAL_DOC_SLOTS.map((d, i) => `${i + 1}. ${d.label}`).join("\n")}\n\nKirim fotonya di chat ini, boleh sekaligus (rekening koran dan slip gaji boleh per bulan). Untuk kontak HRD, cukup ketik nama, email, dan teleponnya.`;
 const missingSlots = (st: PortalState) => PORTAL_DOC_SLOTS.filter((d) => !st.docs?.[d.id]);
 const leftText = (st: PortalState) => missingSlots(st).map((d) => `• ${d.label}`).join("\n");
 
@@ -210,13 +210,31 @@ const slotFromWords = (t: string): string | null => {
 const whichText = () => `Berkas ini dokumen yang mana? Balas dengan nomornya:\n${PORTAL_DOC_SLOTS.map((d, i) => `${i + 1}. ${d.label}`).join("\n")}`;
 const HRD_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+62|62|0)\s*8[\d\s-]{7,}|\b0\d{1,3}[\s-]?\d{6,}/;
 
-async function afterDoc(store: AgentStore, p: Prospect, st: PortalState, now: Date, live: boolean, lead: string, key: string, label: string) {
-  if (!missingSlots(st).length) {
-    await store.saveProspect({ ...p, portal: { ...st, docs_done_at: now.toISOString() } });
-    return "answered" as const;
-  }
-  if (live) await say(store, lead, key, `${label} sudah saya terima. Masih kurang:\n${leftText(st)}`, now);
+/** Waktu tenang sebelum membalas: nasabah yang mengirim banyak berkas sekaligus dibalas sekali saja setelah berhenti. */
+const DOC_QUIET_MS = 45_000;
+/** Tandai ada berkas/teks dokumen baru; balasan ditunda sampai nasabah berhenti mengirim (lihat portalCycle). */
+async function touchDocs(store: AgentStore, p: Prospect, st: PortalState, now: Date) {
+  await store.saveProspect({ ...p, portal: { ...st, docs_touch_at: now.toISOString() } });
   return "answered" as const;
+}
+const docsSummary = (st: PortalState) => {
+  const got = PORTAL_DOC_SLOTS.filter((d) => st.docs?.[d.id] === "ada").map((d) => `• ${d.label}${(st.docs_count?.[d.id] ?? 0) > 1 ? ` (${st.docs_count![d.id]} file)` : ""}`);
+  const left = missingSlots(st);
+  const unknown = st.pending_file ? 1 + (st.queue?.length ?? 0) : 0;
+  return [
+    got.length ? `Berkas yang sudah saya terima:\n${got.join("\n")}` : "",
+    left.length ? `Masih kurang:\n${leftText(st)}` : "",
+    unknown ? `Ada ${unknown} berkas yang belum bisa saya kenali. ${unknown > 1 ? "Berkas pertama dokumen" : "Berkas ini dokumen"} yang mana? Balas dengan nomornya:\n${PORTAL_DOC_SLOTS.map((d, i) => `${i + 1}. ${d.label}`).join("\n")}` : "",
+  ].filter(Boolean).join("\n\n");
+};
+/** Setelah tenang: lengkap berarti lanjut ke pemeriksaan; kurang atau ada berkas tak dikenal berarti satu balasan ringkas. */
+async function flushDocs(store: AgentStore, p: Prospect, now: Date): Promise<Prospect> {
+  const st = p.portal!, lead = p.lead_id;
+  const touch = st.docs_touch_at ?? now.toISOString();
+  const next: Prospect = { ...p, portal: { ...st, docs_touch_at: undefined, ...(!missingSlots(st).length && !st.pending_file ? { docs_done_at: now.toISOString() } : {}) } };
+  await store.saveProspect(next);
+  if (!next.portal!.docs_done_at) await say(store, lead, `portal-docs-ack:${lead}:${touch}`, docsSummary(st), now);
+  return next;
 }
 
 /** Teks di tahap dokumen: nomor untuk berkas yang menunggu, kontak HRD, atau pasangan tidak ada. Selain itu hanya pengingat sisa dokumen (tidak jatuh ke alur SiapKPR). */
@@ -230,27 +248,28 @@ async function portalDocText(store: AgentStore, p: Prospect, c: Customer, msg: I
     const slotId = num ? PORTAL_DOC_SLOTS[+num[1] - 1].id : words!;
     const [next, ...rest] = st.queue ?? [];
     const st1: PortalState = { ...st, pending_file: next, queue: rest };
-    const res = await storeSlot(store, p, c, st1, slotId, st.pending_file, msg, now, live);
-    if (next && live) await say(store, lead, `portal-doc-which:${lead}:${next.path}`, whichText(), now);
-    return res;
+    const saved = await storeSlot(store, p, c, st1, slotId, st.pending_file, msg, now, live);
+    if (next) { if (live) await say(store, lead, `portal-doc-which:${lead}:${next.path}`, whichText(), now); return "answered" as const; }
+    await flushDocs(store, saved, now); // jawaban terakhir: langsung dibalas ringkasan atau lanjut
+    return "answered" as const;
   }
   const email = HRD_RE.test(text) && !/^\s*[1-7]\s*$/.test(text);
   if (email && !st.docs?.hrd) {
     await store.audit({ actor: "agen", lead_id: lead, action_id: null, kind: "portal_hrd", body: text.slice(0, 300), reason: null, result: "Kontak HRD diterima dari nasabah portal" });
     await put({ hrd: text.slice(0, 300), docs: { ...st.docs, hrd: "ada" } });
-    return afterDoc(store, p, st, now, live, lead, `portal-doc-hrd:${lead}:${msg.wa_id}`, "Kontak HRD");
+    return touchDocs(store, p, st, now);
   }
   if (/\b(belum menikah|lajang|single|tidak ada pasangan|belum nikah)\b/i.test(text) && !st.docs?.pasangan) {
     await put({ docs: { ...st.docs, pasangan: "lewati" } });
-    return afterDoc(store, p, st, now, live, lead, `portal-doc-skip:${lead}:${msg.wa_id}`, "Catatan belum menikah");
+    return touchDocs(store, p, st, now);
   }
-  if (live) await say(store, lead, `portal-doc-left:${lead}:${msg.wa_id}`, `Dokumen yang masih kurang:\n${leftText(st)}\n\nSilakan kirim di chat ini ya.`, now);
-  return "answered" as const;
+  return touchDocs(store, p, st, now); // teks lain: tidak dibalas satu per satu, ringkasan menyusul
 }
 
 async function storeSlot(store: AgentStore, p: Prospect, c: Customer, st0: PortalState, slotId: string, file: { path: string; name: string; bytes?: Uint8Array; mime?: string }, msg: Inbound, now: Date, live: boolean) {
   const lead = c.lead_id;
   const label = PORTAL_DOC_SLOTS.find((d) => d.id === slotId)!.label;
+  void msg; void live;
   const as = SAVE_AS[slotId];
   let bytes = file.bytes, mime = file.mime;
   if (!bytes) {
@@ -261,9 +280,10 @@ async function storeSlot(store: AgentStore, p: Prospect, c: Customer, st0: Porta
     const docId = await mapDocument(store, { leadId: lead, path: file.path, bytes, mime, name: file.name, kind: as.kind, owner: as.owner, periods: [], meta: {}, note: `Dikumpulkan lewat alur portal KPR BRI: ${label}.` }, now);
     if (!docId) await escalateToAdmin(store, { lead_id: lead, key: `portal-doc-fail:${lead}:${slotId}`, reason: `Berkas ${label} dari nasabah portal tersimpan tetapi gagal dipetakan ke tab Dokumen. Petakan manual.`, trigger: "Dokumen portal" }, now);
   }
-  const st = { ...st0, docs: { ...st0.docs, [slotId]: "ada" as const } };
-  await store.saveProspect({ ...p, portal: st });
-  return afterDoc(store, p, st, now, live, lead, `portal-doc:${lead}:${slotId}:${msg.wa_id}`, label);
+  const st = { ...st0, docs: { ...st0.docs, [slotId]: "ada" as const }, docs_count: { ...st0.docs_count, [slotId]: (st0.docs_count?.[slotId] ?? 0) + 1 }, docs_touch_at: now.toISOString() };
+  const saved = { ...p, portal: st };
+  await store.saveProspect(saved);
+  return saved;
 }
 
 /** Berkas (foto atau dokumen) di tahap dokumen: dikenali dari isi, keterangan, atau nomor; yang tidak jelas ditanyakan nomornya. */
@@ -283,7 +303,7 @@ export async function handlePortalFile(store: AgentStore, c: Customer, msg: Inbo
   let slot: string | null = null;
   const cap = /^\s*([1-7])\b/.exec(caption);
   if (cap) slot = PORTAL_DOC_SLOTS[+cap[1] - 1].id;
-  if (!slot) slot = slotFromWords(caption);
+  if (!slot) slot = slotFromWords(`${caption} ${name.replace(/\.[a-z0-9]+$/i, "").replace(/[_\-.]+/g, " ")}`);
   if (!slot) {
     const ev = await readEvidence(file.bytes, file.mime, name).catch(() => null);
     if (ev) {
@@ -299,12 +319,11 @@ export async function handlePortalFile(store: AgentStore, c: Customer, msg: Inbo
   }
   if (!slot) {
     // Satu pertanyaan sekali: berkas lain yang belum dikenali antre diam-diam, ditanyakan setelah jawaban.
-    if (st.pending_file) { await store.saveProspect({ ...p, portal: { ...st, queue: [...(st.queue ?? []), { path: saved.path, name }] } }); return "answered"; }
-    await store.saveProspect({ ...p, portal: { ...st, pending_file: { path: saved.path, name } } });
-    if (live) await say(store, lead, `portal-doc-which:${lead}:${saved.path}`, whichText(), now);
-    return "answered";
+    const q = st.pending_file ? { ...st, queue: [...(st.queue ?? []), { path: saved.path, name }] } : { ...st, pending_file: { path: saved.path, name } };
+    return touchDocs(store, p, q, now); // ditanyakan sekali di ringkasan setelah nasabah berhenti mengirim
   }
-  return storeSlot(store, p, c, st, slot, { path: saved.path, name, bytes: file.bytes, mime: file.mime }, msg, now, live);
+  await storeSlot(store, p, c, st, slot, { path: saved.path, name, bytes: file.bytes, mime: file.mime }, msg, now, live);
+  return "answered";
 }
 
 /* ---------- RAC, skor, dan persetujuan ---------- */
@@ -362,11 +381,14 @@ export async function portalCycle(store: AgentStore, now: Date) {
   if (!s.enabled) return 0;
   let n = 0;
   const [prospects, customers] = await Promise.all([store.prospects(), store.customers()]);
-  for (const p of prospects.filter((x) => x.portal && x.status === "aktif")) {
-    const st = p.portal!, lead = p.lead_id;
+  for (const p0 of prospects.filter((x) => x.portal && x.status === "aktif")) {
+    let p = p0;
+    const lead = p.lead_id;
     const c = customers.find((x) => x.lead_id === lead);
     const consent = await store.consent(lead);
     if (!c || !consent?.opted_in_at || consent.opted_out_at || consent.paused) continue;
+    if (p.portal!.stage === "dokumen" && p.portal!.docs_touch_at && !p.portal!.closed && now.getTime() - Date.parse(p.portal!.docs_touch_at) >= DOC_QUIET_MS) p = await flushDocs(store, p, now);
+    const st = p.portal!;
     if (st.stage === "dokumen" && st.docs_done_at && !st.closed) {
       const a = await assessPortal(store, c, p, now, true);
       const who = await portalWho(store, lead, c.name);

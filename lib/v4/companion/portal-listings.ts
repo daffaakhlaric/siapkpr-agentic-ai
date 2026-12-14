@@ -94,6 +94,9 @@ export type PortalState = {
   pending_file?: { path: string; name: string };
   /** Berkas berikutnya yang belum dikenali; ditanyakan satu per satu setelah berkas yang menunggu dijawab. */
   queue?: { path: string; name: string }[];
+  /** Jumlah berkas per dokumen (rekening koran dan slip gaji bisa banyak file) dan waktu berkas terakhir masuk; balasan dikirim sekali setelah nasabah berhenti mengirim. */
+  docs_count?: Record<string, number>;
+  docs_touch_at?: string;
   docs_done_at?: string;
 };
 

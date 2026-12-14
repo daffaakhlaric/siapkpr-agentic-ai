@@ -102,41 +102,49 @@ test("siklus minta KTP bawaan tidak menyerobot prospek portal; KTP diminta lewat
 const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
 const file = (caption: string) => ({ ...msg(caption), image: { bytes: png, mime: "image/png" } });
 
-test("kumpul dokumen: keterangan kata dikenali, berkas tak dikenal antre dan hanya satu pertanyaan sekali", async () => {
+test("kumpul dokumen: banyak berkas sekaligus dibalas sekali setelah tenang; nama berkas dikenali; banyak file per dokumen", async () => {
   const { store, t, tick, flush } = await world();
   store.agentActor = { id: "agent-user", role: "finance" };
   await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
-  const l = await lead(store);
   await handleInbound(store, msg("AJUKAN"), tick(), {});
   const p0 = (await store.prospects())[0];
   await store.saveProspect({ ...p0, portal: { ...p0.portal!, stage: "dokumen" as const, income: 30_000_000 } });
-  // keterangan kata tanpa nomor langsung dikenali
-  await handleInbound(store, file("KTP Pasangan"), tick(), {});
-  await handleInbound(store, file("ini rekening koran saya"), tick(), {});
+  const named = (name: string) => ({ ...msg(""), document: { bytes: png, mime: "application/pdf", name } });
   await flush();
-  let st = (await store.prospects())[0].portal!;
-  assert.equal(st.docs?.pasangan, "ada");
-  assert.equal(st.docs?.rekening, "ada");
-  assert.ok(!t.sent.some((m) => /dokumen yang mana/.test(m.text)));
-  // empat berkas tak dikenal beruntun: hanya satu pertanyaan, sisanya antre
-  for (let i = 0; i < 4; i++) await handleInbound(store, file(""), tick(), {});
+  const base = tick().getTime();
+  const sentBefore = t.sent.length;
+  // kiriman beruntun (selisih beberapa detik): tidak ada balasan satu per satu
+  const at0 = (sec: number) => new Date(base + sec * 1000);
+  await handleInbound(store, file("KTP Pasangan"), at0(0), {});
+  await handleInbound(store, named("01_KK.pdf"), at0(3), {});
+  for (const m of ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun"]) await handleInbound(store, named(`Rekening_Koran_${m}.pdf`), at0(6), {});
+  for (const m of ["Slip_Gaji_Jan", "Slip_Gaji_Feb"]) await handleInbound(store, named(`${m}.pdf`), at0(9), {});
+  await handleInbound(store, file(""), at0(12), {});
+  await handleInbound(store, file(""), at0(15), {});
+  await portalCycle(store, at0(30)); // belum tenang: masih menunggu
   await flush();
-  assert.equal(t.sent.filter((m) => /dokumen yang mana/.test(m.text)).length, 1);
-  // balasan kata untuk berkas yang menunggu, lalu pertanyaan berikutnya muncul satu per satu
-  await handleInbound(store, msg("ini kartu keluarga"), tick(), {});
+  assert.equal(t.sent.length, sentBefore, "belum ada balasan selama nasabah masih mengirim");
+  await portalCycle(store, at0(15 + 46)); // sudah tenang
   await flush();
-  st = (await store.prospects())[0].portal!;
-  assert.equal(st.docs?.kk, "ada");
-  assert.equal(t.sent.filter((m) => /dokumen yang mana/.test(m.text)).length, 2);
-  await handleInbound(store, msg("3"), tick(), {});
-  await handleInbound(store, msg("4"), tick(), {});
-  await handleInbound(store, msg("6"), tick(), {});
+  const reply = t.sent.slice(sentBefore);
+  assert.equal(reply.length, 1, "satu balasan untuk semua kiriman");
+  assert.match(reply[0].text, /Berkas yang sudah saya terima:\n• Kartu Keluarga\n• KTP pasangan & buku nikah\n• Slip gaji 3 bulan terakhir \(2 file\)\n• Rekening koran 6 bulan \(6 file\)/);
+  assert.match(reply[0].text, /Masih kurang:\n• NPWP\n• Surat keterangan kerja\n• Kontak HRD/);
+  assert.match(reply[0].text, /Ada 2 berkas yang belum bisa saya kenali\. Berkas pertama dokumen yang mana\?/);
+  // dijawab satu per satu: berkas berikutnya ditanyakan, lalu ringkasan terakhir
+  await handleInbound(store, msg("3"), at0(130), {});
   await flush();
-  st = (await store.prospects())[0].portal!;
-  assert.deepEqual([st.docs?.npwp, st.docs?.slip, st.docs?.skk, st.pending_file, st.queue?.length], ["ada", "ada", "ada", undefined, 0]);
-  await handleInbound(store, msg("Budi, hrd@perusahaan.co.id, 081234567890"), tick(), {});
-  assert.ok((await store.prospects())[0].portal?.docs_done_at);
-  void l;
+  assert.match(t.sent.at(-1)!.text, /Berkas ini dokumen yang mana\?/);
+  await handleInbound(store, msg("6"), at0(140), {});
+  await flush();
+  assert.match(t.sent.at(-1)!.text, /Masih kurang:\n• Kontak HRD/);
+  // lengkap: tidak ada ringkasan lagi, langsung pemeriksaan
+  await handleInbound(store, msg("Budi, hrd@perusahaan.co.id, 081234567890"), at0(150), {});
+  const n0 = t.sent.length;
+  assert.equal(await portalCycle(store, at0(150 + 46)), 1);
+  await flush();
+  assert.match(t.sent.slice(n0).map((m) => m.text).join("|"), /sudah lengkap dan terverifikasi/);
+  assert.equal((await store.prospects())[0].portal?.stage, "persetujuan");
 });
 
 test("admin bank bisa setujui KPR langsung dari tahap dokumen: SP3K terkirim; tahap lain ditolak", async () => {
@@ -187,8 +195,9 @@ test("SLIK nyata Kol 1: pertanyaan penghasilan, tujuh dokumen masuk sistem, RAC 
   assert.match(t.sent[t0].text, /^Kabar baik, pengajuan bisa lanjut\. Mohon lengkapi dokumen berikut:\n1\. Kartu Keluarga\n2\. KTP pasangan & buku nikah\n3\. NPWP\n4\. Slip gaji 3 bulan terakhir\n5\. Rekening koran 6 bulan\n6\. Surat keterangan kerja\n7\. Kontak HRD \(nama, email, telepon\)/);
   // berkas tanpa keterangan yang tidak dikenali: ditanya nomornya
   await handleInbound(store, file(""), tick(), {});
+  await portalCycle(store, tick());
   await flush();
-  assert.match(t.sent.at(-1)!.text, /Berkas ini dokumen yang mana\?/);
+  assert.match(t.sent.at(-1)!.text, /Ada 1 berkas yang belum bisa saya kenali\. Berkas ini dokumen yang mana\? Balas dengan nomornya:/);
   await handleInbound(store, msg("1"), tick(), {});
   assert.equal((await store.prospects())[0].portal?.docs?.kk, "ada");
   // sisanya lewat keterangan nomor; pasangan boleh dilewati; kontak HRD lewat teks
