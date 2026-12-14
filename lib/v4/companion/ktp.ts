@@ -160,13 +160,19 @@ export async function ktpPipeline(store: AgentStore, now: Date, bi?: BiRunner) {
     return;
   }
   const settings = await store.settings();
-  const prospects = new Set((await store.prospects()).map((p) => p.lead_id));
+  const allProspects = await store.prospects();
+  const prospects = new Set(allProspects.map((p) => p.lead_id));
+  const portalLeads = new Set(allProspects.filter((p) => p.portal).map((p) => p.lead_id));
   const customers = await store.customers();
   for (const a of (await store.actions()).filter((x) => x.kind === ("ktp_job" as AgentAction["kind"]))) {
     if (!settings.slikNoticeApproved && !(a.lead_id && prospects.has(a.lead_id))) continue;
     const d = jobData(a), c = customers.find((x) => x.lead_id === a.lead_id);
     if (!c || !a.lead_id) continue;
-    const fail = async (why: string, step: JobStep = "failed") => { await setJob(store, a, { step }, why); await escalateToAdmin(store, { lead_id: a.lead_id!, key: `ktp-${step}:${a.id}:${d.step}`, reason: why, trigger: "Jalur KTP berhenti" }, now); };
+    const fail = async (why: string, step: JobStep = "failed") => {
+      await setJob(store, a, { step }, why);
+      // Prospek portal sudah diberi tahu "sedang diperiksa"; jangan dibiarkan menunggu tanpa kabar bila pemeriksaan berhenti.
+      if (portalLeads.has(a.lead_id!) && d.step !== "received") await reply(store, a.lead_id!, "reply_prospect_status", { status: "Kak, pemeriksaan riwayat kredit Kakak perlu ditinjau tim kami dulu, jadi belum bisa selesai otomatis. Tim kami akan menghubungi Kakak lewat WhatsApp ini secepatnya." }, `ktp-halt:${a.id}`, now);
+      await escalateToAdmin(store, { lead_id: a.lead_id!, key: `ktp-${step}:${a.id}:${d.step}`, reason: why, trigger: "Jalur KTP berhenti" }, now); };
     try {
       if (d.step === "received") {
         // Persetujuan dicatat sebelum data kredit disentuh; bukti: id/hash pemberitahuan, id pesan KTP, kedua waktu.

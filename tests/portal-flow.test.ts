@@ -1,7 +1,7 @@
 // Alur KPR dari portal rumah (demo Bank BRI): masuk lewat kode rumah, ajukan, SLIK Kol 1 atau Kol 5 dari hasil nyata, RAC, persetujuan, SP3K, akad.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dispatch, handleInbound } from "../lib/v4/agent/engine";
+import { dispatch, handleInbound, plan } from "../lib/v4/agent/engine";
 import { MemoryStore } from "../lib/v4/agent/store";
 import { MockTransport } from "../lib/v4/agent/transport";
 import { listingFromText, simulate } from "../lib/v4/companion/portal-listings";
@@ -147,4 +147,29 @@ test("DP dan tenor dari pesan portal dipakai di simulasi; sapaan tanpa nama tida
   assert.ok(sim.includes(Math.round(s.promoInstallment).toLocaleString("id-ID")));
   assert.equal((await store.prospects())[0].portal?.dp, 20);
   assert.doesNotMatch(t.sent.map((m) => m.text).join("\n"), /Kak Kak/);
+});
+
+test("pemeriksaan KTP prospek portal berhenti (BI gagal): nasabah diberi kabar jujur, bukan dibiarkan menunggu", async () => {
+  const { store, t, tick, flush } = await world();
+  store.settingsValue = { ...store.settingsValue, slikNoticeApproved: true, autoBi: { enabled: true, perDay: 5, perMonth: 50 } } as never;
+  await handlePortalEntry(store, msg("kode KI-0181"), tick());
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  await flush();
+  const calls: string[] = [];
+  const bi = {
+    async upload() { calls.push("upload"); return { runId: "run1", name: "BUDI SANTOSO", dob: "1990-05-20", nik4: "0001" }; },
+    async confirm() { calls.push("confirm"); },
+    async check() { calls.push("check"); return { status: "failed" as const, message: "OCR belum dikonfirmasi" }; },
+    async runs() { return []; },
+    async recordConsent() { calls.push("consent"); },
+  };
+  await handleInbound(store, { ...msg(""), image: { bytes: new Uint8Array([1, 2, 3]), mime: "image/jpeg" } }, tick(), {});
+  await plan(store, tick(), { bi } as never);
+  await handleInbound(store, msg("YA"), tick(), {});
+  await plan(store, tick(), { bi } as never);
+  await plan(store, tick(), { bi } as never);
+  await flush();
+  assert.deepEqual(calls.filter((c) => c === "check"), ["check"]);
+  assert.ok(t.sent.some((m) => /perlu ditinjau tim kami/.test(m.text ?? "")), "nasabah diberi tahu pemeriksaan butuh tinjauan tim");
+  assert.equal(t.sent.filter((m) => /perlu ditinjau tim kami/.test(m.text ?? "")).length, 1, "hanya sekali");
 });

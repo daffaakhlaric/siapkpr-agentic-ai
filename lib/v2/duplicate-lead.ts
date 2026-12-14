@@ -18,7 +18,9 @@ export async function ownedExternal(c: Context, externalId: string) {
 }
 export /** Salin lead yang sudah ada di SkorPintar ke SiapKPR (tab "Dari SkorPintar" dan pencarian NIK ganda). */
 async function importProviderLead(c: any, externalId: string): Promise<{ id: string; lifecycle_status: string | null }> {
-  if (await sharedProvider(c)) await ownedExternal(c, externalId);
+  // Pengecualian demo: organisasi portal (WA_PORTAL_ORG_ID, mis. Bank BRI) memakai akun SkorPintar bersama dan boleh menyalin lead lama dengan NIK yang sama.
+  // Organisasi lain tetap dilarang mengimpor lead milik organisasi lain.
+  if ((await sharedProvider(c)) && !(process.env.WA_PORTAL_ORG_ID && process.env.WA_PORTAL_ORG_ID.trim() === c.org)) await ownedExternal(c, externalId);
   const provider = await connector(c),
     remote = (await provider.detail(externalId)).data.lead;
   const profile = z
