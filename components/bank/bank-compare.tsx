@@ -2,9 +2,9 @@
 // Layar periksa dokumen yang sederhana: dokumen asli di kiri, satu tabel hasil baca di kanan, satu keputusan di bawah.
 // "Data sesuai" menjalankan urutan aksi engine yang sudah ada: simpan koreksi (bila ada), konfirmasi hasil baca,
 // ajukan, lalu verifikasi (bila peran verifikator). Semua langkah tetap tercatat di riwayat dokumen.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, X } from "lucide-react";
+import { ExternalLink, Maximize2, X } from "lucide-react";
 import { api } from "@/lib/v2/client";
 import type { State } from "@/lib/v4/engine";
 import { bankStatementAssessment, statementRows, transactionCategories } from "@/lib/v4/bank-statements";
@@ -60,16 +60,18 @@ export function ComparePanel({ leadId, doc, state, act, role, onClose }: { leadI
   const dirty = keys.some((k) => (form[k] ?? null) !== ((doc.metadata as any)[k] ?? null));
   const st = documentStatus(doc, today());
   const canWrite = role !== "auditor" && !["verified", "superseded"].includes(st);
+  const viewer = useRef<HTMLDivElement>(null);
   const isImage = /\.(png|jpe?g)$/i.test(doc.name);
   const [label, tone] = statusText[st] || [st, "grey"];
   return (
     <Card title={`Periksa ${documentTitles[doc.kind] || doc.kind}`} sub={`${doc.owner === "borrower" ? "Debitur" : "Pasangan"} · ${doc.name}`} action={<span style={{ display: "flex", gap: 8, alignItems: "center" }}><Badge tone={tone}>{label}</Badge><Button variant="ghost" size="sm" onClick={onClose}><X size={14} /> Tutup</Button></span>}>
       <div className="bk-compare">
-        <div className="bk-compare-doc">
+        <div className="bk-compare-doc" ref={viewer}>
           {url.data?.url ? (
             <>
               {isImage ? <img src={url.data.url} alt={`Dokumen asli ${doc.name}`} /> : <iframe src={url.data.url} title={`Dokumen asli ${doc.name}`} />}
               <a className="bk-sub" href={url.data.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={12} /> Buka di tab baru</a>
+              <button type="button" className="bk-sub" onClick={() => viewer.current?.requestFullscreen?.().catch(() => null)} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", display: "inline-flex", gap: 4, alignItems: "center", color: "inherit", font: "inherit" }}><Maximize2 size={12} /> Layar penuh</button>
             </>
           ) : url.isError ? <Notice tone="error">Dokumen asli gagal dibuka.</Notice> : <span className="bk-sub">Memuat dokumen asli…</span>}
         </div>

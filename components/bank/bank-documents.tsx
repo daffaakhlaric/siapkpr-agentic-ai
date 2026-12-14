@@ -277,7 +277,14 @@ export function DocumentManager({ leadId, state, role, act, readErrors: shared }
       {docs.length === 0 ? (
         <Empty title="Belum ada dokumen" />
       ) : (
-        <div className="bk-docsplit">
+        <div className={"bk-docsplit" + (compareDoc ? " reviewing" : "")}>
+          {compareDoc && (() => { const i = docs.findIndex((d) => d.id === compareDoc.id); return (
+            <div className="bk-docsplit-bar">
+              <Button size="sm" variant="secondary" onClick={() => setCompare(null)}>← Semua dokumen</Button>
+              <Button size="sm" variant="secondary" disabled={i <= 0} onClick={() => setCompare(docs[i - 1].id)}>‹ Sebelumnya</Button>
+              <Button size="sm" variant="secondary" disabled={i < 0 || i >= docs.length - 1} onClick={() => setCompare(docs[i + 1].id)}>Berikutnya ›</Button>
+              <span className="bk-sub">Dokumen {i + 1} dari {docs.length} · dokumen asli ditampilkan lebar di kiri, hasil baca di kanan</span>
+            </div>); })()}
           <div className="bk-docsplit-list bk-table-wrap">
             <table className="bk-table bk-check-table">
               <thead><tr><th>Dokumen</th><th>Hasil baca / status</th><th /></tr></thead>

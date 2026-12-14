@@ -563,9 +563,11 @@ select.bk-input { appearance: auto; }
 .bk-money > .bk-input { padding-left: 38px; }
 
 /* Layar banding dokumen: asli kiri, hasil baca kanan */
-.bk-compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+.bk-compare { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .bk-compare-doc { display: grid; gap: 6px; position: sticky; top: 12px; }
-.bk-compare-doc iframe, .bk-compare-doc img { width: 100%; height: 720px; border: 1px solid var(--bk-line); border-radius: 12px; background: #f5f8ff; object-fit: contain; }
+.bk-compare-doc iframe, .bk-compare-doc img { width: 100%; height: max(720px, calc(100vh - 120px)); border: 1px solid var(--bk-line); border-radius: 12px; background: #f5f8ff; object-fit: contain; }
+.bk-compare-doc:fullscreen { background: #fff; padding: 12px; }
+.bk-compare-doc:fullscreen iframe, .bk-compare-doc:fullscreen img { height: calc(100vh - 56px); }
 .bk-compare-doc a { display: inline-flex; gap: 4px; align-items: center; }
 .bk-compare-data { min-width: 0; }
 @media (max-width: 1100px) { .bk-compare { grid-template-columns: 1fr; } .bk-compare-doc { position: static; } .bk-compare-doc iframe, .bk-compare-doc img { height: 480px; } }
@@ -890,5 +892,9 @@ button.bk-rep-chip { cursor: pointer; }
 .bk-docsplit-list .bk-table td small { display: block; }
 .bk-docsplit-list .bk-table td .bk-badge + .bk-badge, .bk-docsplit-list .bk-table td span + span { margin-top: 4px; }
 .bk-docsplit-view { min-width: 0; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.bk-docsplit.reviewing { grid-template-columns: minmax(0, 1fr); }
+.bk-docsplit.reviewing .bk-docsplit-list { display: none; }
+.bk-docsplit.reviewing .bk-docsplit-view { position: static; max-height: none; overflow: visible; }
+.bk-docsplit-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bk-docsplit-empty { border: 1px dashed var(--bk-line, #d5dbe1); border-radius: 12px; padding: 32px 16px; text-align: center; color: #6b7785; }
 @media (max-width: 1100px) { .bk-docsplit { grid-template-columns: 1fr; } .bk-docsplit-view { position: static; max-height: none; } }
