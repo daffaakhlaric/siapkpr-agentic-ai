@@ -518,6 +518,7 @@ export async function portalSp3kAttachment(store: AgentStore, leadId: string, no
     ["Penghasilan bersih", Number(person.salary) > 0 ? rp(Number(person.salary)) : st.income ? rp(st.income) : ""],
     ["No. WhatsApp", pick(detail?.phone)],
   ] as [string, string][]).filter(([, v]) => v);
+  const notary = Math.round((s.loan * 0.0125) / 100000) * 100000;
   const { portalSp3kPdf } = await import("../portal-sp3k-pdf");
   const bytes = await portalSp3kPdf({
     debtor, scoreLine: a ? `Skor kredit ${a.score} / 1000  ·  RAC ${a.checks.filter((x) => x.ok).length}/${a.checks.length} terpenuhi${a.dbr === null || a.dbrStress === null ? "" : `  ·  DBR ${(a.dbr * 100).toFixed(1).replace(".", ",")}% (stress ${(a.dbrStress * 100).toFixed(1).replace(".", ",")}%)`}` : undefined,
@@ -525,6 +526,10 @@ export async function portalSp3kAttachment(store: AgentStore, leadId: string, no
     name: c?.name && !/^(draf|draft|prospek\b)/i.test(c.name.trim()) ? c.name : "Debitur", product: "KPR Non Subsidi", object: `${l.name}, ${l.cluster}`, developer: l.developer,
     price: rp(s.price), loan: rp(s.loan), tenor: `${s.tenor} tahun`, rate: "4,75% fix 3 tahun, lalu floating", installment: rp(s.promoInstallment),
     provision: "Rp 0 (promo)", admin: rp(SIM.adminFee), insurance: rp(Math.round((s.loan * SIM.insuranceRate) / 1000) * 1000),
+    appNo: st.app_no ?? undefined, appDate: st.started_at ? fmt(new Date(st.started_at)) : undefined,
+    dp: rp(s.dp), dpPct: `${Math.round(s.dpPercent)}%`, ltv: `${Math.round(100 - s.dpPercent)}%`, unitSpec: `LB ${l.lb} m2 · LT ${l.lt} m2`, floatInstallment: rp(s.floatInstallment),
+    fees: [["Biaya provisi", "Rp 0", "promo portal"], ["Biaya administrasi", rp(SIM.adminFee)], ["Premi asuransi jiwa (perkiraan)", rp(Math.round((s.loan * 0.003) / 1000) * 1000), "0,30% x plafon"], ["Premi asuransi kebakaran (perkiraan)", rp(Math.round((s.loan * 0.0015) / 1000) * 1000), "0,15% x plafon"], ["Notaris, APHT & balik nama (perkiraan)", rp(notary), "1,25% x plafon"], ["Bea meterai", rp(30000), "3 lembar"]],
+    feesTotal: rp(SIM.adminFee + Math.round((s.loan * 0.003) / 1000) * 1000 + Math.round((s.loan * 0.0015) / 1000) * 1000 + notary + 30000),
   });
   return { bytes, name: `SP3K-${st.app_no ?? "KPR"}.pdf` };
 }
