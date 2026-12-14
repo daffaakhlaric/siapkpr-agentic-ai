@@ -54,6 +54,8 @@ export async function askForKtp(store: AgentStore, c: Customer, now: Date) {
   // KTP sudah diterima atau sudah ada sebagai dokumen: tidak diminta lagi.
   if (await job(store, c.lead_id)) return false;
   if ((c.state?.financial_documents ?? []).some((d) => d.kind === ("ktp" as never) && d.status !== "superseded")) return false;
+  // Prospek dari portal meminta KTP lewat alur portalnya sendiri (setelah AJUKAN, kunci pesan sama); siklus ini jangan menyerobot lebih dulu.
+  if ((await store.prospects()).some((p) => p.lead_id === c.lead_id && p.portal)) return false;
   const draft = await draftMessage(store, "ktp_notice", { nama: firstName(c.name) });
   const row = await queueMessage(store, { lead_id: c.lead_id, kind: "ktp_notice" as NewAction["kind"], trigger: "Minta KTP untuk SLIK", dedupe_key: noticeKey(c.lead_id), status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: {}, recipient: "customer", reply: false, not_after: wibDate(new Date(now.getTime() + 3 * DAY)) }, now);
   return !!row;

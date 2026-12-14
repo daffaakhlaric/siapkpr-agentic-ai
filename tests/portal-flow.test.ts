@@ -7,6 +7,7 @@ import { MockTransport } from "../lib/v4/agent/transport";
 import { listingFromText, simulate } from "../lib/v4/companion/portal-listings";
 import { decidePortalApproval, handlePortalEntry, portalCycle } from "../lib/v4/companion/portal-flow";
 import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
+import { askKtpCycle } from "../lib/v4/companion/ktp";
 import { defaultDocumentPolicy, expectedMonths } from "../lib/v4/financial-documents";
 
 const at = (s: string) => new Date(s + "+07:00");
@@ -78,6 +79,18 @@ test("SLIK nyata Kol 5: resume dan PDF tetap terkirim, pengajuan ditutup sopan, 
   assert.ok(p.declined_at);
   assert.ok(store.actionRows.some((a) => a.dedupe_key === `portal-closed:${l}` && a.recipient === "admin"));
   assert.equal(await portalCycle(store, tick()), 0);
+});
+
+test("siklus minta KTP bawaan tidak menyerobot prospek portal; KTP diminta lewat alur portal setelah AJUKAN", async () => {
+  const { store, tick } = await world();
+  store.settingsValue = { ...store.settingsValue, slikNoticeApproved: true } as never;
+  await handlePortalEntry(store, msg("kode KI-0181"), tick());
+  const l = await lead(store);
+  await askKtpCycle(store, tick());
+  assert.equal(store.actionRows.some((a) => a.dedupe_key === `ktp-notice:${l}`), false, "belum AJUKAN: tidak ada permintaan KTP umum");
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  const notice = store.actionRows.find((a) => a.dedupe_key === `ktp-notice:${l}`);
+  assert.match(notice?.body ?? "", /Aplikasi KPR \*KPR-\d{4}-\d{4}\*/);
 });
 
 test("SLIK nyata Kol 1: lanjut; setelah profil dan dokumen lengkap RAC dan skor dikirim, admin memutuskan, SP3K PDF, setuju, pilih akad", async () => {
