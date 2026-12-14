@@ -5,6 +5,7 @@
 import { ageOn } from "../simple-rac";
 import { initialEnrichment } from "../enrichment";
 import { jakartaDate, sourceDob } from "../birth-date";
+import { ktpAddress, ocrFieldsFor } from "../prefill";
 import { facilities } from "../bank-detail";
 import { indicativeSlikScore } from "../slik-indicative";
 import { normalizePhone } from "../agent/inbound";
@@ -265,8 +266,29 @@ export async function portalSp3kAttachment(store: AgentStore, leadId: string, no
   const l = listingByCode(st.code) ?? LISTINGS[0];
   const s = simulate(l.price);
   const fmt = (d: Date) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "long", year: "numeric" }).format(d);
+  const detail = (await store.snapshot(leadId, "detail").catch(() => null)) as Record<string, any> | null;
+  const ocr = ocrFieldsFor(await store.snapshot(leadId, "ocr").catch(() => null), "borrower") ?? {};
+  const ktp: Record<string, any> = { ...ocr, ...(detail?.id_card_extract ?? {}) };
+  const pick = (...v: unknown[]) => v.map((x) => (typeof x === "string" ? x.trim() : "")).find(Boolean) || "";
+  const dobIso = sourceDob(detail, wibDate(now));
+  const pob = pick(ktp.place_of_birth, ktp.tempat_lahir, ktp.birth_place);
+  const ttl = [pob, dobIso ? fmt(new Date(dobIso + "T00:00:00+07:00")) : ""].filter(Boolean).join(", ");
+  let person: Record<string, any> = {};
+  try { person = (c?.state ? initialEnrichment(c.state).borrower : {}) as Record<string, any>; } catch { person = {}; }
+  const a = c ? await assessPortal(store, c, p, now, true).catch(() => null) : null;
+  const nik = pick(ktp.nik);
+  const debtor: [string, string][] = ([
+    ["NIK", nik ? nik.slice(0, 6) + "******" + nik.slice(-4) : ""],
+    ["Tempat, tanggal lahir", ttl],
+    ["Alamat sesuai KTP", ktpAddress(ktp)],
+    ["Pekerjaan", pick(person.employment, ktp.occupation, ktp.pekerjaan)],
+    ["Perusahaan", pick(person.employer)],
+    ["Penghasilan bersih", Number(person.salary) > 0 ? rp(Number(person.salary)) : ""],
+    ["No. WhatsApp", pick(detail?.phone)],
+  ] as [string, string][]).filter(([, v]) => v);
   const { portalSp3kPdf } = await import("../portal-sp3k-pdf");
   const bytes = await portalSp3kPdf({
+    debtor, scoreLine: a ? `Skor kredit ${a.score} / 1000  ·  RAC ${a.checks.filter((x) => x.ok).length}/${a.checks.length} terpenuhi${a.dbr === null ? "" : `  ·  DBR ${(a.dbr * 100).toFixed(1).replace(".", ",")}%`}` : undefined,
     number: `SP3K/${st.app_no ?? "KPR"}/${wibDate(now).slice(0, 4)}`, date: fmt(now), validUntil: fmt(new Date(now.getTime() + 30 * DAY)),
     name: c?.name && !/^(draf|draft|prospek\b)/i.test(c.name.trim()) ? c.name : "Debitur", product: "KPR Non Subsidi", object: `${l.name}, ${l.cluster}`, developer: l.developer,
     price: rp(s.price), loan: rp(s.loan), tenor: `${s.tenor} tahun`, rate: "4,75% fix 3 tahun, lalu floating", installment: rp(s.promoInstallment),
