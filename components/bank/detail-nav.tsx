@@ -16,8 +16,9 @@ function arrows(e: React.KeyboardEvent<HTMLElement>) {
   items[to].focus();
 }
 
-export function DetailNav({ leadId, tab, state, onTab }: { leadId: string; tab: string; state: State | null; onTab: (t: string) => void }) {
-  const current = resolveTab(tab);
+import type { Group } from "@/lib/v4/detail-nav";
+export function DetailNav({ leadId, tab, state, onTab, groups = detailGroups }: { leadId: string; tab: string; state: State | null; onTab: (t: string) => void; groups?: Group[] }) {
+  const current = resolveTab(tab, groups);
   const badges = groupBadges(state, today());
   const subs = groupTabs(current.group, state, current.tab);
   const key = (group: string) => `siapkpr-tab:${leadId}:${group}`;
@@ -38,7 +39,7 @@ export function DetailNav({ leadId, tab, state, onTab }: { leadId: string; tab: 
   };
   /** Sub-tab terakhir di grup itu pada sesi ini, atau yang pertama. */
   const openGroup = (id: string) => {
-    const group = detailGroups.find((g) => g.id === id)!;
+    const group = groups.find((g) => g.id === id)!;
     if (group.id === current.group.id) return;
     let last: string | null = null;
     try { last = sessionStorage.getItem(key(id)); } catch {}
@@ -50,7 +51,7 @@ export function DetailNav({ leadId, tab, state, onTab }: { leadId: string; tab: 
   return (
     <div className="bk-dnav bk-noprint" ref={nav}>
       <div className="bk-dnav-groups" role="tablist" aria-label="Bagian detail nasabah" onKeyDown={arrows}>
-        {detailGroups.map((g) => {
+        {groups.map((g) => {
           const on = g.id === current.group.id;
           const badge = badges[g.id];
           return (

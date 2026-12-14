@@ -33,7 +33,10 @@ import { DebtTab, RescoreTab, SavingTab } from "./program-tabs";
 import { StoTab } from "./sto-tab";
 import { ConversationTab } from "./agent-pages";
 import { isInternal } from "@/lib/v2/portal";
-import { movedTabs, resolveTab } from "@/lib/v4/detail-nav";
+import { detailGroups, movedTabs, resolveTab } from "@/lib/v4/detail-nav";
+import { briDetailGroups } from "@/lib/v4/bri-ui";
+import { useBri } from "./bri-context";
+import { BriOverview } from "./bri-overview";
 import { DetailNav } from "./detail-nav";
 import { OwnLeadHeader } from "./detail-header";
 import { wizardHref } from "@/lib/v4/navigation";
@@ -72,9 +75,12 @@ const avg = (v: (number | null | undefined)[]) => { const k = v.filter((x): x is
 
 export function BankLeadDetail({ id, lead, state, source, projectName, canWrite, role, act, tab, onTab, internal }: { id: string; lead: any; state: State; source: any; projectName?: string | null; canWrite: boolean; role: string; act: Act; tab: string; onTab: (t: string) => void; internal?: (section: InternalSection) => React.ReactNode }) {
   const own = isInternal(role) && !!internal;
+  // Demo BRI: tanpa grup Program dan sub-tab Rescore; tab itu dibuka sebagai Ringkasan.
+  const bri = useBri() && own;
+  const groups = bri ? briDetailGroups(detailGroups) : detailGroups;
   const moved = own ? movedTabs[tab] : undefined;
   // Admin: tab lama yang digabung dibuka sebagai sub-tab penggantinya.
-  const view = own ? resolveTab(tab).tab : tab;
+  const view = own ? resolveTab(tab, groups).tab : tab;
   const section = own ? internalTabs.find(([k]) => k === view)?.[2] : undefined;
   useEffect(() => {
     if (!moved) return;
@@ -153,7 +159,7 @@ export function BankLeadDetail({ id, lead, state, source, projectName, canWrite,
         </section>
         <div className="bk-dnav-wrap">
           {own ? (
-            <DetailNav leadId={id} tab={view} state={state} onTab={onTab} />
+            <DetailNav leadId={id} tab={view} state={state} onTab={onTab} groups={groups} />
           ) : (
             <Tabs items={bankTabs as any} value={(bankTabs.some(([k]) => k === tab) ? tab : "overview") as any} onChange={onTab} />
           )}
@@ -195,7 +201,11 @@ export function BankLeadDetail({ id, lead, state, source, projectName, canWrite,
             <DocumentManager leadId={id} state={state} role={role} act={act} readErrors={readErrors} />
           </>
         ) : (
-          <Overview id={id} lead={lead} state={state} source={source} ledger={ledger} card={card} aff={aff} canWrite={canWrite} projectName={projectName} onTab={onTab} maxTenor={maxTenor} />
+          bri ? (
+            <BriOverview id={id} state={state} onTab={onTab} fallback={<Overview id={id} lead={lead} state={state} source={source} ledger={ledger} card={card} aff={aff} canWrite={canWrite} projectName={projectName} onTab={onTab} maxTenor={maxTenor} />} />
+          ) : (
+            <Overview id={id} lead={lead} state={state} source={source} ledger={ledger} card={card} aff={aff} canWrite={canWrite} projectName={projectName} onTab={onTab} maxTenor={maxTenor} />
+          )
         )}
           </div>
         </div>

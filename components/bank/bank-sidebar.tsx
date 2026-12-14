@@ -7,6 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Clock, LogOut, Menu, Plus, ListOrdered, Sparkles, Star, History, Upload, Users, Settings, LayoutDashboard, ListTodo, BarChart3, RefreshCw, Bot, MessageCircle, Receipt, Building2, Zap, Inbox, FileText, UserPlus } from "lucide-react";
 import { mainMenu, masterMenu, moreMenu, ownMenuGroups, menuActive, type CountKey, type MenuIcon, type MenuItem } from "@/lib/v4/admin-menu";
 import { agentApi } from "@/lib/v4/agent/client";
+import { briMenuGroups, briMenuItems, isBriOrg } from "@/lib/v4/bri-ui";
+import { BriContext } from "./bri-context";
 import type { Portal } from "@/lib/v2/portal";
 import { BrandLogo } from "@/components/brand-logo";
 import { api } from "@/lib/v2/client";
@@ -48,8 +50,8 @@ const groups: [string, Item[]][] = [
 type AgentNav = { waiting: number; proofs?: number; inbox?: number; docs?: number };
 type OwnItem = MenuItem;
 const menuIcons: Record<MenuIcon, Item["icon"]> = { inbox: Inbox, userplus: UserPlus, users: Users, filetext: FileText, bot: Bot, chart: BarChart3, building: Building2, message: MessageCircle, refresh: RefreshCw, tasks: ListTodo, history: History, sparkles: Sparkles, bell: Bell, clock: Clock, settings: Settings };
-const ownGroups = ownMenuGroups;
-const ownMore = moreMenu;
+const ownGroupsAll = ownMenuGroups;
+const ownMoreAll = moreMenu;
 const ownCount = (key: CountKey | undefined, d?: BankQueueData, a?: AgentNav): number | null =>
   key === "inbox" ? a?.inbox ?? null : key === "leads" ? d?.summary.total ?? null : key === "documents" ? a?.docs ?? a?.proofs ?? null : key === "waiting" ? a?.waiting ?? null : key === "alerts" ? d?.alerts ?? null : null;
 /** Submenu Nasabah: daftar pengajuan dan kelengkapan dokumen. */
@@ -61,7 +63,7 @@ const isActive = (path: string, href: string) => (href === "/leads" ? path === "
 
 /** Breadcrumb topbar admin SiapKPR: hanya tautan ke halaman yang sudah ada di menu. */
 function Crumbs({ path }: { path: string }) {
-  const items = [...ownGroups.flatMap(([, i]) => i), ...ownMore];
+  const items = [...ownGroupsAll.flatMap(([, i]) => i), ...ownMoreAll];
   const detail = path.startsWith("/leads/") && !path.startsWith("/leads/new");
   const hit = detail ? null : items.filter((i) => menuActive(path, i)).sort((a, b) => b.href.length - a.href.length)[0] ?? nasabah.find((i) => isActive(path, i.href));
   const trail: { href?: string; label: string }[] = detail ? [{ href: "/leads", label: "Nasabah" }, { label: path.startsWith("/leads/provider") ? "Dari SkorPintar" : "Detail" }] : hit ? [{ label: hit.label === "List" ? "Nasabah" : hit.label }] : [];
@@ -83,7 +85,9 @@ export function BankFrame({ portal = "btn", orgName, email, onSignOut, children 
   const path = usePathname() || "";
   const own = portal === "siapkpr";
   // Demo Bank BRI: tampilan dan fungsi sama dengan admin SiapKPR (organisasi sendiri), hanya mereknya berganti.
-  const bri = own && /\bbri\b/i.test(orgName || "");
+  const bri = own && isBriOrg(orgName);
+  const ownGroups = bri ? briMenuGroups(ownGroupsAll) : ownGroupsAll;
+  const ownMore = bri ? briMenuItems(ownMoreAll) : ownMoreAll;
   const adminName = bri ? "Admin Bank BRI" : "Admin SiapKPR";
   // Admin SiapKPR: bawaan berupa rel ikon (sesuai desain); BTN tetap melebar seperti semula.
   const storeKey = own ? "siapkpr-admin-rail" : "siapkpr-bank-collapsed";
@@ -251,7 +255,7 @@ export function BankFrame({ portal = "btn", orgName, email, onSignOut, children 
             </span>
           )}
         </div>
-        <main className="bk-content">{children}</main>
+        <main className="bk-content"><BriContext.Provider value={bri}>{children}</BriContext.Provider></main>
       </div>
     </div>
   );

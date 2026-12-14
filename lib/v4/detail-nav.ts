@@ -53,10 +53,10 @@ export const detailGroups: Group[] = [
 /** Tab lama yang tidak lagi berdiri sendiri: dialihkan ke sub-tab penggantinya. */
 export const movedTabs: Record<string, { tab: string; anchor: string }> = { milestone: { tab: "cicilan", anchor: "milestone" } };
 
-export function resolveTab(tab: string): { group: Group; tab: string } {
+export function resolveTab(tab: string, groups: Group[] = detailGroups): { group: Group; tab: string } {
   const id = movedTabs[tab]?.tab ?? tab;
-  const group = detailGroups.find((g) => g.tabs.some((t) => t.id === id));
-  return group ? { group, tab: id } : { group: detailGroups[0], tab: "overview" };
+  const group = groups.find((g) => g.tabs.some((t) => t.id === id));
+  return group ? { group, tab: id } : { group: groups[0], tab: "overview" };
 }
 
 /** Program yang benar-benar aktif (bukan draf). */
