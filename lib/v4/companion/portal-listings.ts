@@ -50,9 +50,15 @@ export const pmt = (principal: number, annualRate: number, years: number) => {
   const i = annualRate / 12, n = years * 12;
   return (principal * i) / (1 - Math.pow(1 + i, -n));
 };
-export function simulate(price: number) {
-  const dp = price * SIM.dpPct, loan = price - dp;
-  return { price, dp, loan, tenor: SIM.tenorYears, promoInstallment: pmt(loan, SIM.promoRate, SIM.tenorYears), floatInstallment: pmt(loan, SIM.floatRate, SIM.tenorYears) };
+export const DP_CHOICES = [10, 15, 20, 30], TENOR_CHOICES = [10, 15, 20, 25];
+/** DP (%) dan tenor (tahun) yang dipilih di portal, dibaca dari pesan ("DP 15%, tenor 25 th"); selain pilihan yang ada diabaikan. */
+export function simChoice(text: string): { dp?: number; tenor?: number } {
+  const dp = Number(/\bDP\s*(\d{2})\s*%/i.exec(text || "")?.[1]), tenor = Number(/\btenor\s*(\d{2})\s*(?:th|tahun)/i.exec(text || "")?.[1]);
+  return { dp: DP_CHOICES.includes(dp) ? dp : undefined, tenor: TENOR_CHOICES.includes(tenor) ? tenor : undefined };
+}
+export function simulate(price: number, dpPercent: number = SIM.dpPct * 100, tenorYears: number = SIM.tenorYears) {
+  const dp = price * (dpPercent / 100), loan = price - dp;
+  return { price, dpPercent, dp, loan, tenor: tenorYears, promoInstallment: pmt(loan, SIM.promoRate, tenorYears), floatInstallment: pmt(loan, SIM.floatRate, tenorYears) };
 }
 
 export const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
@@ -62,6 +68,9 @@ export const short = (n: number) => (n >= 1e9 ? "Rp " + (n / 1e9).toLocaleString
 export type PortalStage = "rumah" | "berjalan" | "ditolak" | "persetujuan" | "sp3k" | "akad" | "selesai";
 export type PortalState = {
   code: string;
+  /** pilihan DP (%) dan tenor (tahun) dari portal; bawaan 10% dan 20 tahun */
+  dp?: number;
+  tenor?: number;
   stage: PortalStage;
   started_at: string;
   app_no?: string;

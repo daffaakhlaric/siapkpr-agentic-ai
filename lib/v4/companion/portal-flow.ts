@@ -15,7 +15,7 @@ import type { AgentStore } from "../agent/store";
 import { firstName } from "../agent/tools";
 import type { Inbound } from "../agent/transport";
 import type { AgentAction, Customer } from "../agent/types";
-import { BANK_PROMOS, LISTINGS, SIM, listingByCode, listingFromText, rp, short, simulate, type Listing, type PortalState } from "./portal-listings";
+import { BANK_PROMOS, LISTINGS, SIM, listingByCode, listingFromText, rp, short, simChoice, simulate, type Listing, type PortalState } from "./portal-listings";
 import type { Prospect } from "./prospect";
 import { slikFacts, slikMessageVars, type SlikFacts } from "./recommend";
 import { loadOnboarding } from "./onboarding";
@@ -29,6 +29,9 @@ const appNoOf = (lead: string, now: Date) => {
   const digits = [...lead].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 10000, 7);
   return `KPR-${wibDate(now).slice(2, 7).replace("-", "")}-${String(digits).padStart(4, "0")}`;
 };
+
+const nameOf = (n?: string | null) => (n && !/^(draf|draft|prospek\b)/i.test(n.trim()) ? firstName(n) : "");
+const greet = (n?: string | null) => (nameOf(n) ? `Kak ${nameOf(n)}` : "Kak");
 
 async function say(store: AgentStore, lead: string, key: string, body: string, now: Date, extra: { kind?: AgentAction["kind"]; data?: Record<string, unknown> } = {}) {
   return queueMessage(store, { lead_id: lead, kind: (extra.kind ?? "answer_question") as never, trigger: "Portal KPR", dedupe_key: key, status: "disetujui", autonomy: "otomatis", reason: null, body, data: { prospect: true, portal: true, ...(extra.data ?? {}) }, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + 3 * DAY)) }, now);
@@ -44,11 +47,11 @@ export function houseText(l: Listing) {
     `Mau lihat rumah lain yang mirip? Kirim kodenya:\n${others}`,
   ].join("\n\n");
 }
-export function simText(l: Listing) {
-  const s = simulate(l.price);
+export function simText(l: Listing, st?: Pick<PortalState, "dp" | "tenor">) {
+  const s = simulate(l.price, st?.dp, st?.tenor);
   return [
     `Ini simulasi KPR untuk ${l.name}:`,
-    `• Harga rumah: ${rp(s.price)}\n• Uang muka 10%: ${rp(s.dp)}\n• Plafon KPR: ${rp(s.loan)}\n• Tenor: ${s.tenor} tahun\n• Angsuran tahun 1–3 (fix ${String(SIM.promoRate * 100).replace(".", ",")}%): ${rp(s.promoInstallment)}\n• Setelahnya (asumsi floating 11%): ${rp(s.floatInstallment)}`,
+    `• Harga rumah: ${rp(s.price)}\n• Uang muka ${s.dpPercent}%: ${rp(s.dp)}\n• Plafon KPR: ${rp(s.loan)}\n• Tenor: ${s.tenor} tahun\n• Angsuran tahun 1–3 (fix ${String(SIM.promoRate * 100).replace(".", ",")}%): ${rp(s.promoInstallment)}\n• Setelahnya (asumsi floating 11%): ${rp(s.floatInstallment)}`,
     `Angka ini perkiraan untuk simulasi. Mau langsung ajukan KPR-nya? Balas *AJUKAN* ya, Kak.`,
   ].join("\n\n");
 }
@@ -64,12 +67,12 @@ export async function handlePortalEntry(store: AgentStore, msg: Inbound, now: Da
   if ((await store.consentsByPhone(store.hashPhone(phone))).length) return false; // nomor yang sudah dikenal ditangani handleInbound
   const lead = await store.createProspectLead(`Prospek ····${phone.slice(-4)}`, refs);
   await store.saveConsent({ lead_id: lead, phone, phone_hash: store.hashPhone(phone), opted_in_at: now.toISOString(), opted_out_at: null, source: PORTAL_SOURCE, paused: false, paused_reason: null });
-  const state: PortalState = { code: listing.code, stage: "rumah", started_at: now.toISOString() };
+  const state: PortalState = { code: listing.code, stage: "rumah", started_at: now.toISOString(), ...simChoice(msg.text ?? "") };
   await store.saveProspect({ lead_id: lead, nickname: null, source: "portal" as never, project: listing.name, registered_by: "portal", funnel: { registered_at: now.toISOString(), consented_at: now.toISOString() }, status: "aktif", portal: state });
   await store.audit({ actor: "agen", lead_id: lead, action_id: null, kind: "opt_in", body: null, reason: PORTAL_SOURCE, result: `nasabah memulai percakapan dari portal (${listing.code})` });
   if (!(await store.insertMessage({ lead_id: lead, direction: "in", author: "customer", body: msg.text, status: "diterima", wa_id: msg.wa_id, action_id: null, at: now.toISOString() }))) return true;
   await say(store, lead, `portal-house:${lead}`, houseText(listing), now);
-  await say(store, lead, `portal-sim:${lead}`, simText(listing), now);
+  await say(store, lead, `portal-sim:${lead}`, simText(listing, state), now);
   return true;
 }
 
@@ -87,7 +90,7 @@ export async function handlePortalText(store: AgentStore, c: Customer, msg: Inbo
   if (st.stage === "rumah") {
     if (picked && picked.code !== st.code) {
       await store.saveProspect({ ...p, project: picked.name, portal: { ...st, code: picked.code } });
-      if (live) { await say(store, lead, `portal-house:${lead}:${msg.wa_id}`, houseText(picked), now); await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(picked), now); }
+      if (live) { await say(store, lead, `portal-house:${lead}:${msg.wa_id}`, houseText(picked), now); await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(picked, st), now); }
       return "answered";
     }
     if (APPLY.test(text) && text.length <= 40) {
@@ -137,9 +140,9 @@ const akadText = (slots: string[]) =>
 /** Resume teks + keputusan lanjut/berhenti dari hasil SLIK nyata. Mengembalikan baris pesan resume (null bila sudah pernah). */
 export async function portalSlikResult(store: AgentStore, p: Prospect, c: Customer | undefined, latest: { at: string; raw: unknown }, facts: SlikFacts, now: Date) {
   const lead = p.lead_id, st = p.portal!;
-  const nama = firstName(c?.name && !/^(draf|draft|prospek\b)/i.test(c.name.trim()) ? c.name : "") || "Kak";
+  const nama = greet(c?.name);
   const v = slikMessageVars(facts, "tim");
-  const head = `Kak ${nama}, ini resume hasil pemeriksaan SLIK Kakak:\n• Status: ${v.status}\n• Riwayat kredit: ${v.riwayat}\n• Fasilitas aktif: ${v.aktif}\n• Bermasalah: ${v.bermasalah}`;
+  const head = `${nama}, ini resume hasil pemeriksaan SLIK Kakak:\n• Status: ${v.status}\n• Riwayat kredit: ${v.riwayat}\n• Fasilitas aktif: ${v.aktif}\n• Bermasalah: ${v.bermasalah}`;
   const stop = facts.bad > 0;
   const body = stop
     ? `${head}\n\nDari hasil ini, saat ini ada fasilitas yang tercatat menunggak, sehingga pengajuan KPR belum bisa kami lanjutkan. Yang bisa Kakak lakukan:\n• Melunasi tunggakan dan meminta surat keterangan lunas\n• Menunggu status di SLIK diperbarui menjadi lancar\n• Mengajukan kembali lewat portal (data Kakak sudah tersimpan)\n\nPetugas kami juga akan menghubungi Kakak untuk membantu 🙏`
@@ -159,7 +162,7 @@ export type PortalAssessment = { checks: Check[]; passed: boolean; score: number
 export async function assessPortal(store: AgentStore, c: Customer, p: Prospect, now: Date, docsOk: boolean): Promise<PortalAssessment> {
   const l = listingByCode(p.portal?.code) ?? LISTINGS[0];
   const today = jakartaDate(now);
-  const sim = simulate(l.price);
+  const sim = simulate(l.price, p.portal?.dp, p.portal?.tenor);
   let person: Record<string, any> = {};
   try { person = (c.state ? initialEnrichment(c.state).borrower : {}) as Record<string, any>; } catch { person = {}; }
   const salary = Number(person.salary) || 0;
@@ -177,7 +180,7 @@ export async function assessPortal(store: AgentStore, c: Customer, p: Prospect, 
   const slikScore = indicativeSlikScore(credits, today).score;
   const checks: Check[] = [
     { label: "WNI, usia 21 tahun ke atas", value: age === null ? "usia belum terbaca" : `${age} th`, ok: age !== null && age >= 21 },
-    { label: "Usia saat lunas maksimal 60 tahun", value: age === null ? "usia belum terbaca" : `${age + SIM.tenorYears} th`, ok: age !== null && age + SIM.tenorYears <= 60 },
+    { label: "Usia saat lunas maksimal 60 tahun", value: age === null ? "usia belum terbaca" : `${age + sim.tenor} th`, ok: age !== null && age + sim.tenor <= 60 },
     { label: "Masa kerja minimal 2 tahun", value: tenureYears === null ? "belum diisi" : `${tenureYears.toFixed(1).replace(".", ",")} th`, ok: tenureYears !== null && tenureYears >= 2 },
     { label: "Penghasilan bersih minimal Rp 10 juta", value: salary ? short(salary) : "belum diisi", ok: salary >= 10_000_000 },
     { label: "Kolektibilitas lancar", value: `Kol ${worst}`, ok: worst <= 2 },
@@ -199,7 +202,7 @@ export async function assessPortal(store: AgentStore, c: Customer, p: Prospect, 
 }
 
 const racText = (a: PortalAssessment, nama: string) =>
-  `Terima kasih, Kak ${nama}, data dan dokumen sudah lengkap ✅\n\nPemeriksaan kriteria bank (ilustrasi): ${a.checks.filter((x) => x.ok).length} dari ${a.checks.length} terpenuhi\n${a.checks.map((x) => `${x.ok ? "✓" : "✗"} ${x.label}: ${x.value}`).join("\n")}\n\nSkor kredit: *${a.score} / 1000*.\n\nPengajuan Kakak sekarang diputuskan oleh pemutus kredit bank. Saya kabari begitu ada hasilnya.`;
+  `Terima kasih, ${nama}, data dan dokumen sudah lengkap ✅\n\nPemeriksaan kriteria bank (ilustrasi): ${a.checks.filter((x) => x.ok).length} dari ${a.checks.length} terpenuhi\n${a.checks.map((x) => `${x.ok ? "✓" : "✗"} ${x.label}: ${x.value}`).join("\n")}\n\nSkor kredit: *${a.score} / 1000*.\n\nPengajuan Kakak sekarang diputuskan oleh pemutus kredit bank. Saya kabari begitu ada hasilnya.`;
 
 /** Siklus: setelah profil dan dokumen lengkap, jalankan RAC dan skor lalu minta keputusan pemutus. Juga membuka kembali keputusan saat nasabah mengirim berkas info. */
 export async function portalCycle(store: AgentStore, now: Date) {
@@ -216,7 +219,7 @@ export async function portalCycle(store: AgentStore, now: Date) {
       const o = await loadOnboarding(store, lead, now);
       if (!(o.snapshot.slikDone && o.snapshot.profileDone && o.snapshot.docGaps === 0)) continue;
       const a = await assessPortal(store, c, p, now, true);
-      const nama = firstName(c.name) || "Kak";
+      const nama = greet(c.name);
       await store.saveProspect({ ...p, portal: { ...st, stage: "persetujuan", rac: { at: now.toISOString(), checks: a.checks, passed: a.passed }, score: { value: a.score, components: a.components }, approval: { status: "menunggu", at: now.toISOString() } } });
       await say(store, lead, `portal-rac:${lead}`, racText(a, nama), now, { kind: "program_update" as never });
       await escalateToAdmin(store, { lead_id: lead, key: `portal-approval:${lead}`, reason: `Memo kredit ${st.app_no ?? ""} menunggu keputusan (skor ${a.score}, RAC ${a.checks.filter((x) => x.ok).length}/${a.checks.length}). Buka Inbox, panel KPR BRI, lalu putuskan.`, trigger: "Persetujuan KPR" }, now);
@@ -234,16 +237,16 @@ export async function decidePortalApproval(store: AgentStore, leadId: string, de
   if (!p || !st) return { ok: false, reason: "Bukan pengajuan dari portal." };
   if (st.stage !== "persetujuan" || st.approval?.status !== "menunggu") return { ok: false, reason: "Pengajuan ini tidak sedang menunggu keputusan." };
   const c = (await store.customers()).find((x) => x.lead_id === leadId);
-  const nama = firstName(c?.name ?? "") || "Kak";
+  const nama = greet(c?.name);
   if (decision === "info") {
     await store.saveProspect({ ...p, portal: { ...st, approval: { status: "info", at: now.toISOString(), by: actor, note } } });
-    await say(store, leadId, `portal-info:${leadId}:${now.getTime()}`, `Kak ${nama}, bank meminta satu hal tambahan sebelum memutuskan: ${note?.trim() || "bukti dana uang muka (mutasi tabungan)"}. Silakan kirim di chat ini ya, Kak.`, now);
+    await say(store, leadId, `portal-info:${leadId}:${now.getTime()}`, `${nama}, bank meminta satu hal tambahan sebelum memutuskan: ${note?.trim() || "bukti dana uang muka (mutasi tabungan)"}. Silakan kirim di chat ini ya, Kak.`, now);
     await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: null, reason: note ?? null, result: "minta info tambahan" });
     return { ok: true };
   }
   const l = listingByCode(st.code) ?? LISTINGS[0];
   await store.saveProspect({ ...p, portal: { ...st, stage: "sp3k", approval: { status: "disetujui", at: now.toISOString(), by: actor, note }, sp3k_at: now.toISOString() } });
-  await say(store, leadId, `portal-sp3k:${leadId}`, `*Selamat, Kak ${nama}! KPR Kakak disetujui.* 🎉\n\nSP3K untuk ${l.name} dengan plafon ${rp(simulate(l.price).loan)} saya lampirkan di sini. Silakan periksa. Kalau sudah sesuai, balas *SETUJU* ya, Kak.`, now, { kind: "program_update" as never, data: { portal_sp3k: true } });
+  await say(store, leadId, `portal-sp3k:${leadId}`, `*Selamat, ${nama}! KPR Kakak disetujui.* 🎉\n\nSP3K untuk ${l.name} dengan plafon ${rp(simulate(l.price, st.dp, st.tenor).loan)} saya lampirkan di sini. Silakan periksa. Kalau sudah sesuai, balas *SETUJU* ya, Kak.`, now, { kind: "program_update" as never, data: { portal_sp3k: true } });
   await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: null, reason: note ?? null, result: "disetujui, SP3K diantrekan" });
   return { ok: true };
 }
@@ -264,7 +267,7 @@ export async function portalSp3kAttachment(store: AgentStore, leadId: string, no
   if (!p || !st) return null;
   const c = (await store.customers()).find((x) => x.lead_id === leadId);
   const l = listingByCode(st.code) ?? LISTINGS[0];
-  const s = simulate(l.price);
+  const s = simulate(l.price, st.dp, st.tenor);
   const fmt = (d: Date) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "long", year: "numeric" }).format(d);
   const detail = (await store.snapshot(leadId, "detail").catch(() => null)) as Record<string, any> | null;
   const ocr = ocrFieldsFor(await store.snapshot(leadId, "ocr").catch(() => null), "borrower") ?? {};
