@@ -28,7 +28,7 @@ test("filterCustomers: Perlu Anda, Jennie, belum ada nomor, Kol 3-5, dan pencari
   assert.equal(ids("nophone" as never), "c");
   assert.equal(ids("kol" as never), "d");
   assert.equal(ids("all" as never, "budi"), "b");
+  assert.equal(ids("all" as never, "1180"), "abde");
   rows.push(row({ lead_id: "f", name: "Prospek ····5033", kpr: { app_no: "KPR-2612-8218", house: "Kirana Residence" } }));
   assert.equal(ids("all" as never, "kpr-2612-8218"), "f", "nomor aplikasi KPR bisa dicari");
-  assert.equal(ids("all" as never, "1180"), "abde");
 });
