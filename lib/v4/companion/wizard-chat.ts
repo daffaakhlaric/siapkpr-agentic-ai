@@ -15,7 +15,7 @@ import { maskForModel } from "./document-router";
 import { HUMAN, KOL, LINK, PROMISE, type ConversationModel } from "./conversation";
 import { periodsFor } from "../dp-program";
 import { fillWizard, FILL_KEYS, wizardStatus, type FillInput, type WizardStatus } from "./wizard-fill";
-import { WIZARD_PROMPT_VERSION, WIZARD_SYSTEM } from "./prompts/wizard";
+import { WIZARD_PROMPT_VERSION, WIZARD_SYSTEM, portalWizardSystem } from "./prompts/wizard";
 import { askRow, data as rowData, editable, finish, setRow, savePointFor, YESNO_RE, shortPlaceOf, geoFlags } from "./profile-chat";
 import { geocode, type GeoHit } from "../geocode";
 
@@ -61,6 +61,8 @@ export type WizardTurnInput = {
   model: ConversationModel;
   ops: WizardOps;
   persona?: string;
+  /** prospek dari portal KPR: prompt khusus pekerjaan dan gaji */
+  portal?: boolean;
   /** batas waktu satu giliran; bawaan TURN_TIMEOUT_MS */
   timeoutMs?: number;
 };
@@ -85,6 +87,7 @@ export function validateBubble(b: string): string | null {
   return null;
 }
 
+const PORTAL_SKIP = ["business_category", "marital", "application", "co_employee_type", "co_salary", "dependent_category", "education", "domisili", "lokasi_rumah", "alamat_kantor", "lokasi_kantor", "paylater_uses", "ewallet_uses", "proyek"];
 const WHO = { customer: "Nasabah", agent: "Jennie", admin: "Tim SiapKPR" } as const;
 const mask = (s: string, names: string[]) => maskForModel(s, names).slice(0, 300);
 const sleep = (ms: number) => new Promise<"timeout">((r) => setTimeout(() => r("timeout"), ms).unref?.());
@@ -104,7 +107,8 @@ const OWN_TOOLS = new Set(wizardTools.map((t) => t.name));
 /** Satu giliran. Alat dibatasi MAX_TOOL_CALLS (kirim_pesan tidak dihitung) dan waktu TURN_TIMEOUT_MS; gagal berarti fallback. */
 export async function runWizardTurn(i: WizardTurnInput): Promise<WizardResult> {
   const names = [i.nickname];
-  const system = i.persona ? `${WIZARD_SYSTEM}\n\nGaya bicara (dari admin; tidak boleh melanggar aturan di atas):\n${i.persona.slice(0, 2000)}` : WIZARD_SYSTEM;
+  const base = i.portal ? portalWizardSystem() : WIZARD_SYSTEM;
+  const system = i.persona ? `${base}\n\nGaya bicara (dari admin; tidak boleh melanggar aturan di atas):\n${i.persona.slice(0, 2000)}` : base;
   const messages: ChatMessage[] = [{ role: "user", content: buildPrompt(i, i.ops.status(), names) }];
   const tools: string[] = [], effects: WizardEffect[] = [], saved: string[] = [];
   let calls = 0, rounds = 0, failures = 0;
@@ -232,14 +236,16 @@ export async function wizardInbound(store: AgentStore, c: Customer, msg: Inbound
     .map((m) => ({ author: m.author, body: m.body }));
   const projects = await store.projects().catch(() => []);
   const today = wibDate(now);
-  const skip = (row.skipped ?? []) as string[];
+  const prospect0 = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
+  // Prospek portal KPR hanya ditanya pekerjaan dan gaji (cukup untuk RAC); isian lain dilewati.
+  const skip = [...((row.skipped ?? []) as string[]), ...(prospect0?.portal ? PORTAL_SKIP : [])];
   const current = async (): Promise<EnrichmentData> => initialEnrichment((await freshCustomer(store, c)).state!);
   // Jenis proyek menentukan pilihan lama program; periode ditanyakan hanya bila belum dipilih.
   const prospect = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
   const wantName = String(prospect?.project ?? "").trim().toLowerCase();
   const master = projects.find((x) => x.id === prospect?.master_id) ?? (wantName ? projects.find((x) => x.name.trim().toLowerCase() === wantName) : undefined);
   const options = periodsFor(master?.kind);
-  let periodSet = !!prospect?.program?.period || !prospect;
+  let periodSet = !!prospect?.program?.period || !prospect || !!prospect.portal;
   const programInfo = () => ({ needed: !periodSet, options });
   let snapshot = await current();
   const actor = store.agentActor;
@@ -284,7 +290,7 @@ export async function wizardInbound(store: AgentStore, c: Customer, msg: Inbound
 
   let result: WizardResult;
   try {
-    result = await runWizardTurn({ nickname: firstName(c.name) || "Kak", today, text, history, stage: "melengkapi profil setelah hasil SLIK", model: ai.model, ops, persona: ai.persona });
+    result = await runWizardTurn({ nickname: firstName(c.name) || "Kak", today, text, history, stage: "melengkapi profil setelah hasil SLIK", model: ai.model, ops, persona: ai.persona, portal: !!prospect?.portal });
   } catch {
     result = { outcome: "fallback", why: "giliran gagal dijalankan", tools: [], effects: [], saved: [], rounds: 0 };
   }

@@ -20,6 +20,7 @@ import { periodsFor, type ProjectKind } from "../dp-program";
 const DAY = 86_400_000;
 /** Pembuka bila Jennie mengisi profil lewat obrolan model (convAi menyala): pertanyaan terbuka, bukan pilihan bernomor. */
 export const WIZARD_OPENING = "supaya rencana programnya pas, saya perlu kenal sedikit soal pekerjaan Kakak. Sekarang kerja di mana, Kak?";
+export const PORTAL_OPENING = "Saya mulai dari pekerjaan Kakak ya. Sekarang Kakak bekerja di mana, dan statusnya karyawan tetap, kontrak, atau punya usaha sendiri?";
 const MAX_TRIES = 3;
 type Person = Record<string, any>;
 type Patch = Record<string, unknown>;
@@ -477,13 +478,15 @@ export async function profileCycle(store: AgentStore, now: Date) {
     const consent = await store.consent(p.lead_id);
     if (!c || !optedIn(consent) || consent!.paused || !editable(c)) continue;
     if (actions.some((a) => a.kind === ("ktp_job" as AgentAction["kind"]) && a.lead_id === p.lead_id && ["received", "awaiting_confirm", "confirmed"].includes(String(a.data.step)))) continue;
+    // Prospek portal: resume dan PDF SLIK terkirim lebih dulu, baru pertanyaan profil (urutan pesan di chat).
+    if (p.portal && actions.some((x) => x.lead_id === p.lead_id && /^(prospect-slik|slik-pdf):/.test(x.dedupe_key) && ["disetujui", "mengirim"].includes(x.status))) continue;
     let a = await askRow(store, p.lead_id);
     if (!a) {
       // Obrolan model memakai daftar isian wizard; bila semuanya sudah diisi admin, tidak ada yang ditanyakan.
       const f = s.convAi && c.state && !wizardStatus(initialEnrichment(c.state)).kosong.length ? null : nextField(borrowerOf(c), [], await ctxFor(store, c));
       const inserted = await store.insertAction({ lead_id: p.lead_id, kind: "profile_ask" as NewAction["kind"], trigger: "Pertanyaan profil prospek", dedupe_key: rowKey(p.lead_id), status: "selesai", autonomy: "otomatis", reason: null, body: null, data: { field: f?.key ?? "", tries: 0, asked_at: now.toISOString(), deferred_until: null, nudged_at: null, skipped: [], done: !f } as never, recipient: "admin", reply: false, not_after: null }, now);
       a = inserted;
-      if (a && f) { await ask(store, c, a, f, now, "start", "", s.convAi ? WIZARD_OPENING : undefined); n++; }
+      if (a && f) { await ask(store, c, a, f, now, "start", "", s.convAi ? (p.portal ? PORTAL_OPENING : WIZARD_OPENING) : undefined); n++; }
       else if (a) await finish(store, c, a, now, "none");
       continue;
     }

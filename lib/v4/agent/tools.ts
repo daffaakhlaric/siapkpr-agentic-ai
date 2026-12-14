@@ -68,7 +68,11 @@ export function nextPayment(c: Customer, today: string) {
   return { kind: kind!, next: v.next, done, total };
 }
 
-export const firstName = (name: string) => name.trim().split(/\s+/).slice(0, 2).join(" ");
+export const firstName = (name: string) => {
+  const n = name.trim().split(/\s+/).slice(0, 2).join(" ");
+  // Nama dari KTP biasanya HURUF BESAR semua; disapa dengan huruf kapital di awal kata saja.
+  return n && n === n.toUpperCase() && /[A-Z]/.test(n) ? n.toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase()) : n;
+};
 const nextText = (next: { total: number; due: string } | null) => (next ? `${rupiah(next.total)} pada ${tanggal(next.due)}` : "tidak ada, semua sudah terpenuhi");
 
 export type Due = { capability: Capability; lead_id: string; key: string; template: TemplateCode | null; vars: Vars; trigger: string; not_after: string | null; data: Record<string, unknown>; /** menggantikan otonomi kebijakan */ autonomy?: "otomatis"; /** catatan untuk admin bila tanpa pesan */ reason?: string };

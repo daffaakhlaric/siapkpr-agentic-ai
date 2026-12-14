@@ -8,6 +8,8 @@ import { listingFromText, simulate } from "../lib/v4/companion/portal-listings";
 import { decidePortalApproval, handlePortalEntry, portalCycle } from "../lib/v4/companion/portal-flow";
 import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
 import { askKtpCycle } from "../lib/v4/companion/ktp";
+import { profileCycle } from "../lib/v4/companion/profile-chat";
+import { portalWizardSystem } from "../lib/v4/companion/prompts/wizard";
 import { defaultDocumentPolicy, expectedMonths } from "../lib/v4/financial-documents";
 
 const at = (s: string) => new Date(s + "+07:00");
@@ -173,4 +175,28 @@ test("pemeriksaan KTP prospek portal berhenti (BI gagal): nasabah diberi kabar j
   assert.deepEqual(calls.filter((c) => c === "check"), ["check"]);
   assert.ok(t.sent.some((m) => /perlu ditinjau tim kami/.test(m.text ?? "")), "nasabah diberi tahu pemeriksaan butuh tinjauan tim");
   assert.equal(t.sent.filter((m) => /perlu ditinjau tim kami/.test(m.text ?? "")).length, 1, "hanya sekali");
+});
+
+test("prospek portal: resume dan PDF SLIK terkirim dulu, baru pertanyaan profil dengan kalimat BRI (bukan 'rencana program'); nama KTP huruf besar disapa 'Kak Arief'", async () => {
+  const { store, t, tick, flush } = await world();
+  store.settingsValue = { ...store.settingsValue, convAi: true } as never;
+  await handlePortalEntry(store, msg("kode KI-0181"), tick());
+  const l = await lead(store);
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  store.customerRows.find((c) => c.lead_id === l)!.name = "ARIEF RACHMAN";
+  store.slikRows.set(l, [{ at: "2026-12-14T03:30:00Z", raw: { credits: [credit({})], bi_check_run_id: "abcdef12-0000-4000-8000-000000000000" } }]);
+  assert.equal(await prospectSlikCycle(store, tick()), 1);
+  assert.equal(await profileCycle(store, tick()), 0, "pertanyaan profil menunggu resume dan PDF terkirim");
+  await flush();
+  assert.equal(await profileCycle(store, tick()), 1);
+  await flush();
+  const texts = t.sent.map((m) => (m.document ? "[PDF] " : "") + m.text);
+  const iResume = texts.findIndex((x) => /resume hasil pemeriksaan SLIK/.test(x));
+  const iPdf = texts.findIndex((x) => x.startsWith("[PDF]"));
+  const iAsk = texts.findIndex((x) => /bekerja di mana/.test(x));
+  assert.ok(iResume >= 0 && iPdf > iResume && iAsk > iPdf, `urutan: ${iResume} ${iPdf} ${iAsk}`);
+  assert.ok(!texts.some((x) => /rencana program|SiapKPR/.test(x.replace(/^\[PDF\]/, ""))), "tanpa bahasa program SiapKPR");
+  assert.match(texts[iPdf], /Kak Arief Rachman/);
+  assert.match(portalWizardSystem(), /Bank BRI/);
+  assert.doesNotMatch(portalWizardSystem(), /SiapKPR\. Kamu|rencana program|lama program menabung|PayLater dan e-wallet/);
 });
