@@ -140,7 +140,7 @@ export function BriOverview({ id, state, onTab, fallback, initialTab = "ver" }: 
         <div style={{ marginLeft: "auto", display: "grid", gap: 6, justifyItems: "end" }}>
           <small className="bk-sub">Keputusan pemutus · {revCount} dari 5 bagian sudah ditelaah analis</small>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-            <Button disabled={busy || !canDecide} onClick={() => decide("setuju")}>Setujui</Button>
+            <Button disabled={busy || !canDecide} onClick={() => decide("setuju")}>Setujui KPR &amp; kirim SP3K</Button>
             <Button variant="secondary" disabled={busy || !canDecide} onClick={() => decide("syarat")}>Setujui dengan syarat</Button>
             <Button variant="secondary" disabled={busy || s.stage !== "persetujuan"} onClick={() => decide("info")}>Kembalikan</Button>
             <Button variant="secondary" disabled={busy || !canDecide} onClick={() => decide("tolak")}>Tolak</Button>
@@ -162,10 +162,10 @@ export function BriOverview({ id, state, onTab, fallback, initialTab = "ver" }: 
       ]} />
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 340px", gap: 16, alignItems: "start" }}>
         <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
-          <nav aria-label="Tanggung jawab analis" style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>
+          <nav aria-label="Tanggung jawab analis" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(128px, 1fr))", gap: 6 }}>
             {WORK_TABS.map(([t, l]) => { const [lv, sub] = status(t), done = !!rev[t], on = t === ws; return (
-              <button key={t} type="button" onClick={() => setWs(t)} style={{ textAlign: "left", display: "grid", gap: 2, padding: "9px 10px", border: on ? "1px solid #00529c" : "1px solid #e6eaee", boxShadow: on ? "0 0 0 1px #00529c" : undefined, borderRadius: 10, background: on ? "#f7fafe" : "#fff", cursor: "pointer", font: "inherit", color: "inherit" }}>
-                <span style={{ display: "flex", gap: 6, alignItems: "center" }}><span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 999, fontSize: 11, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", background: done ? "#087c80" : lv === "ok" ? "#eef1f4" : lv === "warn" ? "#fef3c7" : "#fee2e2", color: done ? "#fff" : lv === "ok" ? "#5f6e7c" : lv === "warn" ? "#92400e" : "#b42318" }}>{done ? "✓" : lv === "ok" ? "•" : "!"}</span><b style={{ fontSize: 13 }}>{l}</b></span>
+              <button key={t} type="button" onClick={() => setWs(t)} style={{ textAlign: "left", display: "grid", gap: 2, minWidth: 0, overflow: "hidden", padding: "9px 10px", border: on ? "1px solid #00529c" : "1px solid #e6eaee", boxShadow: on ? "0 0 0 1px #00529c" : undefined, borderRadius: 10, background: on ? "#f7fafe" : "#fff", cursor: "pointer", font: "inherit", color: "inherit" }}>
+                <span style={{ display: "flex", gap: 6, alignItems: "center", minWidth: 0 }}><span aria-hidden="true" style={{ flex: "0 0 18px", width: 18, height: 18, borderRadius: 999, fontSize: 11, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", background: done ? "#087c80" : lv === "ok" ? "#eef1f4" : lv === "warn" ? "#fef3c7" : "#fee2e2", color: done ? "#fff" : lv === "ok" ? "#5f6e7c" : lv === "warn" ? "#92400e" : "#b42318" }}>{done ? "✓" : lv === "ok" ? "•" : "!"}</span><b style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>{l}</b></span>
                 <small className="bk-sub">{(done ? "ditelaah · " : "") + sub}</small>
               </button>); })}
           </nav>
