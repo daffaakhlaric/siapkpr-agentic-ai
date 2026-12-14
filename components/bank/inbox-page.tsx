@@ -252,7 +252,7 @@ export function Thread({ leadId, stage, labels: known, migrated, onBack, panelOp
 }
 
 type PortalInfo = { code: string; stage: string; app_no?: string; house: { name: string; price: number; developer: string } | null; closed?: { reason: string }; rac?: { checks: { label: string; value: string; ok: boolean }[]; passed: boolean }; score?: { value: number }; approval?: { status: "menunggu" | "disetujui" | "info"; note?: string }; akad?: { chosen?: string } };
-const portalStageLabel: Record<string, string> = { rumah: "Memilih rumah", berjalan: "Pengajuan berjalan (KTP, SLIK, data, dokumen)", ditolak: "Ditutup di tahap SLIK", persetujuan: "Menunggu keputusan pemutus", sp3k: "SP3K terkirim, menunggu persetujuan nasabah", akad: "Memilih jadwal akad", selesai: "Akad terjadwal" };
+const portalStageLabel: Record<string, string> = { rumah: "Memilih rumah", berjalan: "Pengajuan berjalan (KTP dan SLIK)", penghasilan: "SLIK lancar, menunggu jawaban penghasilan", dokumen: "Mengumpulkan tujuh dokumen", ditolak: "Ditutup di tahap SLIK", persetujuan: "Menunggu keputusan pemutus", sp3k: "SP3K terkirim, menunggu persetujuan nasabah", akad: "Memilih jadwal akad", selesai: "Akad terjadwal" };
 function PortalCard({ leadId, p }: { leadId: string; p: PortalInfo }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);

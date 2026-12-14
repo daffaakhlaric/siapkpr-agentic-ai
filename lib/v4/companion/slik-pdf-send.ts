@@ -8,6 +8,7 @@ import { firstName, optedIn } from "../agent/tools";
 import { buildSlikReport, slikCheckNo } from "../slik-report";
 import { slikReportPdf } from "../slik-report-pdf";
 import { inConversation } from "./window";
+import { portalWho } from "./portal-who";
 
 const PLACEHOLDER = /^(draf|draft|prospek\b|nama belum tersedia)/i;
 export const SLIK_PDF_KEY = (leadId: string, checkNo: string) => `slik-pdf:${leadId}:${checkNo}`;
@@ -30,7 +31,7 @@ export async function queueSlikPdf(store: AgentStore, leadId: string, actor: str
   // Prospek dari portal KPR (demo BRI): PDF dikirim sebagai bukti pemeriksaan, tanpa bahasa program SiapKPR.
   const portal = !!(await store.prospects().catch(() => [])).find((p) => p.lead_id === leadId)?.portal;
   const draft = portal
-    ? await draftMessage(store, "reply_prospect_status", { status: `Kak ${nama}, ini hasil pemeriksaan SLIK Kakak dalam bentuk PDF sebagai bukti. Silakan disimpan ya, Kak.` })
+    ? await draftMessage(store, "reply_prospect_status", { status: `Berikut hasil pemeriksaan SLIK ${(await portalWho(store, leadId, c?.name)).sapa} dalam bentuk PDF sebagai bukti. Silakan disimpan.` })
     : await draftMessage(store, "slik_pdf_cover", { nama });
   draft.body = draft.body ? draft.body.replace(/\bKak Kak\b/g, "Kak") : null;
   await queueMessage(store, { lead_id: leadId, kind: "program_update", trigger: "Kirim PDF SLIK (admin)", dedupe_key: key, status: draft.problem ? "ditahan" : "disetujui", autonomy: "usulan", reason: draft.problem, body: draft.body, data: { slik_report: true, approved: true, by: actor, check_no: checkNo }, recipient: "customer", reply: await inConversation(store, leadId, now), not_after: wibDate(new Date(now.getTime() + 3 * 86_400_000)) }, now);

@@ -26,7 +26,17 @@ const earlyKey = (lead: string) => `ktp-early:${lead}`;
 const jobKey = (lead: string) => `ktp-job:${lead}`;
 const DAY = 86_400_000;
 
+/** Kalimat jalur KTP untuk prospek portal KPR BRI (sapaan "Anda", tanpa bahasa SiapKPR). */
+const PORTAL_KTP: Partial<Record<TemplateCode, (v: Record<string, string>) => string>> = {
+  reply_ktp_received: () => "KTP sudah saya terima. Saya baca datanya dulu ya, sebentar.",
+  reply_ktp_confirm: (v) => `Nama ${v.nama_ktp}, lahir ${v.tgl}, NIK berakhiran ${v.nik4}. Sudah betul? Balas YA kalau betul. Kalau ada yang keliru, tulis koreksinya ya.`,
+  reply_ktp_done: () => "Siap. Riwayat kredit Anda sedang saya periksa. Biasanya selesai hari ini, nanti hasilnya saya kirim di sini.",
+  reply_ktp_unclear: (v) => `KTP belum bisa saya baca penuh karena ${v.alasan}. Silakan kirim ulang sebagai foto yang lurus, terang, dan tidak terpotong.`,
+  reply_ktp_format: (v) => `KTP belum bisa saya proses karena ${v.alasan}. Silakan kirim ulang sebagai foto JPG atau PNG, maksimal 5 MB.`,
+};
 async function reply(store: AgentStore, leadId: string, template: TemplateCode, vars: Record<string, string>, key: string, now: Date) {
+  const portalText = PORTAL_KTP[template];
+  if (portalText && (await store.prospects()).some((p) => p.lead_id === leadId && p.portal)) { template = "reply_prospect_status"; vars = { status: portalText(vars) }; }
   const draft = await draftMessage(store, template, vars);
   await queueMessage(store, { lead_id: leadId, kind: "answer_question", trigger: "KTP", dedupe_key: key, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: {}, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + DAY)) }, now);
 }
@@ -171,7 +181,7 @@ export async function ktpPipeline(store: AgentStore, now: Date, bi?: BiRunner) {
     const fail = async (why: string, step: JobStep = "failed") => {
       await setJob(store, a, { step }, why);
       // Prospek portal sudah diberi tahu "sedang diperiksa"; jangan dibiarkan menunggu tanpa kabar bila pemeriksaan berhenti.
-      if (portalLeads.has(a.lead_id!) && d.step !== "received") await reply(store, a.lead_id!, "reply_prospect_status", { status: "Kak, pemeriksaan riwayat kredit Kakak perlu ditinjau tim kami dulu, jadi belum bisa selesai otomatis. Tim kami akan menghubungi Kakak lewat WhatsApp ini secepatnya." }, `ktp-halt:${a.id}`, now);
+      if (portalLeads.has(a.lead_id!) && d.step !== "received") await reply(store, a.lead_id!, "reply_prospect_status", { status: "Pemeriksaan riwayat kredit Anda perlu ditinjau tim kami dulu, jadi belum bisa selesai otomatis. Tim kami akan menghubungi Anda lewat WhatsApp ini secepatnya." }, `ktp-halt:${a.id}`, now);
       await escalateToAdmin(store, { lead_id: a.lead_id!, key: `ktp-${step}:${a.id}:${d.step}`, reason: why, trigger: "Jalur KTP berhenti" }, now); };
     try {
       if (d.step === "received") {

@@ -40,7 +40,7 @@ export async function nextStepLine(store: AgentStore, p: Prospect, now: Date = n
 /** Pesan teks dari prospek yang sudah setuju dihubungi dan belum ditangani jalur lain. Mengembalikan null bila bukan prospek. */
 export async function handleProspectFlow(store: AgentStore, c: Customer, msg: Inbound, now: Date, live: boolean): Promise<"answered" | "recorded" | null> {
   const p = (await store.prospects()).find((x) => x.lead_id === c.lead_id);
-  if (!p || p.status !== "aktif" || !msg.text) return null;
+  if (!p || p.status !== "aktif" || p.portal || !msg.text) return null;
   const lead = c.lead_id, nama = firstName(p.nickname ?? c.name) || "Kak";
   const text = msg.text.trim();
   if (DECLINE.test(text) && !p.declined_at) {

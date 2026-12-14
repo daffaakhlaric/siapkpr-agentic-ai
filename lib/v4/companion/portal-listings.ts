@@ -4,10 +4,10 @@
 export type Listing = { code: string; name: string; cluster: string; lb: number; lt: number; kt: number; km: number; price: number; developer: string; promos: string[] };
 
 export const LISTINGS: Listing[] = [
-  { code: "KI-0181", name: "Kirana Residence", cluster: "Cluster Arumdalu", lb: 100, lt: 120, kt: 3, km: 2, price: 985_000_000, developer: "PT Kirana Land", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
-  { code: "NI-0188", name: "Taman Nirwana", cluster: "Cluster Sakura", lb: 90, lt: 105, kt: 3, km: 2, price: 920_000_000, developer: "PT Nirwana Graha", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
-  { code: "LA-0195", name: "Lavanya Park", cluster: "Cluster Orchid", lb: 110, lt: 128, kt: 4, km: 3, price: 1050_000_000, developer: "PT Lavanya Properti", promos: [] },
-  { code: "SA-0202", name: "Griya Samara", cluster: "Cluster Lotus", lb: 85, lt: 98, kt: 3, km: 2, price: 870_000_000, developer: "PT Samara Bangun", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "KI-0181", name: "Kirana Residence", cluster: "Cluster Arumdalu", lb: 100, lt: 120, kt: 3, km: 2, price: 985_000_000, developer: "PT Kirana Land", promos: ["Subsidi BPHTB 50%","Cashback Rp 25 juta"] },
+  { code: "NI-0188", name: "Taman Nirwana", cluster: "Cluster Sakura", lb: 90, lt: 105, kt: 3, km: 2, price: 920_000_000, developer: "PT Nirwana Graha", promos: ["Gratis biaya KPR & notaris"] },
+  { code: "LA-0195", name: "Lavanya Park", cluster: "Cluster Orchid", lb: 110, lt: 128, kt: 4, km: 3, price: 1050_000_000, developer: "PT Lavanya Properti", promos: ["Free AC 3 unit + kanopi"] },
+  { code: "SA-0202", name: "Griya Samara", cluster: "Cluster Lotus", lb: 85, lt: 98, kt: 3, km: 2, price: 870_000_000, developer: "PT Samara Bangun", promos: ["Diskon 5% unit ready"] },
   { code: "AN-0209", name: "Puri Anggrek", cluster: "Tipe Melati", lb: 54, lt: 72, kt: 2, km: 1, price: 640_000_000, developer: "PT Anggrek Persada", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
   { code: "CE-0216", name: "Bumi Cendana", cluster: "Tipe 45", lb: 45, lt: 84, kt: 2, km: 1, price: 485_000_000, developer: "PT Cendana Asri", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
   { code: "HA-0223", name: "Harmoni Hills", cluster: "Cluster Edelweis", lb: 120, lt: 150, kt: 4, km: 3, price: 1180_000_000, developer: "PT Harmoni Land", promos: [] },
@@ -65,7 +65,7 @@ export const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
 export const short = (n: number) => (n >= 1e9 ? "Rp " + (n / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " M" : "Rp " + Math.round(n / 1e6).toLocaleString("id-ID") + " jt");
 
 /** Tahap percakapan dari portal. Tahap KTP, SLIK, profil, dan dokumen mengikuti onboarding yang sudah ada; di sini hanya yang khusus KPR. */
-export type PortalStage = "rumah" | "berjalan" | "ditolak" | "persetujuan" | "sp3k" | "akad" | "selesai";
+export type PortalStage = "rumah" | "berjalan" | "penghasilan" | "dokumen" | "ditolak" | "persetujuan" | "sp3k" | "akad" | "selesai";
 export type PortalState = {
   code: string;
   /** pilihan DP (%) dan tenor (tahun) dari portal; bawaan 10% dan 20 tahun */
@@ -84,4 +84,24 @@ export type PortalState = {
   accepted_at?: string;
   akad?: { slots: string[]; chosen?: string };
   done_at?: string;
+  /** penghasilan bersih per bulan dari jawaban nasabah (juga disimpan ke profil di sistem) */
+  income?: number;
+  /** kelengkapan tujuh dokumen portal: id berkas -> "ada" (diterima) atau "lewati" */
+  docs?: Record<string, "ada" | "lewati">;
+  /** kontak HRD yang ditulis nasabah */
+  hrd?: string;
+  /** berkas yang menunggu jawaban nomor dokumennya */
+  pending_file?: { path: string; name: string };
+  docs_done_at?: string;
 };
+
+/** Tujuh dokumen yang diminta di alur portal, urut sama dengan skenario prototipe. */
+export const PORTAL_DOC_SLOTS = [
+  { id: "kk", label: "Kartu Keluarga" },
+  { id: "pasangan", label: "KTP pasangan & buku nikah" },
+  { id: "npwp", label: "NPWP" },
+  { id: "slip", label: "Slip gaji 3 bulan terakhir" },
+  { id: "rekening", label: "Rekening koran 6 bulan" },
+  { id: "skk", label: "Surat keterangan kerja" },
+  { id: "hrd", label: "Kontak HRD (nama, email, telepon)" },
+] as const;

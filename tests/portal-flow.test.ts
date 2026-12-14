@@ -7,9 +7,8 @@ import { MockTransport } from "../lib/v4/agent/transport";
 import { listingFromText, simulate } from "../lib/v4/companion/portal-listings";
 import { decidePortalApproval, handlePortalEntry, portalCycle } from "../lib/v4/companion/portal-flow";
 import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
-import { askKtpCycle } from "../lib/v4/companion/ktp";
 import { profileCycle } from "../lib/v4/companion/profile-chat";
-import { portalWizardSystem } from "../lib/v4/companion/prompts/wizard";
+import { askKtpCycle } from "../lib/v4/companion/ktp";
 import { defaultDocumentPolicy, expectedMonths } from "../lib/v4/financial-documents";
 
 const at = (s: string) => new Date(s + "+07:00");
@@ -51,7 +50,9 @@ test("nomor baru dengan kode rumah dibuka sebagai prospek, dibalas rumah, promo,
   assert.ok((await store.consent(l))?.opted_in_at, "nasabah memulai sendiri, jadi opt-in");
   await flush();
   assert.match(t.sent[0].text, /Kirana Residence/);
-  assert.match(t.sent[0].text, /Promo bank/);
+  assert.match(t.sent[0].text, /Promo yang sedang berlaku untuk Anda:\n\nDari bank:/);
+  assert.match(t.sent[0].text, /Dari developer:/);
+  assert.doesNotMatch(t.sent.map((m) => m.text).join("\n"), /\bKak(ak)?\b/, "sebelum KTP sapaannya netral 'Anda'");
   assert.doesNotMatch(t.sent[0].text, /rumah lain|Kirim kodenya/, "rumah sudah dipilih di portal; tidak menawarkan rumah lain");
   assert.match(t.sent[1].text, /Angsuran tahun 1–3/);
   // pesan kedua dari nomor yang sama bukan nomor baru
@@ -62,7 +63,7 @@ test("nomor baru dengan kode rumah dibuka sebagai prospek, dibalas rumah, promo,
   assert.match(p.portal?.app_no ?? "", /^KPR-\d{4}-\d{4}$/);
   const notice = store.actionRows.find((a) => a.dedupe_key === `ktp-notice:${l}`);
   assert.ok(notice && notice.kind === ("ktp_notice" as never));
-  assert.match(notice.body ?? "", /foto KTP/);
+  assert.match(notice.body ?? "", /kirim foto KTP Anda/);
 });
 
 test("SLIK nyata Kol 5: resume dan PDF tetap terkirim, pengajuan ditutup sopan, admin diberi tahu, tidak lanjut ke profil", async () => {
@@ -73,9 +74,10 @@ test("SLIK nyata Kol 5: resume dan PDF tetap terkirim, pengajuan ditutup sopan, 
   store.slikRows.set(l, [{ at: "2026-12-14T03:30:00Z", raw: { credits: [credit({ kolektabilitas: "5", baki_debit: 18_000_000, jenis_kredit: "Kartu Kredit" })], bi_check_run_id: "abcdef12-0000-4000-8000-000000000000" } }]);
   assert.equal(await prospectSlikCycle(store, tick()), 1);
   await flush();
-  const resume = t.sent.find((m) => /resume hasil pemeriksaan SLIK/i.test(m.text));
+  const resume = t.sent.find((m) => /belum bisa kami lanjutkan/i.test(m.text));
   assert.ok(resume);
-  assert.match(resume!.text, /belum bisa kami lanjutkan/);
+  assert.match(resume!.text, /^Terima kasih sudah mengajukan, Bapak\/Ibu\./);
+  assert.doesNotMatch(resume!.text, /Status:|Riwayat kredit:|Fasilitas aktif/, "tanpa butir resume SiapKPR");
   assert.ok(t.sent.some((m) => m.document && Buffer.from(m.bytes!.slice(0, 4)).toString() === "%PDF"), "PDF SLIK ikut terkirim");
   const p = (await store.prospects())[0];
   assert.equal(p.portal?.stage, "ditolak");
@@ -93,26 +95,58 @@ test("siklus minta KTP bawaan tidak menyerobot prospek portal; KTP diminta lewat
   assert.equal(store.actionRows.some((a) => a.dedupe_key === `ktp-notice:${l}`), false, "belum AJUKAN: tidak ada permintaan KTP umum");
   await handleInbound(store, msg("AJUKAN"), tick(), {});
   const notice = store.actionRows.find((a) => a.dedupe_key === `ktp-notice:${l}`);
-  assert.match(notice?.body ?? "", /Aplikasi KPR \*KPR-\d{4}-\d{4}\*/);
+  assert.match(notice?.body ?? "", /aplikasi KPR \*KPR-\d{4}-\d{4}\* sudah saya buat/);
 });
 
-test("SLIK nyata Kol 1: lanjut; setelah profil dan dokumen lengkap RAC dan skor dikirim, admin memutuskan, SP3K PDF, setuju, pilih akad", async () => {
+const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
+const file = (caption: string) => ({ ...msg(caption), image: { bytes: png, mime: "image/png" } });
+
+test("SLIK nyata Kol 1: pertanyaan penghasilan, tujuh dokumen masuk sistem, RAC dan skor, admin memutuskan, SP3K PDF, setuju, pilih akad", async () => {
   const { store, t, tick, flush } = await world();
+  store.agentActor = { id: "agent-user", role: "finance" };
   await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
   const l = await lead(store);
   await handleInbound(store, msg("AJUKAN"), tick(), {});
+  store.snapshotRows.set(`${l}:detail`, { id_card_extract: { gender: "LAKI-LAKI" } });
+  store.customerRows.find((c) => c.lead_id === l)!.name = "ANDI PRATAMA";
   store.slikRows.set(l, [{ at: "2026-12-14T03:30:00Z", raw: { credits: [credit({})], bi_check_run_id: "abcdef12-0000-4000-8000-000000000000" } }]);
   assert.equal(await prospectSlikCycle(store, tick()), 1);
+  await flush();
   const slikOnly = (await store.prospects())[0];
-  assert.equal(slikOnly.portal?.stage, "berjalan");
+  assert.equal(slikOnly.portal?.stage, "penghasilan");
   assert.equal(slikOnly.path, "KPR BRI");
   assert.ok(slikOnly.agreed_at);
-  // profil dan dokumen dianggap selesai (mesin profil dan dokumen yang sudah ada diuji terpisah): semua berkas wajib terverifikasi
-  const docs = [...expectedMonths("2026-12-14", defaultDocumentPolicy.statement_months).map((m) => ({ kind: "statement", periods: [m], month: m })), { kind: "income" }].map((d, i) => ({ id: "d" + i, owner: "borrower", status: "verified", ...d }));
-  store.customerRows.find((c) => c.lead_id === l)!.state = { profiles: [], financial_documents: docs } as never;
-  await store.saveProspect({ ...slikOnly, funnel: { ...slikOnly.funnel, data_at: tick().toISOString() } });
+  const q = t.sent.find((m) => /Riwayat kredit/.test(m.text))!.text;
+  assert.equal(q, "Riwayat kredit Bapak lancar. Satu pertanyaan singkat: berapa penghasilan bersih per bulan?");
+  assert.ok(t.sent.some((m) => m.document && /^Ringkasan-/.test(m.document)), "PDF SLIK terkirim sebagai bukti");
+  // tidak ada alur SiapKPR yang menyela
+  assert.equal(await profileCycle(store, tick()), 0);
+  // jawaban penghasilan: tersimpan ke profil di sistem, lalu daftar dokumen persis skenario
+  const t0 = t.sent.length;
+  await handleInbound(store, msg("Sekitar Rp 30 juta per bulan"), tick(), {});
+  await flush();
+  const st1 = (await store.prospects())[0].portal!;
+  assert.equal(st1.stage, "dokumen");
+  assert.equal(st1.income, 30_000_000);
+  assert.equal(store.customerRows.find((c) => c.lead_id === l)!.state?.enrichment?.data?.borrower?.salary, 30_000_000, "penghasilan masuk ke profil nasabah");
+  assert.match(t.sent[t0].text, /^Kabar baik, pengajuan bisa lanjut\. Mohon lengkapi dokumen berikut:\n1\. Kartu Keluarga\n2\. KTP pasangan & buku nikah\n3\. NPWP\n4\. Slip gaji 3 bulan terakhir\n5\. Rekening koran 6 bulan\n6\. Surat keterangan kerja\n7\. Kontak HRD \(nama, email, telepon\)/);
+  // berkas tanpa keterangan yang tidak dikenali: ditanya nomornya
+  await handleInbound(store, file(""), tick(), {});
+  await flush();
+  assert.match(t.sent.at(-1)!.text, /Berkas ini dokumen yang mana\?/);
+  await handleInbound(store, msg("1"), tick(), {});
+  assert.equal((await store.prospects())[0].portal?.docs?.kk, "ada");
+  // sisanya lewat keterangan nomor; pasangan boleh dilewati; kontak HRD lewat teks
+  for (const n of ["3", "4", "5", "6"]) await handleInbound(store, file(n), tick(), {});
+  await handleInbound(store, msg("saya belum menikah"), tick(), {});
+  assert.equal(await portalCycle(store, tick()), 0, "HRD belum diisi");
+  await handleInbound(store, msg("Budi, hrd@perusahaan.co.id, 081234567890"), tick(), {});
+  const docs = store.customerRows.find((c) => c.lead_id === l)!.state?.financial_documents ?? [];
+  assert.ok(docs.some((d) => d.kind === "kk") && docs.some((d) => d.kind === "salary") && docs.some((d) => d.kind === "statement") && docs.some((d) => d.kind === "employment"), "dokumen tersimpan di tab Dokumen");
   assert.equal(await portalCycle(store, tick()), 1);
   assert.equal(await portalCycle(store, tick()), 0, "sekali per pengajuan");
+  await flush();
+  assert.ok(t.sent.some((m) => m.text === "Semua dokumen Bapak sudah lengkap dan terverifikasi. Pengajuan sedang diputuskan oleh bank, saya kabari begitu ada hasil."));
   const st = (await store.prospects())[0].portal!;
   assert.equal(st.stage, "persetujuan");
   assert.ok(st.score && st.score.value >= 0 && st.score.value <= 1000);
@@ -125,9 +159,9 @@ test("SLIK nyata Kol 1: lanjut; setelah profil dan dokumen lengkap RAC dan skor 
   assert.deepEqual(await decidePortalApproval(store, l, "setuju", "admin", tick()), { ok: true });
   await flush();
   const sp3k = t.sent.find((m) => m.document && /^SP3K/.test(m.document));
-  assert.ok(t.sent.some((m) => m.document && /^Ringkasan-/.test(m.document)), "PDF SLIK juga terkirim");
   assert.ok(sp3k && /^SP3K-KPR-/.test(sp3k.document!), "SP3K terkirim sebagai PDF");
   assert.equal(Buffer.from(sp3k!.bytes!.slice(0, 4)).toString(), "%PDF");
+  assert.match(sp3k!.text, /^\*Selamat, Pak Andi! KPR Anda disetujui\.\*\n\nSP3K untuk Lavanya Park dengan plafon Rp [\d.]+ sudah terbit\. Silakan periksa lalu konfirmasi\./);
   await handleInbound(store, msg("SETUJU"), tick(), {});
   assert.equal((await store.prospects())[0].portal?.stage, "akad");
   await handleInbound(store, msg("2"), tick(), {});
@@ -135,8 +169,9 @@ test("SLIK nyata Kol 1: lanjut; setelah profil dan dokumen lengkap RAC dan skor 
   assert.equal(done.stage, "selesai");
   assert.ok(done.akad?.chosen);
   await flush();
-  assert.ok(t.sent.some((m) => /Jadwal akad sudah terkunci/.test(m.text)), "jadwal terkunci");
+  assert.ok(t.sent.some((m) => /Jadwal akad sudah terkunci/.test(m.text) && /WhatsApp Bapak\. Saya akan mengingatkan lagi H-3 dan H-1\.\n\nSelamat, sebentar lagi rumah baru!$/.test(m.text)), "jadwal terkunci");
   assert.match(t.sent.at(-1)!.text, /Daftar dokumen yang perlu dibawa saat akad/, "daftar dokumen akad benar-benar dikirim");
+  assert.ok(!t.sent.some((m) => /\bKak(ak)?\b/.test(m.text)), "tidak ada sapaan 'Kak' di seluruh alur portal");
 });
 
 test("DP dan tenor dari pesan portal dipakai di simulasi; sapaan tanpa nama tidak jadi 'Kak Kak'", async () => {
@@ -177,7 +212,7 @@ test("pemeriksaan KTP prospek portal berhenti (BI gagal): nasabah diberi kabar j
   assert.equal(t.sent.filter((m) => /perlu ditinjau tim kami/.test(m.text ?? "")).length, 1, "hanya sekali");
 });
 
-test("prospek portal: resume dan PDF SLIK terkirim dulu, baru pertanyaan profil dengan kalimat BRI (bukan 'rencana program'); nama KTP huruf besar disapa 'Kak Arief'", async () => {
+test("prospek portal Kol 1 tanpa jenis kelamin di KTP: sapaan netral 'Bapak/Ibu', PDF sebagai bukti, tanpa pertanyaan profil SiapKPR", async () => {
   const { store, t, tick, flush } = await world();
   store.settingsValue = { ...store.settingsValue, convAi: true } as never;
   await handlePortalEntry(store, msg("kode KI-0181"), tick());
@@ -186,17 +221,12 @@ test("prospek portal: resume dan PDF SLIK terkirim dulu, baru pertanyaan profil 
   store.customerRows.find((c) => c.lead_id === l)!.name = "ARIEF RACHMAN";
   store.slikRows.set(l, [{ at: "2026-12-14T03:30:00Z", raw: { credits: [credit({})], bi_check_run_id: "abcdef12-0000-4000-8000-000000000000" } }]);
   assert.equal(await prospectSlikCycle(store, tick()), 1);
-  assert.equal(await profileCycle(store, tick()), 0, "pertanyaan profil menunggu resume dan PDF terkirim");
   await flush();
-  assert.equal(await profileCycle(store, tick()), 1);
+  assert.equal(await profileCycle(store, tick()), 0, "prospek portal tidak masuk siklus profil SiapKPR");
   await flush();
   const texts = t.sent.map((m) => (m.document ? "[PDF] " : "") + m.text);
-  const iResume = texts.findIndex((x) => /resume hasil pemeriksaan SLIK/.test(x));
-  const iPdf = texts.findIndex((x) => x.startsWith("[PDF]"));
-  const iAsk = texts.findIndex((x) => /bekerja di mana/.test(x));
-  assert.ok(iResume >= 0 && iPdf > iResume && iAsk > iPdf, `urutan: ${iResume} ${iPdf} ${iAsk}`);
-  assert.ok(!texts.some((x) => /rencana program|SiapKPR/.test(x.replace(/^\[PDF\]/, ""))), "tanpa bahasa program SiapKPR");
-  assert.match(texts[iPdf], /Kak Arief Rachman/);
-  assert.match(portalWizardSystem(), /Bank BRI/);
-  assert.doesNotMatch(portalWizardSystem(), /SiapKPR\. Kamu|rencana program|lama program menabung|PayLater dan e-wallet/);
+  assert.ok(texts.includes("Riwayat kredit Bapak/Ibu lancar. Satu pertanyaan singkat: berapa penghasilan bersih per bulan?"));
+  const pdf = texts.find((x) => x.startsWith("[PDF]"))!;
+  assert.match(pdf, /^\[PDF\] Berikut hasil pemeriksaan SLIK Bapak\/Ibu dalam bentuk PDF sebagai bukti\. Silakan disimpan\.$/);
+  assert.ok(!texts.some((x) => /rencana program|SiapKPR|bekerja di mana|Status:|Fasilitas aktif/.test(x)), "tanpa bahasa atau butir SiapKPR");
 });

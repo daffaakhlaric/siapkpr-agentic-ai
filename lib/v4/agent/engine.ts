@@ -26,7 +26,7 @@ import type { MilestoneAi } from "../companion/milestones-ai";
 import { docsCycle } from "../companion/docs-step";
 import type { BiRunner } from "../companion/bi-flow";
 import { slikPdfAttachment } from "../companion/slik-pdf-send";
-import { handlePortalText, portalCycle, portalSp3kAttachment } from "../companion/portal-flow";
+import { handlePortalFile, handlePortalText, portalCycle, portalSp3kAttachment } from "../companion/portal-flow";
 import { askKtpCycle, handleKtpInbound, ktpFile, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
@@ -364,6 +364,11 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   if (customer && !shared && /^\s*[1-5]\s*[.)]?\s*$/.test(msg.text) && mode === "normal" && enabled && !consent.paused) {
     const answered = await answerDocQuestion(store, customer, msg, now, docSay);
     if (answered) return answered;
+  }
+  // Berkas dokumen prospek portal KPR (tujuh dokumen): disimpan ke tab Dokumen tanpa lewat alur dokumen SiapKPR.
+  if (customer && !shared && file && (mode === "normal" || mode === "bayangan")) {
+    const pf = await handlePortalFile(store, customer, msg, now, enabled && !consent.paused && mode === "normal");
+    if (pf) return pf;
   }
   // Prospek dari portal KPR (demo BRI): pilih rumah, ajukan, SP3K, dan jadwal akad. Tanpa status portal tidak melakukan apa pun.
   if (customer && !shared && msg.text && (mode === "normal" || mode === "bayangan")) {

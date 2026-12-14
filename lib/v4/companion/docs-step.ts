@@ -41,7 +41,7 @@ export async function docsCycle(store: AgentStore, now: Date) {
   const [prospects, customers, actions] = await Promise.all([store.prospects(), store.customers(), store.actions()]);
   const today = wibDate(now);
   let n = 0;
-  for (const p of prospects.filter((x) => x.status === "aktif" && x.agreed_at && x.funnel.data_at && !x.declined_at)) {
+  for (const p of prospects.filter((x) => x.status === "aktif" && !x.portal && x.agreed_at && x.funnel.data_at && !x.declined_at)) {
     const c = customers.find((x) => x.lead_id === p.lead_id);
     const consent = await store.consent(p.lead_id);
     if (!c || !optedIn(consent) || consent!.paused) continue;
