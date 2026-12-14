@@ -61,6 +61,16 @@ export function simulate(price: number, dpPercent: number = SIM.dpPct * 100, ten
   return { price, dpPercent, dp, loan, tenor: tenorYears, promoInstallment: pmt(loan, SIM.promoRate, tenorYears), floatInstallment: pmt(loan, SIM.floatRate, tenorYears) };
 }
 
+/** Hasil simulasi KPR yang dikirim ke nasabah di chat, disimpan di sistem (status portal dan profil properti). */
+export type SimSnapshot = { code: string; price: number; dp_pct: number; dp: number; loan: number; tenor: number; promo_rate: number; promo_installment: number; float_rate: number; float_installment: number; saved_at: string };
+export function simSnapshot(l: Listing, st: { dp?: number; tenor?: number } | undefined, now: Date): SimSnapshot {
+  const s = simulate(l.price, st?.dp, st?.tenor);
+  return { code: l.code, price: s.price, dp_pct: s.dpPercent, dp: Math.round(s.dp), loan: Math.round(s.loan), tenor: s.tenor, promo_rate: SIM.promoRate, promo_installment: Math.round(s.promoInstallment), float_rate: SIM.floatRate, float_installment: Math.round(s.floatInstallment), saved_at: now.toISOString() };
+}
+/** Batas DBR demo BRI: total cicilan per bulan (KPR dari simulasi + cicilan berjalan di SLIK) dibagi penghasilan bersih per bulan. */
+export const DBR_MAX = 0.33;
+export const DBR_STRESS_MAX = 0.4;
+
 export const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
 export const short = (n: number) => (n >= 1e9 ? "Rp " + (n / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " M" : "Rp " + Math.round(n / 1e6).toLocaleString("id-ID") + " jt");
 
@@ -75,6 +85,8 @@ export type PortalState = {
   started_at: string;
   app_no?: string;
   applied_at?: string;
+  /** simulasi KPR yang dikirim ke nasabah; dibekukan saat AJUKAN */
+  sim?: SimSnapshot;
   /** hasil SLIK terburuk (Kol) dan alasan penutupan bila tidak layak */
   closed?: { reason: string; at: string };
   rac?: { at: string; checks: { label: string; value: string; ok: boolean }[]; passed: boolean };

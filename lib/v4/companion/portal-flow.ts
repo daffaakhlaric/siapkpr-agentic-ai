@@ -15,7 +15,7 @@ import type { AgentStore } from "../agent/store";
 import { firstName } from "../agent/tools";
 import type { Inbound } from "../agent/transport";
 import type { AgentAction, Customer } from "../agent/types";
-import { BANK_PROMOS, LISTINGS, PORTAL_DOC_SLOTS, SIM, listingByCode, listingFromText, rp, short, simChoice, simulate, type Listing, type PortalState } from "./portal-listings";
+import { BANK_PROMOS, DBR_MAX, DBR_STRESS_MAX, LISTINGS, PORTAL_DOC_SLOTS, SIM, listingByCode, listingFromText, rp, short, simChoice, simSnapshot, simulate, type Listing, type PortalState, type SimSnapshot } from "./portal-listings";
 import { portalWho } from "./portal-who";
 import { parseRupiah } from "./profile-chat";
 import { fillWizard } from "./wizard-fill";
@@ -72,6 +72,7 @@ export async function handlePortalEntry(store: AgentStore, msg: Inbound, now: Da
   const lead = await store.createProspectLead(`Prospek ····${phone.slice(-4)}`, refs);
   await store.saveConsent({ lead_id: lead, phone, phone_hash: store.hashPhone(phone), opted_in_at: now.toISOString(), opted_out_at: null, source: PORTAL_SOURCE, paused: false, paused_reason: null });
   const state: PortalState = { code: listing.code, stage: "rumah", started_at: now.toISOString(), ...simChoice(msg.text ?? "") };
+  state.sim = simSnapshot(listing, state, now);
   await store.saveProspect({ lead_id: lead, nickname: null, source: "portal" as never, project: listing.name, registered_by: "portal", funnel: { registered_at: now.toISOString(), consented_at: now.toISOString() }, status: "aktif", portal: state });
   await store.audit({ actor: "agen", lead_id: lead, action_id: null, kind: "opt_in", body: null, reason: PORTAL_SOURCE, result: `nasabah memulai percakapan dari portal (${listing.code})` });
   if (!(await store.insertMessage({ lead_id: lead, direction: "in", author: "customer", body: msg.text, status: "diterima", wa_id: msg.wa_id, action_id: null, at: now.toISOString() }))) return true;
@@ -93,13 +94,15 @@ export async function handlePortalText(store: AgentStore, c: Customer, msg: Inbo
   const picked = listingFromText(text);
   if (st.stage === "rumah") {
     if (picked && picked.code !== st.code) {
-      await store.saveProspect({ ...p, project: picked.name, portal: { ...st, code: picked.code } });
+      await store.saveProspect({ ...p, project: picked.name, portal: { ...st, code: picked.code, sim: simSnapshot(picked, st, now) } });
       if (live) { await say(store, lead, `portal-house:${lead}:${msg.wa_id}`, houseText(picked), now); await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(picked, st), now); }
       return "answered";
     }
     if (APPLY.test(text) && text.length <= 40) {
       const app = appNoOf(lead, now);
-      await save({ stage: "berjalan", applied_at: now.toISOString(), app_no: app });
+      const sim = simSnapshot(listingByCode(st.code) ?? LISTINGS[0], st, now);
+      await save({ stage: "berjalan", applied_at: now.toISOString(), app_no: app, sim });
+      await saveProperty(store, c, listingByCode(st.code) ?? LISTINGS[0], sim, now);
       if (live) await say(store, lead, `ktp-notice:${lead}`, ktpText(app), now, { kind: "ktp_notice" as never });
       return "answered";
     }
@@ -176,6 +179,21 @@ export async function portalSlikResult(store: AgentStore, p: Prospect, c: Custom
 const docsText = () => `Kabar baik, pengajuan bisa lanjut. Mohon lengkapi dokumen berikut:\n${PORTAL_DOC_SLOTS.map((d, i) => `${i + 1}. ${d.label}`).join("\n")}\n\nKirim fotonya di chat ini, boleh sekaligus (rekening koran dan slip gaji boleh per bulan). Untuk kontak HRD, cukup ketik nama, email, dan teleponnya.`;
 const missingSlots = (st: PortalState) => PORTAL_DOC_SLOTS.filter((d) => !st.docs?.[d.id]);
 const leftText = (st: PortalState) => missingSlots(st).map((d) => `• ${d.label}`).join("\n");
+
+/** Hasil simulasi KPR disimpan ke profil properti nasabah lewat jalur wizard (tab Simulasi, Profil keuangan, dan perhitungan RPC ikut terisi). Gagal tidak menghentikan alur. */
+async function saveProperty(store: AgentStore, c: Customer, l: Listing, sim: SimSnapshot, now: Date) {
+  const actor = store.agentActor;
+  if (!actor) return false;
+  try {
+    const fresh = (await store.customers()).find((x) => x.lead_id === c.lead_id) ?? c;
+    const base = fresh.state ? initialEnrichment(fresh.state) : enrichmentSchema.parse({});
+    const data = { ...base, property: { ...base.property, project: l.name, name: `${l.name}, ${l.cluster}`, price: sim.price, kpr: sim.loan, tenor_years: sim.tenor, installment: sim.promo_installment, rate_pct: Math.round(sim.promo_rate * 10000) / 100 } };
+    await store.transact(c.lead_id, actor, "enrichment-save", { data });
+    await store.audit({ actor: actor.id, lead_id: c.lead_id, action_id: null, kind: "wizard_fill", body: null, reason: "property", result: `Simulasi KPR portal disimpan: ${l.name}, plafon ${rp(sim.loan)}, ${sim.tenor} tahun` });
+    void now;
+    return true;
+  } catch { return false; }
+}
 
 /** Penghasilan dari jawaban nasabah disimpan ke profil (enrichment) lewat jalur yang sama dengan wizard. Gagal tidak menghentikan alur: nilainya tetap ada di status portal. */
 async function saveIncome(store: AgentStore, c: Customer, amount: number, quote: string, now: Date) {
@@ -328,13 +346,15 @@ export async function handlePortalFile(store: AgentStore, c: Customer, msg: Inbo
 
 /* ---------- RAC, skor, dan persetujuan ---------- */
 type Check = { label: string; value: string; ok: boolean };
-export type PortalAssessment = { checks: Check[]; passed: boolean; score: number; components: { label: string; value: number }[]; dbr: number | null };
+export type Obligation = { type: string; kol: number | null; cicilan: number; baki: number | null };
+export type PortalAssessment = { checks: Check[]; passed: boolean; score: number; components: { label: string; value: number }[]; dbr: number | null; dbrStress: number | null; obligations: Obligation[]; obligationsTotal: number; income: number; installment: number; sim: SimSnapshot; ltv: number; kol: number };
 
 /** Pemeriksaan ilustrasi dari data nyata nasabah: profil, SLIK, dan kelengkapan dokumen. */
 export async function assessPortal(store: AgentStore, c: Customer, p: Prospect, now: Date, docsOk: boolean): Promise<PortalAssessment> {
   const l = listingByCode(p.portal?.code) ?? LISTINGS[0];
   const today = jakartaDate(now);
-  const sim = simulate(l.price, p.portal?.dp, p.portal?.tenor);
+  const snap = p.portal?.sim ?? simSnapshot(l, p.portal, now);
+  const sim = { price: snap.price, loan: snap.loan, tenor: snap.tenor, promoInstallment: snap.promo_installment, floatInstallment: snap.float_installment };
   let person: Record<string, any> = {};
   try { person = (c.state ? initialEnrichment(c.state).borrower : {}) as Record<string, any>; } catch { person = {}; }
   const salary = Number(person.salary) || p.portal?.income || 0;
@@ -345,9 +365,12 @@ export async function assessPortal(store: AgentStore, c: Customer, p: Prospect, 
   const slik = (await store.slik(c.lead_id).catch(() => []))[0];
   const credits = ((slik?.raw as { credits?: unknown[] } | null)?.credits ?? []) as never[];
   const fac = facilities(credits, today).filter((f) => f.active);
-  const obligations = fac.reduce((a, f) => a + (f.cicilan ?? 0), 0);
+  const list: Obligation[] = fac.filter((f) => (f.cicilan ?? 0) > 0).map((f) => ({ type: f.type, kol: f.kolNow, cicilan: Math.round(f.cicilan ?? 0), baki: f.baki }));
+  const obligations = list.reduce((a, f) => a + f.cicilan, 0);
   const worst = fac.reduce((a, f) => Math.max(a, f.kolNow ?? 1), 1);
-  const dbr = salary > 0 ? (sim.floatInstallment + obligations) / salary : null;
+  // Rumus DBR: total cicilan utang per bulan ÷ penghasilan bersih per bulan × 100%. Total = cicilan KPR dari simulasi chat + cicilan fasilitas berjalan di SLIK.
+  const dbr = salary > 0 ? (sim.promoInstallment + obligations) / salary : null;
+  const dbrStress = salary > 0 ? (sim.floatInstallment + obligations) / salary : null;
   const ltv = sim.loan / sim.price;
   const slikScore = indicativeSlikScore(credits, today).score;
   const checks: Check[] = [
@@ -356,7 +379,8 @@ export async function assessPortal(store: AgentStore, c: Customer, p: Prospect, 
     { label: "Masa kerja minimal 2 tahun", value: tenureYears === null ? "belum diisi" : `${tenureYears.toFixed(1).replace(".", ",")} th`, ok: tenureYears !== null && tenureYears >= 2 },
     { label: "Penghasilan bersih minimal Rp 10 juta", value: salary ? short(salary) : "belum diisi", ok: salary >= 10_000_000 },
     { label: "Kolektibilitas lancar", value: `Kol ${worst}`, ok: worst <= 2 },
-    { label: "DBR stress test maksimal 40%", value: dbr === null ? "penghasilan belum diisi" : `${(dbr * 100).toFixed(1).replace(".", ",")}%`, ok: dbr !== null && dbr <= 0.4 },
+    { label: `DBR maksimal ${DBR_MAX * 100}% (bunga promo)`, value: dbr === null ? "penghasilan belum diisi" : `${(dbr * 100).toFixed(1).replace(".", ",")}%`, ok: dbr !== null && dbr <= DBR_MAX + 1e-9 },
+    { label: `DBR stress test maksimal ${DBR_STRESS_MAX * 100}% (bunga 11%)`, value: dbrStress === null ? "penghasilan belum diisi" : `${(dbrStress * 100).toFixed(1).replace(".", ",")}%`, ok: dbrStress !== null && dbrStress <= DBR_STRESS_MAX + 1e-9 },
     { label: "LTV rumah pertama maksimal 90%", value: `${(ltv * 100).toFixed(0)}%`, ok: ltv <= 0.9 + 1e-9 },
     { label: "Proyek developer kerja sama", value: "Terdaftar", ok: true },
     { label: "Dokumen lengkap dan valid", value: docsOk ? "lengkap" : "belum lengkap", ok: docsOk },
@@ -364,13 +388,13 @@ export async function assessPortal(store: AgentStore, c: Customer, p: Prospect, 
   const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
   const components = [
     { label: "Riwayat kredit", value: slikScore ?? 70 },
-    { label: "Kapasitas bayar (DBR)", value: dbr === null ? 0 : clamp(100 - Math.max(0, dbr - 0.2) * 250) },
+    { label: "Kapasitas bayar (DBR)", value: dbrStress === null ? 0 : clamp(100 - Math.max(0, dbrStress - 0.2) * 250) },
     { label: "Stabilitas pekerjaan", value: tenureYears === null ? 0 : clamp(50 + tenureYears * 8) },
     { label: "Agunan dan LTV", value: clamp(100 - (ltv - 0.7) * 100) },
     { label: "Kelengkapan data", value: docsOk ? 95 : 60 },
   ];
   const score = Math.round((components.reduce((a, x) => a + x.value, 0) / components.length) * 10);
-  return { checks, passed: checks.every((x) => x.ok), score, components, dbr };
+  return { checks, passed: checks.every((x) => x.ok), score, components, dbr, dbrStress, obligations: list, obligationsTotal: obligations, income: salary, installment: sim.promoInstallment, sim: snap, ltv, kol: worst };
 }
 
 const racText = (sapa: string) => `Semua dokumen ${sapa} sudah lengkap dan terverifikasi. Pengajuan sedang diputuskan oleh bank, saya kabari begitu ada hasil.`;
@@ -426,6 +450,36 @@ export async function decidePortalApproval(store: AgentStore, leadId: string, de
   return { ok: true };
 }
 
+/** Ringkasan pengajuan portal untuk tab Ringkasan nasabah BRI. Semua angka dari data nyata: simulasi di chat, penghasilan jawaban nasabah, cicilan SLIK. Tahap yang belum sampai menghasilkan null (tidak ditulis 0). */
+export async function portalSummary(store: AgentStore, leadId: string, now: Date) {
+  const p = (await store.prospects()).find((x) => x.lead_id === leadId);
+  const st = p?.portal;
+  if (!p || !st) return null;
+  const c = (await store.customers()).find((x) => x.lead_id === leadId);
+  const l = listingByCode(st.code) ?? LISTINGS[0];
+  const slikRows = await store.slik(leadId).catch(() => []);
+  const docsDone = !!st.docs_done_at || !missingSlots(st).length;
+  const a = c ? await assessPortal(store, c, p, now, docsDone).catch(() => null) : null;
+  const sim = st.sim ?? simSnapshot(l, st, now);
+  return {
+    app_no: st.app_no ?? null, stage: st.stage, product: "KPR Non Subsidi",
+    house: { name: l.name, cluster: l.cluster, price: l.price, developer: l.developer },
+    sim,
+    income: a?.income || st.income || null,
+    income_source: st.income ? "Jawaban nasabah di WhatsApp" : null,
+    has_slik: slikRows.length > 0,
+    kol: slikRows.length ? a?.kol ?? null : null,
+    obligations: a?.obligations ?? [], obligations_total: a?.obligationsTotal ?? 0,
+    dbr: a?.income ? a.dbr : null, dbr_stress: a?.income ? a.dbrStress : null, dbr_max: DBR_MAX, dbr_stress_max: DBR_STRESS_MAX,
+    ltv: a?.ltv ?? sim.loan / sim.price,
+    rac: a && st.docs_done_at ? { checks: a.checks, passed: a.passed } : st.rac ? { checks: st.rac.checks, passed: st.rac.passed } : null,
+    score: st.score?.value ?? null,
+    docs: PORTAL_DOC_SLOTS.map((d) => ({ id: d.id, label: d.label, status: st.docs?.[d.id] ?? null, count: st.docs_count?.[d.id] ?? 0 })),
+    approval: st.approval ?? null,
+    times: { started_at: st.started_at, applied_at: st.applied_at ?? null, docs_done_at: st.docs_done_at ?? null, sp3k_at: st.sp3k_at ?? null },
+  };
+}
+
 /** Data ringkas untuk panel admin. */
 export async function portalPanel(store: AgentStore, leadId: string) {
   const p = (await store.prospects()).find((x) => x.lead_id === leadId);
@@ -466,7 +520,7 @@ export async function portalSp3kAttachment(store: AgentStore, leadId: string, no
   ] as [string, string][]).filter(([, v]) => v);
   const { portalSp3kPdf } = await import("../portal-sp3k-pdf");
   const bytes = await portalSp3kPdf({
-    debtor, scoreLine: a ? `Skor kredit ${a.score} / 1000  ·  RAC ${a.checks.filter((x) => x.ok).length}/${a.checks.length} terpenuhi${a.dbr === null ? "" : `  ·  DBR ${(a.dbr * 100).toFixed(1).replace(".", ",")}%`}` : undefined,
+    debtor, scoreLine: a ? `Skor kredit ${a.score} / 1000  ·  RAC ${a.checks.filter((x) => x.ok).length}/${a.checks.length} terpenuhi${a.dbr === null || a.dbrStress === null ? "" : `  ·  DBR ${(a.dbr * 100).toFixed(1).replace(".", ",")}% (stress ${(a.dbrStress * 100).toFixed(1).replace(".", ",")}%)`}` : undefined,
     number: `SP3K/${st.app_no ?? "KPR"}/${wibDate(now).slice(0, 4)}`, date: fmt(now), validUntil: fmt(new Date(now.getTime() + 30 * DAY)),
     name: c?.name && !/^(draf|draft|prospek\b)/i.test(c.name.trim()) ? c.name : "Debitur", product: "KPR Non Subsidi", object: `${l.name}, ${l.cluster}`, developer: l.developer,
     price: rp(s.price), loan: rp(s.loan), tenor: `${s.tenor} tahun`, rate: "4,75% fix 3 tahun, lalu floating", installment: rp(s.promoInstallment),

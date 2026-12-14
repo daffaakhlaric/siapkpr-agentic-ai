@@ -5,7 +5,7 @@ import { dispatch, handleInbound, plan } from "../lib/v4/agent/engine";
 import { MemoryStore } from "../lib/v4/agent/store";
 import { MockTransport } from "../lib/v4/agent/transport";
 import { listingFromText, simulate } from "../lib/v4/companion/portal-listings";
-import { decidePortalApproval, handlePortalEntry, portalCycle } from "../lib/v4/companion/portal-flow";
+import { assessPortal, decidePortalApproval, handlePortalEntry, portalCycle, portalSummary } from "../lib/v4/companion/portal-flow";
 import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
 import { profileCycle } from "../lib/v4/companion/profile-chat";
 import { tick as tickPlaybooks } from "../lib/v4/agent/playbook-engine";
@@ -162,6 +162,42 @@ test("admin bank bisa setujui KPR langsung dari tahap dokumen: SP3K terkirim; ta
   assert.equal((await store.prospects())[0].portal?.stage, "sp3k");
   assert.ok(t.sent.some((m) => /KPR Anda disetujui/.test(m.text)));
   assert.equal((await decidePortalApproval(store, l, "setuju", "admin", tick())).ok, false, "sekali saja");
+});
+
+test("simulasi KPR dari chat disimpan di sistem; DBR = (cicilan KPR + cicilan SLIK) ÷ penghasilan, batas 33%", async () => {
+  const { store, tick } = await world();
+  store.agentActor = { id: "agent-user", role: "finance" };
+  await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
+  const l = await lead(store);
+  const listing = listingFromText("kode BRI-LVP-03")!;
+  const expected = simulate(listing.price);
+  let p = (await store.prospects())[0];
+  assert.equal(p.portal?.sim?.loan, Math.round(expected.loan), "simulasi tersimpan sejak dikirim ke nasabah");
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  p = (await store.prospects())[0];
+  assert.equal(p.portal?.sim?.promo_installment, Math.round(expected.promoInstallment));
+  assert.equal(p.portal?.sim?.float_installment, Math.round(expected.floatInstallment));
+  const prop = store.customerRows.find((c) => c.lead_id === l)!.state?.enrichment?.data?.property;
+  assert.equal(prop?.kpr, Math.round(expected.loan), "plafon masuk profil properti");
+  assert.equal(prop?.installment, Math.round(expected.promoInstallment), "cicilan KPR (bunga promo) masuk profil");
+  assert.equal(prop?.tenor_years, 20);
+  // rumus DBR: satu kartu kredit di SLIK dengan cicilan 1,5 jt
+  store.slikRows.set(l, [{ at: "2026-12-14T03:30:00Z", raw: { credits: [credit({})] } }]);
+  const c = store.customerRows.find((x) => x.lead_id === l)!;
+  const cicilanKpr = Math.round(expected.promoInstallment);
+  for (const [income, lolos] of [[Math.ceil((cicilanKpr + 1_500_000) / 0.33), true], [Math.ceil((cicilanKpr + 1_500_000) / 0.33) - 1_000_000, false]] as const) {
+    await store.saveProspect({ ...p, portal: { ...p.portal!, income } });
+    const a = await assessPortal(store, c, (await store.prospects())[0], tick(), true);
+    assert.equal(a.obligationsTotal, 1_500_000);
+    assert.ok(Math.abs(a.dbr! - (cicilanKpr + 1_500_000) / income) < 1e-9);
+    assert.equal(a.checks.find((x) => /^DBR maksimal 33%/.test(x.label))!.ok, lolos);
+  }
+  // contoh pengguna: 3,5 jt ÷ 10 jt = 35% tidak lolos batas 33%
+  assert.ok(3_500_000 / 10_000_000 > 0.33);
+  const sum = await portalSummary(store, l, tick());
+  assert.equal(sum?.sim.loan, Math.round(expected.loan));
+  assert.equal(sum?.obligations.length, 1);
+  assert.equal(sum?.docs.length, 7);
 });
 
 test("SLIK nyata Kol 1: pertanyaan penghasilan, tujuh dokumen masuk sistem, RAC dan skor, admin memutuskan, SP3K PDF, setuju, pilih akad", async () => {

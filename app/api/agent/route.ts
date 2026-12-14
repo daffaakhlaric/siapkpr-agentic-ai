@@ -40,7 +40,7 @@ import { openRows } from "@/lib/v4/agent/proof";
 import { findProject, projectSchema } from "@/lib/v4/projects";
 import { capabilities, resolvePolicies, wibDate } from "@/lib/v4/agent/policy";
 import { queueSlikPdf } from "@/lib/v4/companion/slik-pdf-send";
-import { decidePortalApproval, portalPanel } from "@/lib/v4/companion/portal-flow";
+import { decidePortalApproval, portalPanel, portalSummary } from "@/lib/v4/companion/portal-flow";
 import { AgentNotMigratedError, SupabaseStore } from "@/lib/v4/agent/supabase-store";
 import { defaultTemplates, render } from "@/lib/v4/agent/text";
 import { listDueActions, optedIn } from "@/lib/v4/agent/tools";
@@ -361,6 +361,12 @@ export async function GET(req: Request) {
           portal: await portalPanel(store, id),
           history: actions.filter((a) => a.lead_id === id).slice(0, 15).map((a) => ({ id: a.id, at: a.sent_at ?? a.created_at, text: a.trigger || a.kind, status: a.status })),
         });
+      }
+      // Ringkasan pengajuan KPR portal (tab Ringkasan nasabah BRI). Hanya baca.
+      if (resource === "portal-summary") {
+        const id = z.uuid().parse(q.get("lead_id"));
+        await lead(c, id);
+        return ok({ summary: await portalSummary(store, id, new Date()) });
       }
       if (resource === "conversation") {
         const id = z.uuid().parse(q.get("lead_id"));
