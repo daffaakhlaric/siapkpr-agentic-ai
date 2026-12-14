@@ -7,7 +7,7 @@ import { queueSlikPdf } from "./slik-pdf-send";
 import { firstName, optedIn } from "../agent/tools";
 import { tanggal } from "../agent/text";
 import { PATH_LABEL, recommendPath, slikFacts, slikMessageVars } from "./recommend";
-import { portalSlikResult } from "./portal-flow";
+import { portalAskIncome, portalSlikResult } from "./portal-flow";
 
 /** Nama di resume: nama KTP bila sudah ada; nama sementara ("Draft", "Prospek ····1234") diganti panggilan, lalu "Kakak". */
 const fullName = (name?: string | null, nick?: string | null) => (name && !/^(draf|draft|prospek\b)/i.test(name.trim()) ? name.trim() : nick?.trim() || "Kakak");
@@ -28,7 +28,7 @@ export async function prospectSlikCycle(store: AgentStore, now: Date) {
     // Prospek dari portal KPR (demo BRI): resume dan keputusan lanjut/berhenti mengikuti alur KPR, bukan program SiapKPR.
     if (p.portal) {
       const r = await portalSlikResult(store, p, c, latest, facts, now);
-      if (r) { n++; if (s.slikPdfApproved) await queueSlikPdf(store, p.lead_id, "agen", now).catch(() => null); }
+      if (r) { n++; if (s.slikPdfApproved) await queueSlikPdf(store, p.lead_id, "agen", now).catch(() => null); if (facts.bad === 0) await portalAskIncome(store, p.lead_id, now); }
       continue;
     }
     const draft = await draftMessage(store, "prospect_slik_result", { nama_lengkap: fullName(c?.name, p.nickname), tgl: tanggal(wibDate(now)), ...slikMessageVars(facts, path) });

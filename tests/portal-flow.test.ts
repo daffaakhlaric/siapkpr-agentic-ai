@@ -51,8 +51,7 @@ test("nomor baru dengan kode rumah dibuka sebagai prospek, dibalas rumah, promo,
   assert.ok((await store.consent(l))?.opted_in_at, "nasabah memulai sendiri, jadi opt-in");
   await flush();
   assert.match(t.sent[0].text, /Kirana Residence/);
-  assert.match(t.sent[0].text, /Promo yang sedang berlaku untuk Anda:\n\nDari bank:/);
-  assert.match(t.sent[0].text, /Dari developer:/);
+  assert.doesNotMatch(t.sent[0].text, /Promo yang sedang berlaku|Dari bank|Dari developer/, "pesan pembuka tanpa daftar promo");
   assert.doesNotMatch(t.sent.map((m) => m.text).join("\n"), /\bKak(ak)?\b/, "sebelum KTP sapaannya netral 'Anda'");
   assert.doesNotMatch(t.sent[0].text, /rumah lain|Kirim kodenya/, "rumah sudah dipilih di portal; tidak menawarkan rumah lain");
   assert.match(t.sent[1].text, /Angsuran tahun 1–3/);
@@ -216,7 +215,9 @@ test("SLIK nyata Kol 1: pertanyaan penghasilan, tujuh dokumen masuk sistem, RAC 
   assert.equal(slikOnly.path, "KPR BRI");
   assert.ok(slikOnly.agreed_at);
   const q = t.sent.find((m) => /Riwayat kredit/.test(m.text))!.text;
-  assert.equal(q, "Riwayat kredit Bapak lancar. Satu pertanyaan singkat: berapa penghasilan bersih per bulan?");
+  assert.equal(q, "Riwayat kredit Bapak lancar.");
+  const order = t.sent.map((m) => (m.document ? "pdf" : /penghasilan bersih per bulan\?/.test(m.text) ? "tanya" : /^Riwayat kredit/.test(m.text) ? "hasil" : "")).filter(Boolean);
+  assert.deepEqual(order, ["hasil", "pdf", "tanya"], "hasil SLIK dan PDF dulu, baru pertanyaan penghasilan");
   assert.ok(t.sent.some((m) => m.document && /^Ringkasan-/.test(m.document)), "PDF SLIK terkirim sebagai bukti");
   // tidak ada alur SiapKPR yang menyela
   assert.equal(await profileCycle(store, tick()), 0);
@@ -269,7 +270,7 @@ test("SLIK nyata Kol 1: pertanyaan penghasilan, tujuh dokumen masuk sistem, RAC 
   assert.equal(done.stage, "selesai");
   assert.ok(done.akad?.chosen);
   await flush();
-  assert.ok(t.sent.some((m) => /Jadwal akad sudah terkunci/.test(m.text) && /WhatsApp Bapak\. Saya akan mengingatkan lagi H-3 dan H-1\.\n\nSelamat, sebentar lagi rumah baru!$/.test(m.text)), "jadwal terkunci");
+  assert.ok(t.sent.some((m) => /Jadwal akad terkunci/.test(m.text) && /H-3 dan H-1\. Selamat, sebentar lagi rumah baru!$/.test(m.text)), "jadwal terkunci");
   assert.match(t.sent.at(-1)!.text, /Daftar dokumen yang perlu dibawa saat akad/, "daftar dokumen akad benar-benar dikirim");
   assert.ok(!t.sent.some((m) => /\bKak(ak)?\b/.test(m.text)), "tidak ada sapaan 'Kak' di seluruh alur portal");
 });
@@ -325,7 +326,8 @@ test("prospek portal Kol 1 tanpa jenis kelamin di KTP: sapaan netral 'Bapak/Ibu'
   assert.equal(await profileCycle(store, tick()), 0, "prospek portal tidak masuk siklus profil SiapKPR");
   await flush();
   const texts = t.sent.map((m) => (m.document ? "[PDF] " : "") + m.text);
-  assert.ok(texts.includes("Riwayat kredit Bapak/Ibu lancar. Satu pertanyaan singkat: berapa penghasilan bersih per bulan?"));
+  assert.ok(texts.includes("Riwayat kredit Bapak/Ibu lancar."));
+  assert.ok(texts.some((x) => /penghasilan bersih per bulan\?/.test(x)));
   const pdf = texts.find((x) => x.startsWith("[PDF]"))!;
   assert.match(pdf, /^\[PDF\] Berikut hasil pemeriksaan SLIK Bapak\/Ibu dalam bentuk PDF sebagai bukti\. Silakan disimpan\.$/);
   assert.ok(!texts.some((x) => /rencana program|SiapKPR|bekerja di mana|Status:|Fasilitas aktif/.test(x)), "tanpa bahasa atau butir SiapKPR");
