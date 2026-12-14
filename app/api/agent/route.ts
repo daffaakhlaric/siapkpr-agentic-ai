@@ -368,6 +368,14 @@ export async function GET(req: Request) {
         await lead(c, id);
         return ok({ summary: await portalSummary(store, id, new Date()) });
       }
+      // Antrian Meja Analis: nasabah portal di organisasi ini beserta ringkasannya. Hanya baca.
+      if (resource === "analyst-queue") {
+        const [prospects, customers] = await Promise.all([store.prospects(), store.customers()]);
+        const names = new Map(customers.map((x) => [x.lead_id, x.name]));
+        const now = new Date();
+        const rows = await Promise.all(prospects.filter((p) => p.portal).slice(0, 50).map(async (p) => ({ lead_id: p.lead_id, name: names.get(p.lead_id) ?? p.nickname ?? "Nasabah", summary: await portalSummary(store, p.lead_id, now).catch(() => null) })));
+        return ok({ rows: rows.filter((r) => r.summary) });
+      }
       if (resource === "conversation") {
         const id = z.uuid().parse(q.get("lead_id"));
         await lead(c, id);

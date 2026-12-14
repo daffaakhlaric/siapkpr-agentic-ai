@@ -34,3 +34,9 @@ test("susunan menu dan tab SiapKPR tidak berubah", () => {
   assert.deepEqual(detailGroups.map((g) => g.id), ["ringkasan", "data", "penilaian", "program", "aktivitas"]);
   assert.equal(resolveTab("sto").tab, "sto");
 });
+
+test("menu BRI punya Meja Analis tepat setelah Inbox; menu SiapKPR tidak berubah", () => {
+  const bri = briMenuGroups(ownMenuGroups).flatMap(([, i]) => i.map((x) => x.href));
+  assert.equal(bri[bri.indexOf("/operations/inbox") + 1], "/operations/analis");
+  assert.ok(!ownMenuGroups.flatMap(([, i]) => i.map((x) => x.href)).includes("/operations/analis"));
+});

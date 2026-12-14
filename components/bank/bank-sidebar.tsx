@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Clock, LogOut, Menu, Plus, ListOrdered, Sparkles, Star, History, Upload, Users, Settings, LayoutDashboard, ListTodo, BarChart3, RefreshCw, Bot, MessageCircle, Receipt, Building2, Zap, Inbox, FileText, UserPlus } from "lucide-react";
 import { mainMenu, masterMenu, moreMenu, ownMenuGroups, menuActive, type CountKey, type MenuIcon, type MenuItem } from "@/lib/v4/admin-menu";
 import { agentApi } from "@/lib/v4/agent/client";
-import { briMenuGroups, briMenuItems, isBriOrg } from "@/lib/v4/bri-ui";
+import { briAnalystItem, briMenuGroups, briMenuItems, isBriOrg } from "@/lib/v4/bri-ui";
 import { BriContext } from "./bri-context";
 import type { Portal } from "@/lib/v2/portal";
 import { BrandLogo } from "@/components/brand-logo";
@@ -63,7 +63,7 @@ const isActive = (path: string, href: string) => (href === "/leads" ? path === "
 
 /** Breadcrumb topbar admin SiapKPR: hanya tautan ke halaman yang sudah ada di menu. */
 function Crumbs({ path }: { path: string }) {
-  const items = [...ownGroupsAll.flatMap(([, i]) => i), ...ownMoreAll];
+  const items = [...ownGroupsAll.flatMap(([, i]) => i), ...ownMoreAll, briAnalystItem];
   const detail = path.startsWith("/leads/") && !path.startsWith("/leads/new");
   const hit = detail ? null : items.filter((i) => menuActive(path, i)).sort((a, b) => b.href.length - a.href.length)[0] ?? nasabah.find((i) => isActive(path, i.href));
   const trail: { href?: string; label: string }[] = detail ? [{ href: "/leads", label: "Nasabah" }, { label: path.startsWith("/leads/provider") ? "Dari SkorPintar" : "Detail" }] : hit ? [{ label: hit.label === "List" ? "Nasabah" : hit.label }] : [];
