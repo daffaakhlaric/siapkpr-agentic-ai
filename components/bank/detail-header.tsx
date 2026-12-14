@@ -8,6 +8,8 @@ import { Printer } from "lucide-react";
 import { agentApi } from "@/lib/v4/agent/client";
 import type { CustomerTableRow } from "@/lib/v4/companion/customer-table";
 import { StageTag } from "./inbox-page";
+import { useBri } from "./bri-context";
+import { BRI_LEADS_LABEL } from "@/lib/v4/bri-ui";
 import { Avatar, Badge, Button, type Tone } from "./ui";
 
 const handlerChip = (h?: CustomerTableRow["handler"]): [string, Tone] | null => (h === "agent" ? ["Jennie menangani", "green"] : h === "escalated" ? ["Perlu Anda", "amber"] : h === "admin" ? ["Admin menangani", "blue"] : null);
@@ -19,6 +21,7 @@ export function OwnLeadHeader({ id, name, initials, stageLabel, kolNow, pic, pri
   const table = useQuery({ queryKey: ["agent", { resource: "customer-table" }], queryFn: () => agentApi<{ rows: CustomerTableRow[] }>({ resource: "customer-table" }), refetchInterval: 60_000 });
   const row = table.data?.rows.find((r) => r.lead_id === id);
   const chip = handlerChip(row?.handler);
+  const bri = useBri();
   const qc = useQueryClient();
   const [approving, setApproving] = useState(false);
   const [approveErr, setApproveErr] = useState<string | null>(null);
@@ -33,7 +36,7 @@ export function OwnLeadHeader({ id, name, initials, stageLabel, kolNow, pic, pri
   };
   return (
     <header className="bk-lh">
-      <nav className="bk-lh-crumb" aria-label="Jejak halaman"><Link href="/leads">Nasabah</Link><span aria-hidden="true">/</span><span>{name}</span></nav>
+      <nav className="bk-lh-crumb" aria-label="Jejak halaman"><Link href="/leads">{bri ? BRI_LEADS_LABEL : "Nasabah"}</Link><span aria-hidden="true">/</span><span>{name}</span></nav>
       <div className="bk-lh-main">
         <Avatar text={initials} />
         <div className="bk-lh-id">

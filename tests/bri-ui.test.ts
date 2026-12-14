@@ -35,8 +35,8 @@ test("susunan menu dan tab SiapKPR tidak berubah", () => {
   assert.equal(resolveTab("sto").tab, "sto");
 });
 
-test("menu BRI punya Meja Analis tepat setelah Inbox; menu SiapKPR tidak berubah", () => {
-  const bri = briMenuGroups(ownMenuGroups).flatMap(([, i]) => i.map((x) => x.href));
-  assert.equal(bri[bri.indexOf("/operations/inbox") + 1], "/operations/analis");
-  assert.ok(!ownMenuGroups.flatMap(([, i]) => i.map((x) => x.href)).includes("/operations/analis"));
+test("di BRI menu Nasabah menjadi Meja Analis (tujuan sama); menu SiapKPR tetap Nasabah", () => {
+  const bri = briMenuGroups(ownMenuGroups).flatMap(([, i]) => i);
+  assert.equal(bri.find((x) => x.href === "/leads")?.label, "Meja Analis");
+  assert.equal(ownMenuGroups.flatMap(([, i]) => i).find((x) => x.href === "/leads")?.label, "Nasabah");
 });

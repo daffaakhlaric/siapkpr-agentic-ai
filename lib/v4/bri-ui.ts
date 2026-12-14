@@ -8,14 +8,11 @@ export const isBriOrg = (name: string | null | undefined) => /\bbri\b/i.test(nam
 
 const BRI_HIDDEN_MENU = new Set(["/leads/new", "/operations/projects", "/operations/rescore", "/operations/tasks", "/operations/history", "/operations/insights", "/operations/alerts"]);
 export const briMenuItems = (items: MenuItem[]) => items.filter((i) => !BRI_HIDDEN_MENU.has(i.href));
-/** Meja Analis KPR: menu khusus BRI, tepat setelah Inbox. */
-export const briAnalystItem: MenuItem = { href: "/operations/analis", label: "Meja Analis", icon: "tasks" };
+/** Di BRI, menu Nasabah menjadi Meja Analis (daftar nasabah dan detail dengan lima bagian kerja analis). */
+export const BRI_LEADS_LABEL = "Meja Analis";
 export const briMenuGroups = (groups: [string | null, MenuItem[]][]) =>
   groups
-    .map(([t, items]) => {
-      const kept = briMenuItems(items), at = kept.findIndex((i) => i.href === "/operations/inbox");
-      return [t, at >= 0 ? [...kept.slice(0, at + 1), briAnalystItem, ...kept.slice(at + 1)] : kept] as [string | null, MenuItem[]];
-    })
+    .map(([t, items]) => [t, briMenuItems(items).map((i) => (i.href === "/leads" ? { ...i, label: BRI_LEADS_LABEL } : i))] as [string | null, MenuItem[]])
     .filter(([, items]) => items.length);
 
 const BRI_HIDDEN_GROUPS = new Set(["program"]);
