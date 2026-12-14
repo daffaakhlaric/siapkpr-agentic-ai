@@ -5,7 +5,7 @@ import { dispatch, handleInbound, plan } from "../lib/v4/agent/engine";
 import { MemoryStore } from "../lib/v4/agent/store";
 import { MockTransport } from "../lib/v4/agent/transport";
 import { listingFromText, simulate } from "../lib/v4/companion/portal-listings";
-import { assessPortal, decidePortalApproval, handlePortalEntry, portalCycle, portalSummary } from "../lib/v4/companion/portal-flow";
+import { askPortalCustomer, assessPortal, decidePortalApproval, handlePortalEntry, portalCycle, portalSummary } from "../lib/v4/companion/portal-flow";
 import { prospectSlikCycle } from "../lib/v4/companion/prospect-slik";
 import { profileCycle } from "../lib/v4/companion/profile-chat";
 import { tick as tickPlaybooks } from "../lib/v4/agent/playbook-engine";
@@ -344,4 +344,41 @@ test("siklus harian dan playbook SiapKPR tidak mengirim apa pun ke prospek porta
   const all = t.sent.map((m) => m.text ?? "").join("\n");
   assert.doesNotMatch(all, /SiapKPR|Berkas yang kami perlukan|rekening koran \(/i);
   assert.equal(store.runRows?.filter((r) => r.lead_id === l).length ?? 0, 0, "tidak ada run playbook untuk prospek portal");
+});
+
+test("keputusan pemutus: syarat dan tolak wajib catatan; syarat mengirim SP3K dengan syarat; tolak menutup; analis bisa bertanya ke nasabah", async () => {
+  const { store, t, tick, flush } = await world();
+  store.agentActor = { id: "agent-user", role: "finance" };
+  await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
+  const l = await lead(store);
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  const p0 = (await store.prospects())[0];
+  await store.saveProspect({ ...p0, portal: { ...p0.portal!, stage: "dokumen" as const, income: 30_000_000 } });
+  assert.equal((await decidePortalApproval(store, l, "syarat", "admin", tick())).ok, false, "syarat butuh catatan");
+  assert.equal((await decidePortalApproval(store, l, "tolak", "admin", tick(), "  ")).ok, false, "tolak butuh alasan");
+  assert.deepEqual(await askPortalCustomer(store, l, "Mohon kirim slip gaji terbaru.", "admin", tick()), { ok: true });
+  assert.equal((await askPortalCustomer(store, l, " ", "admin", tick())).ok, false);
+  assert.deepEqual(await decidePortalApproval(store, l, "syarat", "admin", tick(), "Lampirkan surat keterangan kerja asli."), { ok: true });
+  await flush();
+  const after = (await store.prospects())[0].portal!;
+  assert.equal(after.stage, "sp3k");
+  assert.ok(t.sent.some((m) => /dari tim analis bank/.test(m.text) && /slip gaji terbaru/.test(m.text)));
+  assert.ok(t.sent.some((m) => /disetujui dengan syarat|Persetujuan ini dengan syarat: Lampirkan surat keterangan kerja asli/.test(m.text)));
+});
+
+test("tolak: status ditolak, pengajuan ditutup, nasabah dikabari tanpa alasan internal", async () => {
+  const { store, t, tick, flush } = await world();
+  store.agentActor = { id: "agent-user", role: "finance" };
+  await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
+  const l = await lead(store);
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  const p0 = (await store.prospects())[0];
+  await store.saveProspect({ ...p0, portal: { ...p0.portal!, stage: "dokumen" as const, income: 30_000_000 } });
+  assert.deepEqual(await decidePortalApproval(store, l, "tolak", "admin", tick(), "DBR melewati batas"), { ok: true });
+  await flush();
+  const st = (await store.prospects())[0].portal!;
+  assert.equal(st.approval?.status, "ditolak");
+  assert.ok(st.closed);
+  const msgOut = t.sent.find((m) => /belum dapat kami setujui/.test(m.text));
+  assert.ok(msgOut && !/DBR melewati/.test(msgOut.text));
 });

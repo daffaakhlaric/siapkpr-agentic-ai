@@ -91,7 +91,7 @@ export type PortalState = {
   closed?: { reason: string; at: string };
   rac?: { at: string; checks: { label: string; value: string; ok: boolean }[]; passed: boolean };
   score?: { value: number; components: { label: string; value: number }[] };
-  approval?: { status: "menunggu" | "disetujui" | "info"; at?: string; by?: string; note?: string };
+  approval?: { status: "menunggu" | "disetujui" | "info" | "ditolak"; at?: string; by?: string; note?: string };
   sp3k_at?: string;
   accepted_at?: string;
   akad?: { slots: string[]; chosen?: string };

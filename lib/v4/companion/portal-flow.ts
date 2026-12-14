@@ -427,13 +427,14 @@ export async function portalCycle(store: AgentStore, now: Date) {
 
 export type PortalDecision = { ok: true } | { ok: false; reason: string };
 /** Keputusan pemutus kredit dari admin: setuju (SP3K dikirim) atau minta info tambahan. */
-export async function decidePortalApproval(store: AgentStore, leadId: string, decision: "setuju" | "info", actor: string, now: Date, note?: string): Promise<PortalDecision> {
+export async function decidePortalApproval(store: AgentStore, leadId: string, decision: "setuju" | "info" | "syarat" | "tolak", actor: string, now: Date, note?: string): Promise<PortalDecision> {
   const p = (await store.prospects()).find((x) => x.lead_id === leadId);
   const st = p?.portal;
   if (!p || !st) return { ok: false, reason: "Bukan pengajuan dari portal." };
   // Setuju boleh langsung dari tahap dokumen (admin bank memutuskan lebih awal); info hanya saat memo menunggu.
   const waiting = st.stage === "persetujuan" && st.approval?.status === "menunggu";
-  const early = decision === "setuju" && st.stage === "dokumen";
+  const early = decision !== "info" && st.stage === "dokumen";
+  if ((decision === "syarat" || decision === "tolak") && !note?.trim()) return { ok: false, reason: decision === "syarat" ? "Tulis syarat yang harus dipenuhi nasabah." : "Tulis alasan penolakan." };
   if (!waiting && !early) return { ok: false, reason: "Pengajuan ini belum di tahap dokumen atau persetujuan, atau sudah diputuskan." };
   const c = (await store.customers()).find((x) => x.lead_id === leadId);
   const who = await portalWho(store, leadId, c?.name);
@@ -443,10 +444,31 @@ export async function decidePortalApproval(store: AgentStore, leadId: string, de
     await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: null, reason: note ?? null, result: "minta info tambahan" });
     return { ok: true };
   }
+  if (decision === "tolak") {
+    await store.saveProspect({ ...p, portal: { ...st, approval: { status: "ditolak", at: now.toISOString(), by: actor, note }, closed: { reason: note!.trim(), at: now.toISOString() } } });
+    await say(store, leadId, `portal-tolak:${leadId}`, `${who.sebut}, terima kasih sudah mengajukan KPR. Setelah ditelaah, pengajuan ini belum dapat kami setujui saat ini. Jika ingin, saya bisa bantu menyiapkan berkas agar bisa mengajukan lagi saat sudah siap.`, now);
+    await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: null, reason: note ?? null, result: "ditolak" });
+    return { ok: true };
+  }
   const l = listingByCode(st.code) ?? LISTINGS[0];
   await store.saveProspect({ ...p, portal: { ...st, stage: "sp3k", approval: { status: "disetujui", at: now.toISOString(), by: actor, note }, sp3k_at: now.toISOString() } });
-  await say(store, leadId, `portal-sp3k:${leadId}`, `*Selamat, ${who.sebut}! KPR Anda disetujui.*\n\nSP3K untuk ${l.name} dengan plafon ${rp(simulate(l.price, st.dp, st.tenor).loan)} sudah terbit. Silakan periksa lalu konfirmasi. Balas *SETUJU* jika sudah sesuai.`, now, { kind: "program_update" as never, data: { portal_sp3k: true } });
-  await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: null, reason: note ?? null, result: "disetujui, SP3K diantrekan" });
+  await say(store, leadId, `portal-sp3k:${leadId}`, `*Selamat, ${who.sebut}! KPR Anda disetujui.*\n\nSP3K untuk ${l.name} dengan plafon ${rp(simulate(l.price, st.dp, st.tenor).loan)} sudah terbit. Silakan periksa lalu konfirmasi. Balas *SETUJU* jika sudah sesuai.${decision === "syarat" ? `\n\nPersetujuan ini dengan syarat: ${note!.trim()}` : ""}`, now, { kind: "program_update" as never, data: { portal_sp3k: true } });
+  await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: null, reason: note ?? null, result: decision === "syarat" ? "disetujui dengan syarat, SP3K diantrekan" : "disetujui, SP3K diantrekan" });
+  return { ok: true };
+}
+
+/** Analis meneruskan satu pertanyaan ke nasabah lewat Jennie (WhatsApp). Hanya untuk nasabah portal yang masih aktif dan sudah memberi izin. */
+export async function askPortalCustomer(store: AgentStore, leadId: string, text: string, actor: string, now: Date): Promise<PortalDecision> {
+  const p = (await store.prospects()).find((x) => x.lead_id === leadId);
+  if (!p?.portal) return { ok: false, reason: "Bukan pengajuan dari portal." };
+  const consent = await store.consent(leadId);
+  if (!consent?.opted_in_at || consent.opted_out_at || consent.paused) return { ok: false, reason: "Nasabah belum memberi izin atau percakapan dijeda." };
+  const c = (await store.customers()).find((x) => x.lead_id === leadId);
+  const who = await portalWho(store, leadId, c?.name);
+  const q = text.trim();
+  if (!q) return { ok: false, reason: "Pertanyaan kosong." };
+  await say(store, leadId, `portal-ask:${leadId}:${now.getTime()}`, `${who.sebut}, dari tim analis bank ada satu hal yang ingin dipastikan: ${q}\n\nSilakan balas di chat ini ya.`, now);
+  await store.audit({ actor, lead_id: leadId, action_id: null, kind: "portal_approval", body: q, reason: null, result: "pertanyaan analis dikirim ke nasabah" });
   return { ok: true };
 }
 

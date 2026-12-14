@@ -26,9 +26,9 @@ test("ringkasan BRI lengkap: strip angka, memo, RAC, dokumen", () => {
     docs: docs(7), approval: { status: "menunggu" }, times: { started_at: "2026-12-14T03:00:00Z", applied_at: null, docs_done_at: "2026-12-14T03:30:00Z", sp3k_at: null },
   };
   const html = render(summary);
-  for (const t of ["KPR-2612-0187", "Memo kredit", "DBR stress", "22,0%", "32,5%", "Rp 5.100.000", "Rp 30.000.000", "Kol 1", "7 / 7"]) assert.ok(html.includes(t), t);
+  for (const t of ["KPR-2612-0187", "Memo &amp; rekomendasi kredit", "DBR stress", "Perlu cek", "Setujui dengan syarat", "Kembalikan", "Tolak", "22,0%", "32,5%", "Rp 5.100.000", "Rp 30.000.000", "Kol 1", "7 / 7"]) assert.ok(html.includes(t), t);
   const ver = render(summary, "ver");
-  for (const t of ["Verifikasi silang", "Pemeriksaan RAC", "belum diisi"]) assert.ok(ver.includes(t), t);
+  for (const t of ["VERIFIKASI SILANG", "PEMERIKSAAN RAC", "belum diisi"]) assert.ok(ver.includes(t), t);
 });
 
 test("ringkasan BRI tahap awal: penghasilan dan DBR belum ada ditulis 'belum ada', bukan 0%", () => {
@@ -46,13 +46,14 @@ test("nasabah BRI yang bukan dari portal memakai ringkasan bawaan", () => {
   assert.ok(render(null).includes("ringkasan-bawaan"));
 });
 
-test("tab Memo memuat rekomendasi struktur kredit dan tombol Setujui KPR + SP3K", () => {
+test("tab Memo memuat rekomendasi struktur kredit dan teruskan ke pemutus, dan panel Tanya berkas", () => {
   const html = render({
     app_no: "KPR-2612-0190", stage: "persetujuan", product: "KPR Non Subsidi", house: { name: "Kirana Residence", cluster: "A", price: 886_500_000, developer: "PT Contoh" }, sim,
     income: 30_000_000, income_source: "Jawaban nasabah di WhatsApp", has_slik: true, kol: 1, obligations: [], obligations_total: 0,
     dbr: 0.17, dbr_stress: 0.27, dbr_max: 0.33, dbr_stress_max: 0.4, ltv: 0.9, rac: { passed: true, checks: [] }, score: 700,
     docs: docs(7), approval: { status: "menunggu" }, times: { started_at: "2026-12-14T03:00:00Z", applied_at: null, docs_done_at: null, sp3k_at: null },
   }, "memo");
-  assert.ok(html.includes("Rekomendasi struktur kredit"));
-  assert.ok(html.includes("SP3K"));
+  assert.ok(html.includes("REKOMENDASI STRUKTUR KREDIT"));
+  assert.ok(html.includes("Teruskan ke pemutus"));
+  assert.ok(html.includes("Tanya berkas") && html.includes("Sumber"));
 });

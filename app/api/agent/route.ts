@@ -40,7 +40,7 @@ import { openRows } from "@/lib/v4/agent/proof";
 import { findProject, projectSchema } from "@/lib/v4/projects";
 import { capabilities, resolvePolicies, wibDate } from "@/lib/v4/agent/policy";
 import { queueSlikPdf } from "@/lib/v4/companion/slik-pdf-send";
-import { decidePortalApproval, portalPanel, portalSummary } from "@/lib/v4/companion/portal-flow";
+import { askPortalCustomer, decidePortalApproval, portalPanel, portalSummary } from "@/lib/v4/companion/portal-flow";
 import { AgentNotMigratedError, SupabaseStore } from "@/lib/v4/agent/supabase-store";
 import { defaultTemplates, render } from "@/lib/v4/agent/text";
 import { listDueActions, optedIn } from "@/lib/v4/agent/tools";
@@ -368,14 +368,6 @@ export async function GET(req: Request) {
         await lead(c, id);
         return ok({ summary: await portalSummary(store, id, new Date()) });
       }
-      // Antrian Meja Analis: nasabah portal di organisasi ini beserta ringkasannya. Hanya baca.
-      if (resource === "analyst-queue") {
-        const [prospects, customers] = await Promise.all([store.prospects(), store.customers()]);
-        const names = new Map(customers.map((x) => [x.lead_id, x.name]));
-        const now = new Date();
-        const rows = await Promise.all(prospects.filter((p) => p.portal).slice(0, 50).map(async (p) => ({ lead_id: p.lead_id, name: names.get(p.lead_id) ?? p.nickname ?? "Nasabah", summary: await portalSummary(store, p.lead_id, now).catch(() => null) })));
-        return ok({ rows: rows.filter((r) => r.summary) });
-      }
       if (resource === "conversation") {
         const id = z.uuid().parse(q.get("lead_id"));
         await lead(c, id);
@@ -438,7 +430,8 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("knowledge-sync") }),
   z.object({ action: z.literal("takeover"), lead_id: z.uuid() }),
   z.object({ action: z.literal("slik-pdf-send"), lead_id: z.uuid() }),
-  z.object({ action: z.literal("portal-decision"), lead_id: z.uuid(), decision: z.enum(["setuju", "info"]), note: z.string().trim().max(300).optional() }),
+  z.object({ action: z.literal("portal-decision"), lead_id: z.uuid(), decision: z.enum(["setuju", "info", "syarat", "tolak"]), note: z.string().trim().max(300).optional() }),
+  z.object({ action: z.literal("portal-ask"), lead_id: z.uuid(), text: z.string().trim().min(3).max(400) }),
   z.object({ action: z.literal("release"), lead_id: z.uuid() }),
   z.object({ action: z.literal("inbox-read"), lead_id: z.uuid() }),
   z.object({ action: z.literal("labels"), lead_id: z.uuid(), labels: z.array(z.string().max(60)).max(20) }),
@@ -506,6 +499,11 @@ async function act(c: Context, v: z.infer<typeof body>) {
     case "knowledge-sync": return void (await syncKnowledgeFromSite(store, fetch, c.user, now));
     case "portal-decision": {
       const out = await decidePortalApproval(store, v.lead_id, v.decision, c.user, now, v.note);
+      if (!out.ok) throw new HttpError(422, out.reason);
+      return out;
+    }
+    case "portal-ask": {
+      const out = await askPortalCustomer(store, v.lead_id, v.text, c.user, now);
       if (!out.ok) throw new HttpError(422, out.reason);
       return out;
     }
