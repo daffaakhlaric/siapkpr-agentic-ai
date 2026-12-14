@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { salaryOf, shortStep } from "../lib/v4/companion/customer-table";
 import { filterCustomers } from "../components/bank/customer-table";
 
-const row = (o: Record<string, unknown>) => ({ lead_id: "x", name: "Siti Aminah", phone: "•••• 1180", stage: "data", handler: "agent", next: null, gaps: 0, salary: null, salary_verified: false, kol: null, ...o }) as never;
+const row = (o: Record<string, unknown>) => ({ lead_id: "x", name: "Siti Aminah", phone: "•••• 1180", stage: "data", handler: "agent", next: null, gaps: 0, salary: null, salary_verified: false, kpr: null, kol: null, ...o }) as never;
 
 test("shortStep: huruf awal besar, dipotong di batas kata, kosong jadi null", () => {
   assert.equal(shortStep(undefined), null);
@@ -28,5 +28,7 @@ test("filterCustomers: Perlu Anda, Jennie, belum ada nomor, Kol 3-5, dan pencari
   assert.equal(ids("nophone" as never), "c");
   assert.equal(ids("kol" as never), "d");
   assert.equal(ids("all" as never, "budi"), "b");
+  rows.push(row({ lead_id: "f", name: "Prospek ····5033", kpr: { app_no: "KPR-2612-8218", house: "Kirana Residence" } }));
+  assert.equal(ids("all" as never, "kpr-2612-8218"), "f", "nomor aplikasi KPR bisa dicari");
   assert.equal(ids("all" as never, "1180"), "abde");
 });

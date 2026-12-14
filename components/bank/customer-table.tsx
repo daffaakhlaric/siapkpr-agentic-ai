@@ -21,7 +21,7 @@ export function filterCustomers(rows: (CustomerTableRow & { kol: number | null }
   const t = term.trim().toLowerCase();
   return rows.filter((r) =>
     (filter === "all" || (filter === "attention" && r.handler === "escalated") || (filter === "agent" && r.handler === "agent") || (filter === "nophone" && !r.phone) || (filter === "kol" && (r.kol ?? 0) >= 3)) &&
-    (!t || r.name.toLowerCase().includes(t) || (r.phone ?? "").includes(t)));
+    (!t || r.name.toLowerCase().includes(t) || (r.phone ?? "").includes(t) || (r.kpr?.app_no ?? "").toLowerCase().includes(t)));
 }
 
 export function CustomerTable({ externalCount }: { externalCount?: number }) {
@@ -41,7 +41,7 @@ export function CustomerTable({ externalCount }: { externalCount?: number }) {
         <div className="bk-ntable-filters" role="tablist" aria-label="Saring nasabah">
           {filters.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? "on" : ""} onClick={() => { setFilter(k); setLimit(PAGE); }}>{l} <span>{count(k)}</span></button>)}
         </div>
-        <label className="bk-inbox-search"><Search size={16} aria-hidden="true" /><input aria-label="Cari nama atau 4 digit nomor" placeholder="Cari nama, nomor, NIK 4 digit" value={term} onChange={(e) => { setTerm(e.target.value); setLimit(PAGE); }} /></label>
+        <label className="bk-inbox-search"><Search size={16} aria-hidden="true" /><input aria-label="Cari nama atau 4 digit nomor" placeholder="Cari nama, nomor, NIK 4 digit, no. aplikasi" value={term} onChange={(e) => { setTerm(e.target.value); setLimit(PAGE); }} /></label>
       </div>
       <QueryState q={table} />
       {table.data && (!shown.length ? (
@@ -57,7 +57,7 @@ export function CustomerTable({ externalCount }: { externalCount?: number }) {
                 const pct: number | null = q?.docs?.total ? q.docs.pct : null;
                 return (
                   <tr key={r.lead_id} tabIndex={0} role="link" onClick={() => router.push(href)} onKeyDown={(e) => { if (e.key === "Enter") router.push(href); }}>
-                    <td><span className="bk-ntable-who"><Avatar text={initials(r.name)} size="sm" /><span><b>{r.name}</b><small className={r.phone ? "bk-mono" : "none"}>{r.phone ?? "Belum ada nomor"}</small></span></span></td>
+                    <td><span className="bk-ntable-who"><Avatar text={initials(r.name)} size="sm" /><span><b>{r.name}</b><small className={r.phone ? "bk-mono" : "none"}>{r.phone ?? "Belum ada nomor"}</small>{r.kpr && <small className="bk-mono">{r.kpr.app_no}{r.kpr.house ? ` · ${r.kpr.house}` : ""}</small>}</span></span></td>
                     <td><StageTag stage={r.stage} /></td>
                     <td>{r.kol === null ? <span className="bk-sub">—</span> : <Badge tone={r.kol >= 3 ? "red" : r.kol === 2 ? "amber" : "green"}>Kol {r.kol}</Badge>}</td>
                     <td>{pct === null ? <small className="bk-sub">{r.gaps ? `${r.gaps} berkas kurang` : "—"}</small> : <span className="bk-ntable-prog"><Progress value={pct} tone={pct >= 100 ? "green" : undefined} /><small>{q.docs.done} dari {q.docs.total} berkas</small></span>}</td>

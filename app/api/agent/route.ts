@@ -149,7 +149,9 @@ export async function GET(req: Request) {
         const rows: CustomerTableRow[] = customers.map((x) => {
           const consent = consents.find((k) => k.lead_id === x.lead_id);
           const sal = salaryOf(x.state as never);
+          const pr = prospects.find((q) => q.lead_id === x.lead_id);
           return {
+            kpr: pr?.portal?.app_no ? { app_no: pr.portal.app_no, house: pr.project ?? null } : null,
             lead_id: x.lead_id, name: x.name, phone: consent ? "•••• " + consent.phone.slice(-4) : null,
             stage: stages[x.lead_id], handler: inbox.get(x.lead_id)?.handler ?? "none",
             next: stages[x.lead_id] === "berhenti" ? null : shortStep(nextSteps(x, today)[0]),

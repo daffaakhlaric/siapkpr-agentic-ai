@@ -29,6 +29,7 @@ export function OwnLeadHeader({ id, name, initials, stageLabel, kolNow, pic, pri
             {row ? <StageTag stage={row.stage} /> : <span className="bk-stage-tag"><i aria-hidden="true" />{stageLabel}</span>}
             {kolNow !== null && <Badge tone={kolNow >= 3 ? "red" : kolNow === 2 ? "amber" : "green"}>SLIK Kol {kolNow}</Badge>}
             {chip && <Badge tone={chip[1]}>{chip[0]}</Badge>}
+            {row?.kpr && <Badge tone="blue">Aplikasi {row.kpr.app_no}</Badge>}
             <small>{[row?.phone, nik ? `NIK ${nik}` : null, pic ? `PIC ${pic}` : "Belum ada PIC"].filter(Boolean).join(" · ")}</small>
           </div>
         </div>
