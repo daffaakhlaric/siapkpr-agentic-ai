@@ -102,6 +102,43 @@ test("siklus minta KTP bawaan tidak menyerobot prospek portal; KTP diminta lewat
 const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
 const file = (caption: string) => ({ ...msg(caption), image: { bytes: png, mime: "image/png" } });
 
+test("kumpul dokumen: keterangan kata dikenali, berkas tak dikenal antre dan hanya satu pertanyaan sekali", async () => {
+  const { store, t, tick, flush } = await world();
+  store.agentActor = { id: "agent-user", role: "finance" };
+  await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
+  const l = await lead(store);
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  const p0 = (await store.prospects())[0];
+  await store.saveProspect({ ...p0, portal: { ...p0.portal!, stage: "dokumen" as const, income: 30_000_000 } });
+  // keterangan kata tanpa nomor langsung dikenali
+  await handleInbound(store, file("KTP Pasangan"), tick(), {});
+  await handleInbound(store, file("ini rekening koran saya"), tick(), {});
+  await flush();
+  let st = (await store.prospects())[0].portal!;
+  assert.equal(st.docs?.pasangan, "ada");
+  assert.equal(st.docs?.rekening, "ada");
+  assert.ok(!t.sent.some((m) => /dokumen yang mana/.test(m.text)));
+  // empat berkas tak dikenal beruntun: hanya satu pertanyaan, sisanya antre
+  for (let i = 0; i < 4; i++) await handleInbound(store, file(""), tick(), {});
+  await flush();
+  assert.equal(t.sent.filter((m) => /dokumen yang mana/.test(m.text)).length, 1);
+  // balasan kata untuk berkas yang menunggu, lalu pertanyaan berikutnya muncul satu per satu
+  await handleInbound(store, msg("ini kartu keluarga"), tick(), {});
+  await flush();
+  st = (await store.prospects())[0].portal!;
+  assert.equal(st.docs?.kk, "ada");
+  assert.equal(t.sent.filter((m) => /dokumen yang mana/.test(m.text)).length, 2);
+  await handleInbound(store, msg("3"), tick(), {});
+  await handleInbound(store, msg("4"), tick(), {});
+  await handleInbound(store, msg("6"), tick(), {});
+  await flush();
+  st = (await store.prospects())[0].portal!;
+  assert.deepEqual([st.docs?.npwp, st.docs?.slip, st.docs?.skk, st.pending_file, st.queue?.length], ["ada", "ada", "ada", undefined, 0]);
+  await handleInbound(store, msg("Budi, hrd@perusahaan.co.id, 081234567890"), tick(), {});
+  assert.ok((await store.prospects())[0].portal?.docs_done_at);
+  void l;
+});
+
 test("SLIK nyata Kol 1: pertanyaan penghasilan, tujuh dokumen masuk sistem, RAC dan skor, admin memutuskan, SP3K PDF, setuju, pilih akad", async () => {
   const { store, t, tick, flush } = await world();
   store.agentActor = { id: "agent-user", role: "finance" };

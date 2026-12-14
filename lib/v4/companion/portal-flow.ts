@@ -196,6 +196,18 @@ const SAVE_AS: Record<string, { kind: DocKind; owner: Owner }> = {
   kk: { kind: "kk", owner: "borrower" }, pasangan: { kind: "ktp", owner: "co_borrower" }, npwp: { kind: "other", owner: "borrower" },
   slip: { kind: "salary", owner: "borrower" }, rekening: { kind: "statement", owner: "borrower" }, skk: { kind: "employment", owner: "borrower" },
 };
+/** Menebak slot dokumen dari kata-kata nasabah (keterangan foto atau balasan teks). */
+const slotFromWords = (t: string): string | null => {
+  if (/\bnpwp\b/i.test(t)) return "npwp";
+  if (/buku nikah|akta nikah|surat nikah/i.test(t)) return "pasangan";
+  if (/\bktp\b.*\b(pasangan|suami|istri|isteri)\b|\b(pasangan|suami|istri|isteri)\b.*\bktp\b/i.test(t)) return "pasangan";
+  if (/kartu keluarga|\bkk\b/i.test(t)) return "kk";
+  if (/\bslip\b|gaji/i.test(t)) return "slip";
+  if (/rekening|mutasi/i.test(t)) return "rekening";
+  if (/keterangan kerja|\bskk\b/i.test(t)) return "skk";
+  return null;
+};
+const whichText = () => `Berkas ini dokumen yang mana? Balas dengan nomornya:\n${PORTAL_DOC_SLOTS.map((d, i) => `${i + 1}. ${d.label}`).join("\n")}`;
 const HRD_RE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+62|62|0)\s*8[\d\s-]{7,}|\b0\d{1,3}[\s-]?\d{6,}/;
 
 async function afterDoc(store: AgentStore, p: Prospect, st: PortalState, now: Date, live: boolean, lead: string, key: string, label: string) {
@@ -213,9 +225,14 @@ async function portalDocText(store: AgentStore, p: Prospect, c: Customer, msg: I
   let st = p.portal!;
   const put = async (patch: Partial<PortalState>) => { st = { ...st, ...patch }; await store.saveProspect({ ...p, portal: st }); };
   const num = /^\s*([1-7])\s*[.)]?\s*$/.exec(text);
-  if (num && st.pending_file) {
-    const slot = PORTAL_DOC_SLOTS[+num[1] - 1];
-    return storeSlot(store, p, c, st, slot.id, st.pending_file, msg, now, live);
+  const words = st.pending_file ? slotFromWords(text) : null;
+  if (st.pending_file && (num || words)) {
+    const slotId = num ? PORTAL_DOC_SLOTS[+num[1] - 1].id : words!;
+    const [next, ...rest] = st.queue ?? [];
+    const st1: PortalState = { ...st, pending_file: next, queue: rest };
+    const res = await storeSlot(store, p, c, st1, slotId, st.pending_file, msg, now, live);
+    if (next && live) await say(store, lead, `portal-doc-which:${lead}:${next.path}`, whichText(), now);
+    return res;
   }
   const email = HRD_RE.test(text) && !/^\s*[1-7]\s*$/.test(text);
   if (email && !st.docs?.hrd) {
@@ -244,7 +261,7 @@ async function storeSlot(store: AgentStore, p: Prospect, c: Customer, st0: Porta
     const docId = await mapDocument(store, { leadId: lead, path: file.path, bytes, mime, name: file.name, kind: as.kind, owner: as.owner, periods: [], meta: {}, note: `Dikumpulkan lewat alur portal KPR BRI: ${label}.` }, now);
     if (!docId) await escalateToAdmin(store, { lead_id: lead, key: `portal-doc-fail:${lead}:${slotId}`, reason: `Berkas ${label} dari nasabah portal tersimpan tetapi gagal dipetakan ke tab Dokumen. Petakan manual.`, trigger: "Dokumen portal" }, now);
   }
-  const st = { ...st0, docs: { ...st0.docs, [slotId]: "ada" as const }, pending_file: undefined };
+  const st = { ...st0, docs: { ...st0.docs, [slotId]: "ada" as const } };
   await store.saveProspect({ ...p, portal: st });
   return afterDoc(store, p, st, now, live, lead, `portal-doc:${lead}:${slotId}:${msg.wa_id}`, label);
 }
@@ -266,6 +283,7 @@ export async function handlePortalFile(store: AgentStore, c: Customer, msg: Inbo
   let slot: string | null = null;
   const cap = /^\s*([1-7])\b/.exec(caption);
   if (cap) slot = PORTAL_DOC_SLOTS[+cap[1] - 1].id;
+  if (!slot) slot = slotFromWords(caption);
   if (!slot) {
     const ev = await readEvidence(file.bytes, file.mime, name).catch(() => null);
     if (ev) {
@@ -279,9 +297,11 @@ export async function handlePortalFile(store: AgentStore, c: Customer, msg: Inbo
       }
     }
   }
-  if (!slot || st.docs?.[slot] === "ada") {
+  if (!slot) {
+    // Satu pertanyaan sekali: berkas lain yang belum dikenali antre diam-diam, ditanyakan setelah jawaban.
+    if (st.pending_file) { await store.saveProspect({ ...p, portal: { ...st, queue: [...(st.queue ?? []), { path: saved.path, name }] } }); return "answered"; }
     await store.saveProspect({ ...p, portal: { ...st, pending_file: { path: saved.path, name } } });
-    if (live) await say(store, lead, `portal-doc-which:${lead}:${msg.wa_id}`, `Berkas ini dokumen yang mana? Balas dengan nomornya:\n${PORTAL_DOC_SLOTS.map((d, i) => `${i + 1}. ${d.label}`).join("\n")}`, now);
+    if (live) await say(store, lead, `portal-doc-which:${lead}:${saved.path}`, whichText(), now);
     return "answered";
   }
   return storeSlot(store, p, c, st, slot, { path: saved.path, name, bytes: file.bytes, mime: file.mime }, msg, now, live);

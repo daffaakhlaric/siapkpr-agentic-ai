@@ -92,6 +92,8 @@ export type PortalState = {
   hrd?: string;
   /** berkas yang menunggu jawaban nomor dokumennya */
   pending_file?: { path: string; name: string };
+  /** Berkas berikutnya yang belum dikenali; ditanyakan satu per satu setelah berkas yang menunggu dijawab. */
+  queue?: { path: string; name: string }[];
   docs_done_at?: string;
 };
 
