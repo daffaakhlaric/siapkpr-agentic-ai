@@ -2,7 +2,8 @@
 // Kepala detail nasabah (admin SiapKPR) sesuai desain: jejak, nama, penanda tahap/SLIK/penanganan, dan dua tombol utama.
 // Hanya tampilan: data tahap dan penanganan dari resource "customer-table"; tombol memakai tautan yang sama seperti sebelumnya.
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import { agentApi } from "@/lib/v4/agent/client";
 import type { CustomerTableRow } from "@/lib/v4/companion/customer-table";
@@ -18,6 +19,18 @@ export function OwnLeadHeader({ id, name, initials, stageLabel, kolNow, pic, pri
   const table = useQuery({ queryKey: ["agent", { resource: "customer-table" }], queryFn: () => agentApi<{ rows: CustomerTableRow[] }>({ resource: "customer-table" }), refetchInterval: 60_000 });
   const row = table.data?.rows.find((r) => r.lead_id === id);
   const chip = handlerChip(row?.handler);
+  const qc = useQueryClient();
+  const [approving, setApproving] = useState(false);
+  const [approveErr, setApproveErr] = useState<string | null>(null);
+  // Pengajuan KPR dari portal yang belum disetujui: admin bank bisa langsung menyetujui dan SP3K terkirim ke WhatsApp nasabah.
+  const canApprove = row?.kpr?.stage === "dokumen" || row?.kpr?.stage === "persetujuan";
+  const approve = async () => {
+    if (!window.confirm("Setujui KPR ini dan kirim SP3K ke WhatsApp nasabah sekarang?")) return;
+    setApproving(true); setApproveErr(null);
+    try { await agentApi({ action: "portal-decision", lead_id: id, decision: "setuju" }, "POST"); await qc.invalidateQueries({ queryKey: ["agent"] }); }
+    catch (e) { setApproveErr(e instanceof Error ? e.message : "Gagal menyetujui."); }
+    finally { setApproving(false); }
+  };
   return (
     <header className="bk-lh">
       <nav className="bk-lh-crumb" aria-label="Jejak halaman"><Link href="/leads">Nasabah</Link><span aria-hidden="true">/</span><span>{name}</span></nav>
@@ -35,10 +48,12 @@ export function OwnLeadHeader({ id, name, initials, stageLabel, kolNow, pic, pri
         </div>
         <div className="bk-lh-actions bk-noprint">
           {converse && <Button variant="secondary" href={`/leads/${id}?tab=percakapan`}>Buka percakapan</Button>}
+          {canApprove && <Button disabled={approving} onClick={approve}>{approving ? "Mengirim SP3K…" : "Setujui KPR"}</Button>}
           {primary && <Button href={primary.href}>{primary.label}</Button>}
           <button type="button" className="bk-lh-print" disabled={printing} onClick={onPrint} aria-label={printing ? "Menyiapkan resume" : "Cetak resume"} title="Cetak resume"><Printer size={16} /></button>
         </div>
       </div>
+      {approveErr && <p role="alert" className="bk-noprint" style={{ color: "#b42318", margin: "8px 0 0" }}>{approveErr}</p>}
     </header>
   );
 }

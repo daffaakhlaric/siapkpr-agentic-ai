@@ -139,6 +139,23 @@ test("kumpul dokumen: keterangan kata dikenali, berkas tak dikenal antre dan han
   void l;
 });
 
+test("admin bank bisa setujui KPR langsung dari tahap dokumen: SP3K terkirim; tahap lain ditolak", async () => {
+  const { store, t, tick, flush } = await world();
+  store.agentActor = { id: "agent-user", role: "finance" };
+  await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
+  const l = await lead(store);
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  assert.equal((await decidePortalApproval(store, l, "setuju", "admin", tick())).ok, false, "belum sampai dokumen");
+  const p0 = (await store.prospects())[0];
+  await store.saveProspect({ ...p0, portal: { ...p0.portal!, stage: "dokumen" as const, income: 30_000_000 } });
+  assert.equal((await decidePortalApproval(store, l, "info", "admin", tick())).ok, false, "minta info hanya saat memo menunggu");
+  assert.deepEqual(await decidePortalApproval(store, l, "setuju", "admin", tick()), { ok: true });
+  await flush();
+  assert.equal((await store.prospects())[0].portal?.stage, "sp3k");
+  assert.ok(t.sent.some((m) => /KPR Anda disetujui/.test(m.text)));
+  assert.equal((await decidePortalApproval(store, l, "setuju", "admin", tick())).ok, false, "sekali saja");
+});
+
 test("SLIK nyata Kol 1: pertanyaan penghasilan, tujuh dokumen masuk sistem, RAC dan skor, admin memutuskan, SP3K PDF, setuju, pilih akad", async () => {
   const { store, t, tick, flush } = await world();
   store.agentActor = { id: "agent-user", role: "finance" };

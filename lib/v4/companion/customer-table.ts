@@ -15,7 +15,7 @@ export type CustomerTableRow = {
   salary: number | null;
   salary_verified: boolean;
   /** pengajuan KPR dari portal (demo BRI): nomor aplikasi dan rumah yang dipilih; null bila belum mengajukan */
-  kpr: { app_no: string; house: string | null } | null;
+  kpr: { app_no: string; house: string | null; stage?: string } | null;
 };
 
 const sentence = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);

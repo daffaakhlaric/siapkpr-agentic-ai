@@ -385,7 +385,10 @@ export async function decidePortalApproval(store: AgentStore, leadId: string, de
   const p = (await store.prospects()).find((x) => x.lead_id === leadId);
   const st = p?.portal;
   if (!p || !st) return { ok: false, reason: "Bukan pengajuan dari portal." };
-  if (st.stage !== "persetujuan" || st.approval?.status !== "menunggu") return { ok: false, reason: "Pengajuan ini tidak sedang menunggu keputusan." };
+  // Setuju boleh langsung dari tahap dokumen (admin bank memutuskan lebih awal); info hanya saat memo menunggu.
+  const waiting = st.stage === "persetujuan" && st.approval?.status === "menunggu";
+  const early = decision === "setuju" && st.stage === "dokumen";
+  if (!waiting && !early) return { ok: false, reason: "Pengajuan ini belum di tahap dokumen atau persetujuan, atau sudah diputuskan." };
   const c = (await store.customers()).find((x) => x.lead_id === leadId);
   const who = await portalWho(store, leadId, c?.name);
   if (decision === "info") {
