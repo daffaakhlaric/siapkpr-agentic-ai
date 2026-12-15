@@ -203,7 +203,8 @@ async function loop() {
         const ss = o.org === org ? settings : await st.settings();
         if (o.org !== org) await st.loadAgentActor(await agentUserOf(o.org));
         const agentUser = await agentUserOf(o.org);
-        const bi = agentUser ? createBiRunner(db, o.org, agentUser) : undefined;
+        // Cadangan demo (OCR KTP lokal + hasil BI contoh bila SkorPintar error) hanya untuk organisasi portal; matikan dengan WA_DEMO_FALLBACK=0.
+        const bi = agentUser ? createBiRunner(db, o.org, agentUser, undefined, { fallback: !!portalOrg && o.org === portalOrg && env.WA_DEMO_FALLBACK !== "0" }) : undefined;
         if (allowed !== "mock" && Date.now() >= (nextPlan.get(o.org) ?? 0)) {
           await plan(st, new Date(), { bi, milestones: async (input) => aiMilestones(input, await aiSettings()) });
           // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.
