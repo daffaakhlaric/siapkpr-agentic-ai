@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseKtpText, readKtpLocal } from "../lib/v4/agent/ktp-local";
-import { demoCreditsSnapshot, DEMO_CREDITS } from "../lib/v4/agent/demo-slik";
-import { EXAMPLE_CREDITS } from "./fixtures/slik-example";
+import { demoCreditsSnapshot } from "../lib/v4/agent/demo-slik";
+import { slikFacts } from "../lib/v4/companion/recommend";
 import { buildSlikReport } from "../lib/v4/slik-report";
 
 const today = new Date("2026-12-15T00:00:00Z");
@@ -21,10 +21,11 @@ test("KTP lokal: tidak menebak bagian yang tidak terbaca", () => {
 test("KTP lokal: OCR yang melempar galat menghasilkan null, bukan crash", async () => {
   assert.deepEqual(await readKtpLocal(new Uint8Array(), async () => { throw new Error("x"); }), { nik: null, name: null, dob: null });
 });
-test("BI contoh: isi sama dengan contoh PDF dan menghasilkan laporan yang sama", () => {
-  assert.deepEqual(DEMO_CREDITS, EXAMPLE_CREDITS);
+test("BI contoh: riwayat lancar, tidak ada Kol 3-5 aktif, laporan PDF bisa dibuat", () => {
   const snap = demoCreditsSnapshot();
-  const a = buildSlikReport({ credits: snap.credits, checkDate: "2026-12-15", printDate: "2026-12-15", checkNo: "X", name: "Nasabah" });
-  const b = buildSlikReport({ credits: EXAMPLE_CREDITS, checkDate: "2026-12-15", printDate: "2026-12-15", checkNo: "X", name: "Nasabah" });
-  assert.deepEqual(a, b); assert.equal(snap.demo_fallback, true); assert.ok(snap.bi_check_run_id);
+  const facts = slikFacts(snap, "2026-12-15");
+  assert.equal(facts.bad, 0); assert.equal(facts.active, 2); assert.ok((facts.historyMonths ?? 0) >= 12);
+  const r = buildSlikReport({ credits: snap.credits, checkDate: "2026-12-15", printDate: "2026-12-15", checkNo: "X", name: "Nasabah" });
+  assert.equal(r.facilities.length, 5); assert.equal(r.totals.actionable, 0);
+  assert.equal(snap.demo_fallback, true); assert.ok(snap.bi_check_run_id);
 });
