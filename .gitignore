@@ -38,3 +38,6 @@ docs/ui-check/**/*.jpg
 
 # Deploy scripts (server address, local only)
 deploy/
+
+# hasil simulasi (npm run sim:dokumen)
+/.sim/

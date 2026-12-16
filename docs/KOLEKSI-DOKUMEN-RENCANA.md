@@ -1,6 +1,6 @@
 # Rencana: koleksi dokumen WhatsApp yang mengenali isi dokumen
 
-Status: **Tahap A dan B disetujui dan dikerjakan** (16 Des 2026; rekening koran tetap 6 bulan). Tahap C sampai E menunggu persetujuan. Dokumen ini hasil membaca kode yang ada, untuk prompt koleksi dokumen, simulasi, latensi, dan pengingat.
+Status: **Tahap A sampai E dikerjakan** (16 Des 2026, cabang feat/agen-pendamping, belum di-deploy). Yang ditunda dan alasannya ada di bagian 7.
 
 Berlaku untuk semua organisasi (SiapKPR, BRI, BTN): pipeline berkas ada di jalur WhatsApp bersama (`scripts/wa-worker.ts`, `lib/v4/agent`, `lib/v4/companion`), jadi satu perubahan berlaku untuk semuanya.
 
@@ -83,3 +83,18 @@ Persetujuan manusia untuk tindakan finansial, opt-in/STOP, jam senyap, rate limi
 - `npm run sim:latensi`: 200 percakapan simulasi (teks, teks dengan antrean proaktif lebih dulu, satu berkas, tiga berkas). Mengukur kode kita saja; waktu model dan jaringan WhatsApp diukur di produksi lewat log di atas.
 - Gelombang berkas (`lib/v4/companion/doc-wave.ts`): satu ack ("Saya terima, saya baca dulu ya.") per gelombang, lalu satu ringkasan setelah jendela 20 dtk sejak berkas terakhir (batas 2 menit sejak berkas pertama). Ringkasan memuat yang dikenali, yang ditolak beserta alasannya, dan daftar yang masih kurang dari database.
 - Belum dikerjakan di Tahap A/B: debounce 3 sampai 6 dtk untuk pesan teks (sengaja ditunda karena menambah jeda balasan), pertanyaan periode ("1 untuk Juni") dan antrean admin masih berupa pesan terpisah, pemrosesan berkas paralel, ack foto menunggu OCR foto (bukan di bawah 2 dtk).
+
+## 7. Catatan Tahap C, D, E
+**Dibangun**
+- C: jenis NPWP dan buku nikah (disimpan sebagai `other` dengan `metadata.doc_type`, satu kunci opsional ditambahkan ke skema metadata; aturan V4 tidak berubah), PDF campuran dipecah per halaman (`doc-split.ts`), daftar slot khusus WhatsApp (`doc-slots.ts`, tidak menyentuh `documentGaps`), skema klasifikasi zod dengan satu kali ulang (`doc-classification.ts`). Perluasan "masih kurang" (KTP pasangan, KK, buku nikah, NPWP) di ringkasan hanya aktif bila `docSlotsExtended` menyala (bawaan mati).
+- D: tangga pengingat 1/3/7/14 hari (`doc-reminders.ts`) di atas antrean tindakan yang ada, tanpa tabel baru. Bawaan MATI (`docReminder.enabled`). Janji nasabah ("besok jam 8"), balasan NANTI (tunda 3 hari), jam kirim 09.00 sampai 19.00 WIB (jam balasan nasabah bila ada), pemeriksaan ulang tepat sebelum kirim (nasabah baru aktif, dokumen lengkap, batas 1 pesan proaktif per hari, setoran diutamakan), tertunda ke admin setelah tangga habis. Tes dengan jam palsu: `tests/doc-reminders.test.ts`.
+- E: `npm run sim:dokumen` (21 skenario terukur, dokumen contoh bertanda SIMULASI - DUMMY di `scripts/sim-docs/gen.ts`), hasil disimpan di `.sim/` dan dibandingkan dengan run sebelumnya.
+
+**Ditunda atau belum**
+- Tabel `incoming_files`, `file_classifications`, `document_slots` TIDAK dibuat: tidak ada migrasi produksi tanpa persetujuan; slot diturunkan dari dokumen tersimpan dan jejak router. Penyimpanan `versi_model`/`versi_prompt` menunggu tabel itu.
+- Bulan slot belum "dibekukan": slot dihitung ulang dari tanggal hari ini (bergeser di pergantian bulan, sama seperti `documentGaps`).
+- Klasifikasi oleh model (vision, per halaman untuk foto), foto buram/terpotong/miring/screenshot, PDF berpassword, dan pesan suara dengan transkripsi: belum diukur (tidak ada model/OCR di simulasi); 27 skenario dicatat sebagai "tidak diukur" beserta alasannya.
+- Koreksi periode oleh nasabah ("itu salah, harusnya Nopember"), pertanyaan "mana yang dipakai" untuk dua berkas berbeda di slot yang sama: belum ada.
+- Tampilan pengingat berikutnya, jeda, dan percepat di Pusat otomasi serta Mode Bayangan klasifikasi di produksi: belum dibuat. Pengingat yang terjadwal sudah muncul sebagai tindakan di antrean admin dan dapat dibatalkan dari sana; tangga bisa dimatikan dengan `docReminder.enabled`.
+- Pengingat "mendesak" dan peringatan p95 di Pusat otomasi: belum.
+- Keputusan untuk pemilik: skenario 38 (pesan di jam senyap). Saat ini balasan atas pesan masuk tetap dikirim di jam senyap; hanya pesan proaktif ditahan. Prompt meminta tanpa balasan sama sekali; belum diubah.

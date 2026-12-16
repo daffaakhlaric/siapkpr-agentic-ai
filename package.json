@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "sim:latensi": "tsx scripts/sim-latensi.ts",
+    "sim:dokumen": "tsx scripts/sim-dokumen.ts",
     "test:db": "node tests/database.mjs",
     "test:e2e": "playwright test"
   },
