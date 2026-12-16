@@ -178,10 +178,12 @@ async function use(name: TransportName) {
       const willReply = !!phone && (contactable || (!!entryOrg && !!listingFromText(m.text || "")));
       if (willReply) void transport.presence?.(phone!, "composing", 30_000).catch(() => {});
       const portal = !known && entryOrg ? stores.find((s) => s.org === entryOrg) : undefined;
+      if (portal) dirty.add(portal.org);
       if (portal && (await handlePortalEntry(portal.store, m, new Date(), env.WA_PORTAL_PROJECT_ID && env.WA_PORTAL_COMPANY_ID ? { project_id: env.WA_PORTAL_PROJECT_ID, company_id: env.WA_PORTAL_COMPANY_ID } : undefined).catch(() => false))) {
         await transport.markRead?.(m.wa_id).catch(() => {});
         return "started";
       }
+      dirty.add(target.org);
       const h0 = Date.now();
       const r = await handleInbound(target.store, m, new Date(), { llm: classify, readProof: readProofFor(target.org), document: documentDeps, conversation: conversationDeps });
       lat(m.document || m.image ? "proses_berkas" : "proses_pesan", Date.now() - h0);
@@ -204,6 +206,9 @@ latencySink.fn = lat;
 
 let wasConnected = false;
 const nextPlan = new Map<string, number>();
+const lastFast = new Map<string, number>();
+/** organisasi yang baru menerima pesan: siklus KTP/SLIK-nya dijalankan pada putaran berikutnya */
+const dirty = new Set<string>();
 const startAt = Date.now(); // plan pertama setelah restart ditunda 90 detik: menit awal dipakai untuk pesan masuk
 async function recordStatus() {
   const s = transport.status();
@@ -241,31 +246,43 @@ async function loop() {
       // Worker mock (mis. di laptop) tidak menulis apa pun: database dipakai bersama server.
       if (allowed !== "mock") await recordStatus();
       // Siklus tiap organisasi memakai nomor yang sama; pengirimnya satu per putaran (jeda kirim berlaku bersama).
+      // URUTAN: kirim dulu (murah: satu kueri per organisasi), baru siklus berat. Dulu tiap putaran menjalankan siklus semua organisasi lebih dulu
+      // (puluhan kueri ke database), sehingga satu balasan bisa menunggu 15 sampai 50 detik.
       let sentWait: number | null = null;
+      const ready: { o: (typeof stores)[number]; ss: typeof settings }[] = [];
       for (const o of stores) {
         const st = o.store;
         const ss = o.org === org ? settings : await st.settings();
         if (o.org !== org) await st.loadAgentActor(await agentUserOf(o.org));
+        ready.push({ o, ss });
+        // Mock tidak pernah menandai pesan sebagai terkirim di database sungguhan.
+        if (transportName !== "mock" || (ss.mode !== "normal" && allowed !== "mock")) {
+          const out = await dispatch(st, transport, new Date());
+          if (out) { sentWait = Math.max(sentWait ?? 0, out.reply ? 500 + Math.random() * 500 : 1000 * (ss.jitterMin + Math.random() * Math.max(0, ss.jitterMax - ss.jitterMin))); break; }
+        }
+      }
+      // Siklus (plan, KTP/SLIK, prospek baru) hanya bila tidak ada yang baru terkirim; pesan berikutnya tidak menunggu siklus.
+      if (sentWait === null) for (const { o, ss } of ready) {
+        const st = o.store;
+        const hot = Date.now() < hotUntil;
+        const isDirty = dirty.delete(o.org);
         const agentUser = await agentUserOf(o.org);
         // Cadangan demo (OCR KTP lokal + hasil BI contoh bila SkorPintar error) hanya untuk organisasi portal; matikan dengan WA_DEMO_FALLBACK=0.
         const bi = agentUser ? createBiRunner(db, o.org, agentUser, undefined, { fallback: isPortalOrg(o.org) && env.WA_DEMO_FALLBACK !== "0" }) : undefined;
         // Siklus berat (plan) ditunda selama percakapan berlangsung (mode cepat) supaya tidak menahan balasan; kerjanya tetap menyusul setelah 90 detik sepi.
-        if (allowed !== "mock" && Date.now() >= (nextPlan.get(o.org) ?? startAt + 90_000) && Date.now() >= hotUntil) {
+        if (allowed !== "mock" && Date.now() >= (nextPlan.get(o.org) ?? startAt + 90_000) && !hot) {
           await plan(st, new Date(), { bi, milestones: async (input) => aiMilestones(input, await aiSettings()) });
           // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.
           await tick(st, new Date()).catch((e) => console.error(e instanceof Error ? e.message : "Playbook gagal."));
           nextPlan.set(o.org, Date.now() + 15 * 60_000);
-        } else if (allowed !== "mock" && ss.enabled) {
-          // KTP, hasil SLIK, dan pertanyaan profil tidak menunggu siklus 15 menit.
+          lastFast.set(o.org, Date.now());
+        } else if (allowed !== "mock" && ss.enabled && (!hot || isDirty || Date.now() - (lastFast.get(o.org) ?? 0) >= 20_000)) {
+          // KTP, hasil SLIK, dan pertanyaan profil tidak menunggu siklus 15 menit. Saat percakapan ramai: hanya organisasi yang baru menerima pesan, atau tiap 20 detik.
           await fastCycle(st, new Date(), { bi });
+          lastFast.set(o.org, Date.now());
         }
         // Prospek baru dibuka segera (tanpa menunggu siklus plan 15 menit). Batas harian, jam tenang, dan persetujuan legal tetap berlaku.
-        if (allowed !== "mock" && ss.enabled) await releaseProspects(st, new Date()).catch(() => {});
-        // Mock tidak pernah menandai pesan sebagai terkirim di database sungguhan.
-        if (transportName !== "mock" || (ss.mode !== "normal" && allowed !== "mock")) {
-          const out = await dispatch(st, transport, new Date());
-          if (out) sentWait = Math.max(sentWait ?? 0, out.reply ? 500 + Math.random() * 500 : 1000 * (ss.jitterMin + Math.random() * Math.max(0, ss.jitterMax - ss.jitterMin)));
-        }
+        if (allowed !== "mock" && ss.enabled && (!hot || isDirty)) await releaseProspects(st, new Date()).catch(() => {});
       }
       if (sentWait !== null) wait = sentWait;
       lastError = null;

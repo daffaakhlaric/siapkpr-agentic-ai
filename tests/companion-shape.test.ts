@@ -12,7 +12,7 @@ test("splitBubbles: pesan pendek utuh, panjang dipecah di batas kalimat, maksima
   const parts = splitBubbles(long);
   assert.ok(parts.length >= 2 && parts.length <= 3, String(parts.length));
   assert.equal(parts.join(" "), long);
-  assert.ok(typingDelay(10) >= 600 && typingDelay(10000) <= 3500);
+  assert.ok(typingDelay(10) >= 500 && typingDelay(10000) <= 3500);
 });
 
 test("varyOpener: 20 pengingat berturut-turut tidak punya pembuka sama dengan pesan sebelumnya", () => {

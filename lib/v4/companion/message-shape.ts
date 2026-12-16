@@ -21,7 +21,7 @@ export function splitBubbles(text: string, target = 200, max = 3): string[] {
 }
 
 /** Jeda mengetik dalam milidetik, sebanding dengan panjang pesan, dibatasi supaya tidak menahan antrean. */
-export const typingDelay = (len: number) => Math.min(2200, Math.max(600, Math.round(len * 14)));
+export const typingDelay = (len: number) => Math.min(1400, Math.max(500, Math.round(len * 9)));
 
 const OPENERS = (n: string) => [`Halo ${n}, `, `Hai ${n}, `, `Halo Kak ${n}, `, `Kak ${n}, `];
 

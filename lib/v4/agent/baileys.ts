@@ -96,6 +96,7 @@ export class BaileysTransport implements WhatsAppTransport {
       const jid = [m.key?.remoteJid, m.key?.remoteJidAlt].find((j) => typeof j === "string" && j.endsWith("@s.whatsapp.net"));
       if (!jid || m.key.fromMe || !m.message) continue;
       this.keys.set(String(m.key.id), m.key);
+      if (typeof m.key.remoteJid === "string") this.jids.set(digits(jid), m.key.remoteJid);
       try { this.arrive?.(digits(jid), String(m.key.id)); } catch {}
       const image = m.message.imageMessage;
       const doc = m.message.documentMessage || m.message.documentWithCaptionMessage?.message?.documentMessage;
@@ -127,6 +128,19 @@ export class BaileysTransport implements WhatsAppTransport {
   }
   sendText(to: string, text: string) { return this.send(to, { text }); }
   private keys = new Map<string, unknown>();
+  /** nomor -> jid asli pengirim (bisa @lid): presence dikirim ke jid yang dipakai WhatsApp untuk percakapan itu */
+  private jids = new Map<string, string>();
+  private jidOf(to: string) { return this.jids.get(to) ?? `${to}@s.whatsapp.net`; }
+  private subscribed = new Set<string>();
+  private lastPresenceError = 0;
+  private presenceFailed(e: unknown) {
+    if (Date.now() - this.lastPresenceError > 60_000) { this.lastPresenceError = Date.now(); console.error("Presence WhatsApp gagal:", e instanceof Error ? e.message.slice(0, 120) : "galat"); }
+  }
+  private async subscribe(to: string) {
+    if (this.subscribed.has(to)) return;
+    this.subscribed.add(to);
+    try { await this.sock.presenceSubscribe?.(this.jidOf(to)); } catch (e) { this.presenceFailed(e); }
+  }
   private arrive: ((from: string, waId: string) => void) | null = null;
   onArrive(handler: (from: string, waId: string) => void) { this.arrive = handler; }
   /** "Mengetik" yang dijaga: WhatsApp menghapusnya sendiri, jadi diperbarui tiap 8 detik sampai balasan terkirim atau batas waktu, lalu selalu ditutup dengan "paused". */
@@ -134,7 +148,7 @@ export class BaileysTransport implements WhatsAppTransport {
   private holdTimer: ReturnType<typeof setInterval> | null = null;
   private release(to: string, pause: boolean) {
     if (!this.holds.delete(to)) return;
-    if (pause && this.state.state === "connected") void Promise.resolve(this.sock?.sendPresenceUpdate("paused", `${to}@s.whatsapp.net`)).catch(() => {});
+    if (pause && this.state.state === "connected") void Promise.resolve(this.sock?.sendPresenceUpdate("paused", this.jidOf(to))).catch((e) => this.presenceFailed(e));
     if (!this.holds.size && this.holdTimer) { clearInterval(this.holdTimer); this.holdTimer = null; }
   }
   private tickHolds() {
@@ -166,20 +180,21 @@ export class BaileysTransport implements WhatsAppTransport {
       if (!this.holdTimer) { this.holdTimer = setInterval(() => this.tickHolds(), 8_000); this.holdTimer.unref?.(); }
     }
     try {
-      if (state === "composing") await this.goOnline();
-      await this.sock.sendPresenceUpdate(state, `${to}@s.whatsapp.net`);
-    } catch {}
+      if (state === "composing") { await this.goOnline(); await this.subscribe(to); }
+      await this.sock.sendPresenceUpdate(state, this.jidOf(to));
+    } catch (e) { this.presenceFailed(e); }
   }
   async typing(to: string, ms: number) {
     if (this.state.state !== "connected") return;
     this.release(to, false);
-    const jid = `${to}@s.whatsapp.net`;
+    const jid = this.jidOf(to);
     try {
       await this.goOnline();
+      await this.subscribe(to);
       await this.sock.sendPresenceUpdate("composing", jid);
       await new Promise((r) => setTimeout(r, ms));
       await this.sock.sendPresenceUpdate("paused", jid);
-    } catch {}
+    } catch (e) { this.presenceFailed(e); }
   }
   sendDocument(to: string, bytes: Uint8Array, fileName: string, mime: string, caption?: string) { return this.send(to, { document: Buffer.from(bytes), fileName, mimetype: mime, caption }); }
   onMessage(handler: (m: Inbound) => void | Promise<void>) { this.handler = handler; }
