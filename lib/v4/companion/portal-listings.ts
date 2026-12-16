@@ -5,15 +5,15 @@ import type { PortalBank } from "../portal-bank";
 export type Listing = { code: string; name: string; cluster: string; lb: number; lt: number; kt: number; km: number; price: number; developer: string; promos: string[] };
 
 export const LISTINGS: Listing[] = [
-  { code: "KI-0181", name: "Kirana Residence", cluster: "Cluster Arumdalu", lb: 100, lt: 120, kt: 3, km: 2, price: 185_000_000, developer: "PT Kirana Land", promos: ["Subsidi BPHTB 50%","Cashback Rp 25 juta"] },
-  { code: "NI-0188", name: "Taman Nirwana", cluster: "Cluster Sakura", lb: 90, lt: 105, kt: 3, km: 2, price: 185_000_000, developer: "PT Nirwana Graha", promos: ["Gratis biaya KPR & notaris"] },
-  { code: "LA-0195", name: "Lavanya Park", cluster: "Cluster Orchid", lb: 110, lt: 128, kt: 4, km: 3, price: 185_000_000, developer: "PT Lavanya Properti", promos: ["Free AC 3 unit + kanopi"] },
-  { code: "SA-0202", name: "Griya Samara", cluster: "Cluster Lotus", lb: 85, lt: 98, kt: 3, km: 2, price: 185_000_000, developer: "PT Samara Bangun", promos: ["Diskon 5% unit ready"] },
-  { code: "AN-0209", name: "Puri Anggrek", cluster: "Tipe Melati", lb: 54, lt: 72, kt: 2, km: 1, price: 185_000_000, developer: "PT Anggrek Persada", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "KI-0181", name: "Kirana Residence", cluster: "Cluster Arumdalu", lb: 100, lt: 120, kt: 3, km: 2, price: 750_000_000, developer: "PT Kirana Land", promos: ["Subsidi BPHTB 50%","Cashback Rp 25 juta"] },
+  { code: "NI-0188", name: "Taman Nirwana", cluster: "Cluster Sakura", lb: 90, lt: 105, kt: 3, km: 2, price: 650_000_000, developer: "PT Nirwana Graha", promos: ["Gratis biaya KPR & notaris"] },
+  { code: "LA-0195", name: "Lavanya Park", cluster: "Cluster Orchid", lb: 110, lt: 128, kt: 4, km: 3, price: 950_000_000, developer: "PT Lavanya Properti", promos: ["Free AC 3 unit + kanopi"] },
+  { code: "SA-0202", name: "Griya Samara", cluster: "Cluster Lotus", lb: 85, lt: 98, kt: 3, km: 2, price: 400_000_000, developer: "PT Samara Bangun", promos: ["Diskon 5% unit ready"] },
+  { code: "AN-0209", name: "Puri Anggrek", cluster: "Tipe Melati", lb: 54, lt: 72, kt: 2, km: 1, price: 350_000_000, developer: "PT Anggrek Persada", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
   { code: "CE-0216", name: "Bumi Cendana", cluster: "Tipe 45", lb: 45, lt: 84, kt: 2, km: 1, price: 185_000_000, developer: "PT Cendana Asri", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
-  { code: "HA-0223", name: "Harmoni Hills", cluster: "Cluster Edelweis", lb: 120, lt: 150, kt: 4, km: 3, price: 185_000_000, developer: "PT Harmoni Land", promos: [] },
-  { code: "SE-0230", name: "Sentosa Garden", cluster: "Cluster Kenari", lb: 70, lt: 90, kt: 3, km: 2, price: 185_000_000, developer: "PT Sentosa Jaya", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
-  { code: "AR-0237", name: "Arunika Village", cluster: "Tipe Sora", lb: 105, lt: 120, kt: 3, km: 3, price: 185_000_000, developer: "PT Arunika Kreasi", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "HA-0223", name: "Harmoni Hills", cluster: "Cluster Edelweis", lb: 120, lt: 150, kt: 4, km: 3, price: 1000_000_000, developer: "PT Harmoni Land", promos: [] },
+  { code: "SE-0230", name: "Sentosa Garden", cluster: "Cluster Kenari", lb: 70, lt: 90, kt: 3, km: 2, price: 500_000_000, developer: "PT Sentosa Jaya", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
+  { code: "AR-0237", name: "Arunika Village", cluster: "Tipe Sora", lb: 105, lt: 120, kt: 3, km: 3, price: 850_000_000, developer: "PT Arunika Kreasi", promos: ["Promo KPR BRI","Subsidi BPHTB 50%"] },
 ];
 /** Kode lama dari versi awal demo; tetap dikenali. */
 const LEGACY: Record<string, string> = {

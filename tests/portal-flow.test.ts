@@ -283,7 +283,7 @@ test("DP dan tenor dari pesan portal dipakai di simulasi; sapaan tanpa nama tida
   await handlePortalEntry(store, msg("Halo Jennie, saya tertarik Kirana Residence (kode KI-0181). Simulasi: DP 20%, tenor 15 th, cicilan Rp 7 jt/bln."), tick());
   await flush();
   const sim = t.sent.find((m) => /Uang muka/.test(m.text))!.text;
-  const s = simulate(185_000_000, 20, 15);
+  const s = simulate(750_000_000, 20, 15);
   assert.match(sim, /Uang muka 20%/);
   assert.match(sim, /Tenor: 15 tahun/);
   assert.ok(sim.includes(Math.round(s.promoInstallment).toLocaleString("id-ID")));
