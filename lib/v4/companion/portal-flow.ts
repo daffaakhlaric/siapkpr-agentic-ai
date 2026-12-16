@@ -16,6 +16,7 @@ import type { AgentStore } from "../agent/store";
 import { firstName } from "../agent/tools";
 import type { Inbound } from "../agent/transport";
 import type { AgentAction, Customer } from "../agent/types";
+import { browse, codesIn, guardReply } from "./portal-agent";
 import { BANK_PROMOS, DBR_MAX, DBR_STRESS_MAX, LISTINGS, PORTAL_DOC_SLOTS, SIM, listingByCode, listingFromText, rp, short, simChoice, simSnapshot, simulate, type Listing, type PortalState, type SimSnapshot } from "./portal-listings";
 import { portalWho } from "./portal-who";
 import { parseRupiah } from "./profile-chat";
@@ -93,19 +94,54 @@ export async function handlePortalText(store: AgentStore, c: Customer, msg: Inbo
   const reply = async (key: string, body: string) => { if (live) await say(store, lead, key, body, now); return "answered" as const; };
 
   const picked = listingFromText(text);
+  const asksAbout = codesIn(text).length >= 2 || /promo|diskon|cashback|syarat|mirip|serupa|banding/i.test(text);
+  const guard = guardReply(text);
+  if (guard) return reply(`portal-guard:${lead}:${msg.wa_id}`, guard);
+  // Ganti rumah setelah AJUKAN dan sebelum pengajuan masuk ke bank: dengan konfirmasi satu kali, dokumen yang sudah ada tetap.
+  if (st.stage === "berjalan" || st.stage === "penghasilan" || st.stage === "dokumen") {
+    const pend = st.prefs?.pendingSwitch ? listingByCode(st.prefs.pendingSwitch) : null;
+    const prefs = { rejected: [], ...(st.prefs ?? {}) };
+    if (pend && AGREE.test(text) && text.length <= 30) {
+      const sim = simSnapshot(pend, st, now);
+      await store.saveProspect({ ...p, project: pend.name, portal: { ...st, code: pend.code, sim, prefs: { ...prefs, pendingSwitch: undefined } } });
+      await saveProperty(store, c, pend, sim, now);
+      await store.audit({ actor: "agen", lead_id: lead, action_id: null, kind: "wizard_fill", body: null, reason: "ganti_properti", result: `Rumah pengajuan diganti dari ${st.code} ke ${pend.code}` });
+      return reply(`portal-switch-ok:${lead}:${msg.wa_id}`, `Sudah saya ganti ke *${pend.name}* (${pend.code}), harga ${rp(pend.price)}. Plafon KPR dan angsurannya sudah dihitung ulang, dokumen yang sudah Anda kirim tetap tersimpan. Kita lanjut dari langkah tadi ya.`);
+    }
+    if (picked && picked.code !== st.code && /(ganti|pindah|ubah|beralih|jadi|saja|aja)/i.test(text)) {
+      await save({ prefs: { ...prefs, pendingSwitch: picked.code } });
+      const s = simulate(picked.price, st.dp, st.tenor);
+      return reply(`portal-switch-ask:${lead}:${msg.wa_id}`, `Ganti pengajuan dari ${listingByCode(st.code)?.name ?? st.code} ke *${picked.name}* (${picked.code})?\nHarga ${rp(picked.price)}, uang muka ${s.dpPercent}% ${rp(s.dp)}, angsuran tahun 1–3 ${rp(s.promoInstallment)}. Dokumen yang sudah dikirim tetap dipakai. Balas *YA* untuk mengganti.`);
+    }
+  } else if (picked && picked.code !== st.code && /(ganti|pindah|ubah)/i.test(text) && ["persetujuan", "sp3k", "akad"].includes(st.stage)) {
+    await escalateToAdmin(store, { lead_id: lead, key: `portal-switch-admin:${lead}:${msg.wa_id}`, reason: `Nasabah ingin mengganti rumah ke ${picked.code} setelah pengajuan diproses bank.`, trigger: "Ganti rumah" }, now);
+    return reply(`portal-switch-late:${lead}:${msg.wa_id}`, "Pengajuan Anda sudah diproses bank, jadi pergantian rumah perlu dibantu petugas. Sudah saya teruskan ke tim, mereka akan menghubungi Anda.");
+  }
   if (st.stage === "rumah") {
-    if (picked && picked.code !== st.code) {
+    if (picked && picked.code !== st.code && !asksAbout) {
       await store.saveProspect({ ...p, project: picked.name, portal: { ...st, code: picked.code, sim: simSnapshot(picked, st, now) } });
       if (live) { await say(store, lead, `portal-house:${lead}:${msg.wa_id}`, houseText(picked, st.bank ?? "bri"), now); await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(picked, st), now); }
       return "answered";
     }
-    if (APPLY.test(text) && text.length <= 40) {
+    if (APPLY.test(text) && text.length <= 40 && !browse(text, st)) {
       const app = appNoOf(lead, now);
       const sim = simSnapshot(listingByCode(st.code) ?? LISTINGS[0], st, now);
       await save({ stage: "berjalan", applied_at: now.toISOString(), app_no: app, sim });
       await saveProperty(store, c, listingByCode(st.code) ?? LISTINGS[0], sim, now);
       if (live) await say(store, lead, `ktp-notice:${lead}`, ktpText(app), now, { kind: "ktp_notice" as never });
       return "answered";
+    }
+    const b = browse(text, st);
+    if (b) {
+      if (b.recompute) {
+        const cur = listingByCode(st.code) ?? LISTINGS[0];
+        const ch = simChoice(text), next = { ...st, ...(ch.dp ? { dp: ch.dp } : {}), ...(ch.tenor ? { tenor: ch.tenor } : {}) };
+        await store.saveProspect({ ...p, portal: { ...next, sim: simSnapshot(cur, next, now), prefs: b.prefs } });
+        if (live) await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(cur, next), now);
+        return "answered";
+      }
+      await store.saveProspect({ ...p, portal: { ...st, prefs: b.prefs } });
+      return reply(`portal-browse:${lead}:${msg.wa_id}`, b.reply);
     }
     return null;
   }

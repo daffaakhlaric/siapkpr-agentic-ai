@@ -425,3 +425,29 @@ test("berkas portal: gagal simpan sesaat diulang; gagal terus: nasabah diminta m
   assert.ok(added.some((a) => a.recipient === "admin"), "admin juga diberi tahu");
   void t;
 });
+
+test("agen demo T1: jelajah lewat chat, tolak + alasan, ganti rumah dengan konfirmasi, 'oke tapi kemahalan' bukan AJUKAN", async () => {
+  const { store, t, tick, flush } = await world();
+  await handlePortalEntry(store, msg("kode KI-0181"), tick());
+  await handleInbound(store, msg("ada rumah subsidi?"), tick(), {});
+  await handleInbound(store, msg("oke tapi kemahalan"), tick(), {});
+  await flush();
+  let p = (await store.prospects())[0];
+  assert.equal(p.portal?.stage, "rumah", "kalimat penolakan tidak mengajukan KPR");
+  assert.equal(p.portal?.prefs?.rejected?.[0]?.reason, "terlalu mahal");
+  const out = t.sent.map((m) => m.text).join("\n");
+  assert.match(out, /Bumi Cendana/);
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  assert.equal((await store.prospects())[0].portal?.stage, "berjalan");
+  await handleInbound(store, msg("ganti ke CE-0216 aja"), tick(), {});
+  p = (await store.prospects())[0];
+  assert.equal(p.portal?.code, "KI-0181", "belum berubah sebelum dikonfirmasi");
+  assert.equal(p.portal?.prefs?.pendingSwitch, "CE-0216");
+  await handleInbound(store, msg("ya"), tick(), {});
+  await flush();
+  p = (await store.prospects())[0];
+  assert.equal(p.portal?.code, "CE-0216");
+  assert.equal(p.portal?.sim?.price, 185_000_000);
+  assert.equal(p.project, "Bumi Cendana");
+  assert.match(t.sent.map((m) => m.text).join("\n"), /Sudah saya ganti ke \*Bumi Cendana\*/);
+});
