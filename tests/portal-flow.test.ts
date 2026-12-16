@@ -401,3 +401,27 @@ test("prospek portal: berkas tidak masuk ke gelombang atau ack alur nasabah (jal
   assert.ok(!store.actionRows.some((a) => a.data.wave === true || a.data.ack === true), "tidak ada ack atau ringkasan gelombang untuk prospek portal");
   void t;
 });
+
+test("berkas portal: gagal simpan sesaat diulang; gagal terus: nasabah diminta mengirim ulang (tidak diam)", async () => {
+  const { store, t, tick, flush } = await world();
+  store.agentActor = { id: "agent-user", role: "finance" };
+  await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  const p0 = (await store.prospects())[0];
+  await store.saveProspect({ ...p0, portal: { ...p0.portal!, stage: "dokumen" as const, income: 30_000_000 } });
+  await flush();
+  const named = (name: string) => ({ ...msg(""), document: { bytes: png, mime: "application/pdf", name } });
+  const real = store.saveFile.bind(store);
+  let calls = 0;
+  store.saveFile = async (...a: Parameters<typeof real>) => { if (++calls <= 2) throw new Error("sesaat"); return real(...a); };
+  await handleInbound(store, named("Rekening_Koran_Jan.pdf"), tick(), {});
+  assert.equal(calls, 3, "dua kali gagal, percobaan ketiga berhasil");
+  assert.equal((await store.prospects())[0].portal?.docs_count?.rekening, 1);
+  store.saveFile = async () => { throw new Error("rusak"); };
+  const before = store.actionRows.length;
+  await handleInbound(store, named("Rekening_Koran_Feb.pdf"), tick(), {});
+  const added = store.actionRows.slice(before);
+  assert.ok(added.some((a) => a.recipient === "customer" && /kirim ulang/.test(a.body ?? "")), "nasabah diberi tahu");
+  assert.ok(added.some((a) => a.recipient === "admin"), "admin juga diberi tahu");
+  void t;
+});

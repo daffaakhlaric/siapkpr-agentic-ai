@@ -322,9 +322,15 @@ export async function handlePortalFile(store: AgentStore, c: Customer, msg: Inbo
   if (!p || !st || st.stage !== "dokumen" || !file) return null;
   const lead = c.lead_id;
   const name = (msg.document?.name ?? "") || "foto-whatsapp";
-  const saved = await store.saveFile(lead, file.bytes, file.mime, name, "whatsapp-masuk").catch(() => null);
+  // Penyimpanan bisa gagal sesaat (jaringan ke penyimpanan): diulang tiga kali sebelum menyerah, dan nasabah diberi tahu supaya mengirim ulang (bukan diam).
+  let saved: { path: string } | null = null;
+  for (let attempt = 1; attempt <= 3 && !saved; attempt++) {
+    saved = await store.saveFile(lead, file.bytes, file.mime, name, "whatsapp-masuk").catch((e) => { console.error(`Berkas portal gagal disimpan (percobaan ${attempt}/3): ${e instanceof Error ? e.message : "galat"}`); return null; });
+    if (!saved && attempt < 3) await new Promise((r) => setTimeout(r, attempt * 700));
+  }
   if (!saved) {
-    await escalateToAdmin(store, { lead_id: lead, key: `portal-doc-save:${msg.wa_id}`, reason: "Berkas dokumen portal gagal disimpan. Minta nasabah mengirim ulang.", trigger: "Dokumen portal" }, now);
+    await escalateToAdmin(store, { lead_id: lead, key: `portal-doc-save:${msg.wa_id}`, reason: "Berkas dokumen portal gagal disimpan setelah tiga percobaan. Nasabah sudah diminta mengirim ulang.", trigger: "Dokumen portal" }, now);
+    if (live) await queueMessage(store, { lead_id: lead, kind: "answer_question", trigger: "Portal KPR", dedupe_key: `portal-doc-save-reply:${msg.wa_id}`, status: "disetujui", autonomy: "otomatis", reason: null, body: "Maaf, satu berkas tadi belum berhasil saya simpan. Mohon kirim ulang file itu ya, yang lain sudah aman.", data: { prospect: true, portal: true }, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + DAY)) }, now);
     return "answered";
   }
   const caption = (msg.text ?? "").trim();
