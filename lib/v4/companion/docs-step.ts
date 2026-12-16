@@ -56,6 +56,7 @@ export async function docsCycle(store: AgentStore, now: Date) {
       return queueMessage(store, { lead_id: p.lead_id, kind: "answer_question", trigger: "Minta dokumen prospek", dedupe_key: k, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: { prospect: true, docs: true }, recipient: "customer", reply: await inConversation(store, p.lead_id, now), not_after: null }, now);
     };
     if (!asked) { if (await send(key, "docs_ask_one")) n++; continue; }
+    if (s.docReminder.enabled) continue; // tangga pengingat baru (doc-reminders) yang memegang tindak lanjut
     const age = now.getTime() - Date.parse(asked.created_at);
     if (age >= 2 * DAY && !actions.some((a) => a.dedupe_key === `${key}:nudge`)) { if (await send(`${key}:nudge`, "docs_ask_nudge")) n++; }
     else if (age >= 5 * DAY) await escalateToAdmin(store, { lead_id: p.lead_id, key: `docs-stalled:${p.lead_id}`, reason: `Prospek belum mengirim ${v.dokumen} setelah diminta dan diingatkan. Hubungi langsung atau minta lewat Inbox.`, trigger: "Dokumen prospek tertunda" }, now);

@@ -24,6 +24,7 @@ import { prospectSlikCycle } from "../companion/prospect-slik";
 import { programCycle } from "../companion/program-build";
 import type { MilestoneAi } from "../companion/milestones-ai";
 import { docsCycle } from "../companion/docs-step";
+import { reminderCycle } from "../companion/doc-reminders";
 import type { BiRunner } from "../companion/bi-flow";
 import { slikPdfAttachment } from "../companion/slik-pdf-send";
 import { handlePortalFile, handlePortalText, portalCycle, portalSp3kAttachment } from "../companion/portal-flow";
@@ -33,7 +34,7 @@ import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signK
 import { DOC_WORDS, nextSteps, numbered, pendingDocuments } from "./next-steps";
 import { RESUME_MS, TAKEOVER_REASON } from "./inbox";
 import { AgentNotMigratedError } from "./errors";
-import { documentList } from "./playbook-engine";
+import { documentList, missingDocuments } from "./playbook-engine";
 import { priorities } from "./insights";
 import { resolvePlaybooks, type Playbook } from "./playbooks";
 import { sendAt } from "./send-time";
@@ -68,6 +69,7 @@ export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner; 
   await prospectSlikCycle(store, now).catch(() => {});
   await profileCycle(store, now).catch(() => {});
   await docsCycle(store, now).catch(() => {});
+  await reminderCycle(store, now).catch(() => {});
   await portalCycle(store, now).catch(() => {});
   await programCycle(store, now, { milestones: (await store.settings()).convAi ? deps.milestones : undefined }).catch(() => {});
   await askKtpCycle(store, now).catch(() => {});
@@ -169,6 +171,13 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
     const manual = manualKinds.includes(a.kind);
     if (quiet && !a.reply) continue;
     if (!manual && !settings.enabled) continue;
+    // Pengingat dokumen diperiksa ulang tepat sebelum kirim: nasabah baru aktif, dokumen sudah lengkap, batas 1 pesan proaktif per hari, dan setoran lebih diutamakan.
+    if (a.data.reminder && a.recipient === "customer") {
+      const cust = customers.find((x) => x.lead_id === a.lead_id);
+      if (messages.some((m) => m.lead_id === a.lead_id && m.direction === "in" && m.at > a.created_at && !/^\s*(nanti|sebentar|tunggu|belum sempat)\b[\s.!,a-z]*$/i.test(m.body))) { await change(store, a, { status: "dibatalkan", reason: "Nasabah baru aktif; pengingat dibatalkan dan tangga mengulang." }); continue; }
+      if (cust && !missingDocuments(cust, today, true).length) { await change(store, a, { status: "dibatalkan", reason: "Dokumen sudah lengkap." }); continue; }
+      if (rows.some((x) => x.lead_id === a.lead_id && x.id !== a.id && x.recipient === "customer" && !x.reply && ((x.sent_at && wibDate(new Date(x.sent_at)) === today) || (x.status === "disetujui" && ["saving_reminder", "milestone_reminder"].includes(x.kind))))) continue;
+    }
     if (a.not_after && a.not_after < today) {
       await change(store, a, { status: "dibatalkan", reason: "Sudah lewat waktunya." });
       continue;
