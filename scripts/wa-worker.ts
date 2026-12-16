@@ -177,6 +177,7 @@ async function use(name: TransportName) {
 
 let wasConnected = false;
 const nextPlan = new Map<string, number>();
+const startAt = Date.now(); // plan pertama setelah restart ditunda 90 detik: menit awal dipakai untuk pesan masuk
 async function recordStatus() {
   const s = transport.status();
   const connected = s.state === "connected" && transportName !== "mock";
@@ -221,7 +222,8 @@ async function loop() {
         const agentUser = await agentUserOf(o.org);
         // Cadangan demo (OCR KTP lokal + hasil BI contoh bila SkorPintar error) hanya untuk organisasi portal; matikan dengan WA_DEMO_FALLBACK=0.
         const bi = agentUser ? createBiRunner(db, o.org, agentUser, undefined, { fallback: isPortalOrg(o.org) && env.WA_DEMO_FALLBACK !== "0" }) : undefined;
-        if (allowed !== "mock" && Date.now() >= (nextPlan.get(o.org) ?? 0)) {
+        // Siklus berat (plan) ditunda selama percakapan berlangsung (mode cepat) supaya tidak menahan balasan; kerjanya tetap menyusul setelah 90 detik sepi.
+        if (allowed !== "mock" && Date.now() >= (nextPlan.get(o.org) ?? startAt + 90_000) && Date.now() >= hotUntil) {
           await plan(st, new Date(), { bi, milestones: async (input) => aiMilestones(input, await aiSettings()) });
           // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.
           await tick(st, new Date()).catch((e) => console.error(e instanceof Error ? e.message : "Playbook gagal."));

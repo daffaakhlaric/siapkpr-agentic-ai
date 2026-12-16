@@ -129,14 +129,27 @@ export class BaileysTransport implements WhatsAppTransport {
     if (!key || this.state.state !== "connected") return;
     try { await this.sock.readMessages([key]); } catch {}
   }
+  /** Sesi dibuat tanpa status online (markOnlineOnConnect: false), dan WhatsApp sering mengabaikan "mengetik" dari akun offline: online sebentar, kembali offline setelah 20 detik tanpa kegiatan. */
+  private offTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastOnline = 0;
+  private async goOnline() {
+    if (Date.now() - this.lastOnline > 5_000) { try { await this.sock.sendPresenceUpdate("available"); this.lastOnline = Date.now(); } catch {} }
+    if (this.offTimer) clearTimeout(this.offTimer);
+    this.offTimer = setTimeout(() => { this.lastOnline = 0; void Promise.resolve(this.sock?.sendPresenceUpdate("unavailable")).catch(() => {}); }, 20_000);
+    this.offTimer.unref?.();
+  }
   async presence(to: string, state: "composing" | "paused") {
     if (this.state.state !== "connected") return;
-    try { await this.sock.sendPresenceUpdate(state, `${to}@s.whatsapp.net`); } catch {}
+    try {
+      if (state === "composing") await this.goOnline();
+      await this.sock.sendPresenceUpdate(state, `${to}@s.whatsapp.net`);
+    } catch {}
   }
   async typing(to: string, ms: number) {
     if (this.state.state !== "connected") return;
     const jid = `${to}@s.whatsapp.net`;
     try {
+      await this.goOnline();
       await this.sock.sendPresenceUpdate("composing", jid);
       await new Promise((r) => setTimeout(r, ms));
       await this.sock.sendPresenceUpdate("paused", jid);
