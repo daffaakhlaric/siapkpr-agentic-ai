@@ -5,7 +5,7 @@ import type { Customer } from "../agent/types";
 import type { ExtractResult } from "../document-extract";
 import type { StatementMeta } from "../statement-meta";
 
-export type DocKind = "statement" | "salary" | "employment" | "ktp" | "kk" | "nib" | "other";
+export type DocKind = "statement" | "salary" | "employment" | "ktp" | "kk" | "nib" | "npwp" | "buku_nikah" | "other";
 export type Owner = "borrower" | "co_borrower";
 export type ProblemCode = "duplikat" | "pdf_sandi" | "rekening_koran_foto" | "bukan_milik_nasabah" | "halaman_terpotong" | "periode_di_luar_permintaan";
 export type Decision = "simpan" | "tanya" | "antrean" | "tolak";
@@ -17,6 +17,8 @@ export const kindLabels: Record<DocKind, string> = {
   ktp: "KTP",
   kk: "Kartu Keluarga",
   nib: "NIB usaha",
+  npwp: "NPWP",
+  buku_nikah: "Buku nikah",
   other: "Dokumen pendukung",
 };
 export const MONTH_NAMES = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
@@ -77,6 +79,8 @@ const CAPTION_KINDS: [DocKind, RegExp][] = [
   ["ktp", /\bktp\b|e-?ktp/i],
   ["kk", /\bkk\b|kartu keluarga/i],
   ["nib", /\bnib\b|izin usaha/i],
+  ["npwp", /\bnpwp\b/i],
+  ["buku_nikah", /buku nikah|akta nikah|surat nikah/i],
 ];
 export const captionKind = (caption: string): DocKind | null => CAPTION_KINDS.find(([, re]) => re.test(caption))?.[0] ?? null;
 
@@ -153,6 +157,15 @@ const SALARY_WORDS = /slip gaji|payslip|gaji pokok|gaji bersih|take home pay|tun
 const EMPLOYMENT_WORDS = /surat keterangan (?:kerja|bekerja)|keterangan kerja|menerangkan bahwa/i;
 const KK_WORDS = /kartu keluarga|kepala keluarga/i;
 const NIB_WORDS = /nomor induk berusaha|\bnib\b/i;
+// NPWP sering hanya tertulis sebagai satu baris di slip gaji; kartu NPWP perlu kata khasnya dan tidak boleh tampak seperti slip atau rekening koran.
+const NPWP_CARD = /nomor pokok wajib pajak|kartu npwp|direktorat jenderal pajak/i;
+const NPWP_NUMBER = /\b\d{2}\.\d{3}\.\d{3}\.\d-\d{3}\.\d{3}\b/;
+const NIKAH_WORDS = /buku nikah|kutipan akta nikah|akta perkawinan|kantor urusan agama|buku kutipan akta/i;
+
+/** Jenis tiap halaman PDF dari isinya saja (kata kunci); null bila halaman tidak memberi petunjuk. Dipakai memecah PDF campuran. */
+export function pageKinds(ev: Evidence): (DocKind | null)[] {
+  return ev.pages.map((p) => contentKind({ ...ev, text: p.text, statement: undefined, extract: undefined })?.kind ?? null);
+}
 
 function contentKind(ev: Evidence): { kind: DocKind; score: number; why: string } | null {
   const text = ev.text;
@@ -171,6 +184,8 @@ function contentKind(ev: Evidence): { kind: DocKind; score: number; why: string 
   else if (/provinsi/i.test(text) && /tempat\s*(?:\/|,)?\s*(?:tgl|tanggal)\s*lahir/i.test(text) && /\b\d{16}\b/.test(text)) cands.push({ kind: "ktp", score: 0.85, why: "format KTP: provinsi, NIK, tempat dan tanggal lahir" });
   if (KK_WORDS.test(text)) cands.push({ kind: "kk", score: 0.9, why: "kata kunci Kartu Keluarga" });
   if (NIB_WORDS.test(text)) cands.push({ kind: "nib", score: 0.85, why: "kata kunci NIB" });
+  if (NPWP_CARD.test(text) && !SALARY_WORDS.test(text) && !STATEMENT_WORDS.test(text)) cands.push({ kind: "npwp", score: NPWP_NUMBER.test(text) ? 0.92 : 0.8, why: NPWP_NUMBER.test(text) ? "kartu NPWP: kata kunci dan nomor berformat NPWP" : "kata kunci kartu NPWP" });
+  if (NIKAH_WORDS.test(text)) cands.push({ kind: "buku_nikah", score: 0.9, why: "kata kunci buku atau akta nikah" });
   return cands.sort((a, b) => b.score - a.score)[0] ?? null;
 }
 

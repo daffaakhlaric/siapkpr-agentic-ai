@@ -44,6 +44,12 @@ export type Settings = {
   docAsk: number;
   /** boleh meminta model memilih jenis dokumen dari teks yang sudah disamarkan; bawaan mati sampai pemilik memutuskan soal model eksternal */
   docAi: boolean;
+  /** daftar slot dokumen diperluas (KTP pasangan, KK, buku nikah, NPWP) ikut dihitung di "masih kurang" pada ringkasan WhatsApp; bawaan mati */
+  docSlotsExtended: boolean;
+  /** jendela tunggu gelombang berkas, detik (diperpanjang tiap berkas baru, batas atas 2 menit) */
+  docWaveSec: number;
+  /** pengingat dokumen yang masih kurang: bawaan mati. gapsDays = jarak tiap pengingat (hari), maksimum sebanyak isinya; jam kirim WIB */
+  docReminder: { enabled: boolean; gapsDays: number[]; startHour: number; endHour: number; pauseDays: number };
   /** boleh memakai model (Claude, alat baca saja) untuk menyusun jawaban percakapan; bawaan mati sampai pemilik memutuskan soal model eksternal. Gagal atau mati: templat lama. */
   convAi: boolean;
   /** teks pembukaan nasabah eksisting sudah disetujui legal; selama false tidak ada gelombang yang bisa dilepas */

@@ -14,6 +14,8 @@ import type { Inbound } from "../agent/transport";
 import type { Actor, AgentAction, Customer } from "../agent/types";
 import { firstName } from "../agent/tools";
 import { addToWave, ackWave } from "./doc-wave";
+import { buildSlots, missingSlotGaps } from "./doc-slots";
+import { extractPages, mixedParts } from "./doc-split";
 import { readEvidence } from "./document-evidence";
 import { captionMonths, classifyDocument, decideRoute, kindLabels, maskForModel, monthLabel, type Candidate, type DocKind, type Evidence, type RouteResult } from "./document-router";
 
@@ -30,7 +32,7 @@ export type IntakeOutcome = "mapped" | "asked" | "queued" | "rejected" | "skippe
 
 /** Struk transfer: bukan dokumen pengajuan walau memuat kata "saldo". */
 const PROOF_WORDS = /transfer berhasil|bukti transfer|rekening tujuan|no\.? ?ref|nomor referensi|biaya admin|penerima|berhasil dikirim/i;
-const KNOWN_KINDS = ["statement", "salary", "employment", "ktp", "kk", "nib", "other"] as const;
+const KNOWN_KINDS = ["statement", "salary", "employment", "ktp", "kk", "nib", "npwp", "buku_nikah", "other"] as const;
 const DAY = 86_400_000;
 const ASK_TTL = 3 * DAY;
 /** Pertanyaan "ini dokumen apa?" hanya berlaku sebentar supaya angka balasan tidak salah dibaca untuk pertanyaan lain. */
@@ -40,9 +42,10 @@ const KIND_CHOICES: DocKind[] = ["statement", "salary", "employment", "ktp", "ot
 const periodText = (periods: string[]) => (!periods.length ? "" : periods.length === 1 ? ` ${monthLabel(periods[0])}` : ` ${monthLabel(periods[0])} sampai ${monthLabel(periods.at(-1)!)}`);
 const dokumenText = (kind: DocKind, periods: string[]) => `${kindLabels[kind]}${kind === "statement" || kind === "salary" ? periodText(periods) : ""}`;
 
-/** Sisa dokumen yang masih diminta, sebagai kalimat. */
-function remaining(c: Customer | undefined, today: string) {
-  const gaps = c ? missingDocuments(c, today, true) : [];
+/** Sisa dokumen yang masih diminta, sebagai kalimat. extended: ikut KTP pasangan, KK, buku nikah, NPWP (daftar slot WhatsApp). */
+function remaining(c: Customer | undefined, today: string, extended = false, traces: AgentAction[] = []) {
+  let gaps = c ? missingDocuments(c, today, true) : [];
+  if (c && extended) gaps = [...gaps, ...missingSlotGaps(buildSlots(c, today, traces)).filter((g) => !/\d{4}-\d{2}$/.test(g) && !/^(Slip gaji|Rekening koran|Surat keterangan kerja)/i.test(g) && !gaps.includes(g))];
   return { gaps, list: gaps.length ? documentList(gaps) : "" };
 }
 
@@ -93,6 +96,9 @@ export async function mapDocument(store: AgentStore, input: MapInput, now: Date,
   const { kind, bytes } = input;
   const iso = now.toISOString();
   const metadata: Record<string, unknown> = {};
+  // NPWP dan buku nikah tidak ada di skema dokumen keuangan V4: disimpan sebagai "other" dengan jenis di metadata (aturan V4 tidak berubah).
+  const storedKind = kind === "npwp" || kind === "buku_nikah" ? "other" : kind;
+  if (storedKind !== kind) metadata.doc_type = kind;
   if (kind === "statement") {
     if (input.meta.bank) metadata.bank = input.meta.bank;
     if (input.meta.account_last4) metadata.account_last4 = input.meta.account_last4;
@@ -113,7 +119,7 @@ export async function mapDocument(store: AgentStore, input: MapInput, now: Date,
   let saved: { state: { financial_documents?: { id: string }[] }; id: string };
   try {
     saved = await store.transact(input.leadId, actor, "financial-document-save", {
-      kind, owner: input.owner, month: input.periods.at(-1) ?? wibDate(now).slice(0, 7), ...(input.periods.length ? { periods: input.periods } : {}),
+      kind: storedKind, owner: input.owner, month: input.periods.at(-1) ?? wibDate(now).slice(0, 7), ...(input.periods.length ? { periods: input.periods } : {}),
       path: input.path, name: input.name.slice(0, 200), metadata, ...(readout ? { readout } : {}), auto_note: input.note,
     });
   } catch {
@@ -169,6 +175,17 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
   if (opts.live && !isImage && !opts.waiting) await ackWave(store, leadId, now).catch(() => {});
   const ev = await (deps.evidence ?? ((b, m, n) => readEvidence(b, m, n)))(file.bytes, file.mime, name).catch(() => null);
   if (!ev) return "skipped";
+  // PDF campuran (mis. KK + buku nikah + NPWP): tiap bagian dipetakan sebagai berkas sendiri, ringkasannya tetap satu.
+  const parts = file === msg.document && opts.live ? mixedParts(ev) : null;
+  if (parts) {
+    const outcomes: IntakeOutcome[] = [];
+    for (const [i, p] of parts.entries()) {
+      const bytes = await extractPages(file.bytes, p.pages).catch(() => null);
+      if (!bytes) return "skipped";
+      outcomes.push(await routeInboundFile(store, customer, { ...msg, wa_id: `${msg.wa_id}#${i + 1}`, document: { bytes, mime: "application/pdf", name: `${name.replace(/\.pdf$/i, "")}-bagian-${i + 1}.pdf` } }, now, opts, deps));
+    }
+    return outcomes.find((o) => o === "mapped") ?? outcomes.find((o) => o !== "skipped") ?? "skipped";
+  }
   const spouse: string = (customer.state as any)?.enrichment?.data?.co_borrower?.name ?? "";
   const known = await store.documentHashes(leadId).catch(() => [] as string[]);
   const wanted = remaining(customer, today).gaps;
@@ -210,8 +227,8 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
     const docId = await mapDocument(store, { leadId, path, bytes: file.bytes, mime: file.mime, name, kind: r.kind, owner: r.owner, periods: r.periods, meta: r.meta, note: r.evidence.join("; "), categorize: settings.docAi ? deps.categorize : undefined }, now);
     if (!docId) return queued("Pemetaan otomatis gagal disimpan.");
     await trace(store, leadId, msg.wa_id, now, "selesai", "Berkas WhatsApp dipetakan", r, { state: "dipetakan", path, doc_id: docId, name, decision });
-    const left = remaining((await store.customers()).find((x) => x.lead_id === leadId), today);
-    await addToWave(store, leadId, { ok: true, text: `${dokumenText(r.kind, r.periods)} sudah masuk${r.flags.includes("keterangan_bertentangan") ? " (dicatat sesuai isi berkasnya, bukan keterangan yang ditulis)" : ""}` }, firstName(customer.name), left.list, now, opts.waveSec);
+    const left = remaining((await store.customers()).find((x) => x.lead_id === leadId), today, settings.docSlotsExtended);
+    await addToWave(store, leadId, { ok: true, text: `${dokumenText(r.kind, r.periods)} sudah masuk${r.flags.includes("keterangan_bertentangan") ? " (dicatat sesuai isi berkasnya, bukan keterangan yang ditulis)" : ""}` }, firstName(customer.name), left.list, now, opts.waveSec ?? settings.docWaveSec);
     return "mapped";
   }
   if (decision === "tanya" && r.kind && path) {
@@ -220,7 +237,7 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
     return "asked";
   }
   if (decision === "tolak") {
-    const left = remaining(customer, today);
+    const left = remaining(customer, today, settings.docSlotsExtended);
     const kind = r.kind ?? "statement";
     await trace(store, leadId, msg.wa_id, now, "selesai", "Berkas WhatsApp ditolak", r, { state: "ditolak", path, name, decision });
     const code = r.problem!.code;
@@ -231,7 +248,7 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
       halaman_terpotong: "Saldo rekening koran tidak nyambung antar halaman, mungkin ada halaman yang terpotong; mohon kirim PDF lengkap dari bank",
     };
     const wanted = documentList(left.gaps.filter((g) => (kind === "salary" ? /slip gaji/i : /rekening koran/i).test(g))) || kindLabels[kind].toLowerCase();
-    await addToWave(store, leadId, { ok: false, text: lines[code] ?? `Periode di berkas ini bukan yang dibutuhkan. Yang diperlukan: ${wanted}` }, firstName(customer.name), left.list, now, opts.waveSec);
+    await addToWave(store, leadId, { ok: false, text: lines[code] ?? `Periode di berkas ini bukan yang dibutuhkan. Yang diperlukan: ${wanted}` }, firstName(customer.name), left.list, now, opts.waveSec ?? settings.docWaveSec);
     return "rejected";
   }
   // Jenis tidak dikenali dari isi maupun keterangan: tanya nasabah, jangan "cek dulu".

@@ -11,7 +11,7 @@ import { useAgent } from "./agent-pages";
 import { openLeadFile } from "./wa-files";
 import { Badge, Button, Card, Empty, Field, Fields, Input, Notice, QueryState, Select, TextLink, fmtWhen } from "./ui";
 
-const KINDS = ["statement", "salary", "employment", "ktp", "kk", "nib", "other"] as const;
+const KINDS = ["statement", "salary", "employment", "ktp", "kk", "nib", "npwp", "buku_nikah", "other"] as const;
 const needsPeriod = (k: string) => k === "statement" || k === "salary";
 const ext = (name: string) => (name.split(".").pop() ?? "").toLowerCase();
 const isImage = (n: string) => ["jpg", "jpeg", "png", "webp"].includes(ext(n));

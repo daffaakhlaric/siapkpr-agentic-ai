@@ -387,3 +387,17 @@ test("tolak: status ditolak, pengajuan ditutup, nasabah dikabari tanpa alasan in
   const msgOut = t.sent.find((m) => /belum dapat kami setujui/.test(m.text));
   assert.ok(msgOut && !/DBR melewati/.test(msgOut.text));
 });
+
+test("prospek portal: berkas tidak masuk ke gelombang atau ack alur nasabah (jalur portal didahulukan)", async () => {
+  const { store, t, tick, flush } = await world();
+  store.agentActor = { id: "agent-user", role: "finance" };
+  await handlePortalEntry(store, msg("kode BRI-LVP-03"), tick());
+  await handleInbound(store, msg("AJUKAN"), tick(), {});
+  const p0 = (await store.prospects())[0];
+  await store.saveProspect({ ...p0, portal: { ...p0.portal!, stage: "dokumen" as const, income: 30_000_000 } });
+  await flush();
+  await handleInbound(store, { ...msg(""), document: { bytes: png, mime: "application/pdf", name: "01_KK.pdf" } }, tick(), {});
+  await handleInbound(store, { ...msg(""), document: { bytes: png, mime: "application/pdf", name: "NPWP.pdf" } }, tick(), {});
+  assert.ok(!store.actionRows.some((a) => a.data.wave === true || a.data.ack === true), "tidak ada ack atau ringkasan gelombang untuk prospek portal");
+  void t;
+});
