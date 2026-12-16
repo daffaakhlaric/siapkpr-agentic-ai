@@ -194,7 +194,7 @@ async function use(name: TransportName) {
       if (r !== "ignored" && r !== "duplicate") await transport.markRead?.(m.wa_id).catch(() => {});
       else if (willReply) void transport.presence?.(phone!, "paused").catch(() => {});
       return r;
-    }).catch(() => console.error("Pesan masuk gagal diproses.")).finally(wake);
+    }).catch(() => console.error("Pesan masuk gagal diproses.")).finally(() => { wake(); for (const o of stores) void flushReplies(o); });
   });
   transport.onReceipt((id, status) => { for (const s of stores) s.store.updateMessageStatus(id, status).catch(() => {}); });
   if (name === "baileys" && (await session.load())) await transport.connect(); // pulihkan sesi setelah restart
@@ -207,6 +207,22 @@ latencySink.fn = lat;
 let wasConnected = false;
 const nextPlan = new Map<string, number>();
 const lastFast = new Map<string, number>();
+// Semua pengiriman lewat satu antrean: putaran worker dan jalur cepat balasan tidak boleh mengirim bersamaan (urutan gelembung terjaga).
+let sendChain: Promise<unknown> = Promise.resolve();
+const dispatchLocked = <T,>(fn: () => Promise<T>): Promise<T> => { const r = sendChain.then(fn, fn); sendChain = r.catch(() => {}); return r; };
+// Jalur cepat: begitu pesan nasabah selesai diproses, balasannya langsung dikirim tanpa menunggu putaran worker (yang bisa sedang menjalankan siklus berat).
+const flushing = new Set<string>();
+async function flushReplies(o: { org: string; store: any }) {
+  if (flushing.has(o.org)) return;
+  flushing.add(o.org);
+  try {
+    for (let i = 0; i < 8; i++) {
+      const out = await dispatchLocked(() => dispatch(o.store, transport, new Date(), { onlyReplies: true }));
+      if (!out) break;
+      await new Promise((r) => setTimeout(r, 500 + Math.random() * 500));
+    }
+  } catch {} finally { flushing.delete(o.org); }
+}
 /** organisasi yang baru menerima pesan: siklus KTP/SLIK-nya dijalankan pada putaran berikutnya */
 const dirty = new Set<string>();
 const startAt = Date.now(); // plan pertama setelah restart ditunda 90 detik: menit awal dipakai untuk pesan masuk
@@ -257,7 +273,7 @@ async function loop() {
         ready.push({ o, ss });
         // Mock tidak pernah menandai pesan sebagai terkirim di database sungguhan.
         if (transportName !== "mock" || (ss.mode !== "normal" && allowed !== "mock")) {
-          const out = await dispatch(st, transport, new Date());
+          const out = await dispatchLocked(() => dispatch(st, transport, new Date()));
           if (out) { sentWait = Math.max(sentWait ?? 0, out.reply ? 500 + Math.random() * 500 : 1000 * (ss.jitterMin + Math.random() * Math.max(0, ss.jitterMax - ss.jitterMin))); break; }
         }
       }

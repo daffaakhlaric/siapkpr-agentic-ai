@@ -70,3 +70,16 @@ test("ringkasan lengkap: tanpa daftar kurang", () => {
   assert.match(waveBody("Budi", [{ ok: true, text: "KTP sudah masuk" }], ""), /sudah lengkap/);
   assert.match(waveBody("", [{ ok: false, text: "Foto buram" }], "slip gaji (Okt)"), /\? Foto buram[\s\S]*Masih kurang: slip gaji \(Okt\)\./);
 });
+
+test("jalur cepat (onlyReplies): hanya balasan yang dikirim, pesan proaktif tetap menunggu putaran worker", async () => {
+  const store = await setup();
+  const wa = new MockTransport();
+  await wa.connect();
+  await store.insertAction({ lead_id: "lead-1", kind: "saving_reminder" as never, trigger: "uji", dedupe_key: "p:1", status: "disetujui", autonomy: "otomatis", reason: null, body: "Pengingat proaktif", data: {}, recipient: "customer", reply: false, not_after: null }, ms(0));
+  assert.equal(await dispatch(store, wa, ms(1000), { onlyReplies: true }), null);
+  assert.equal(wa.sent.length, 0);
+  await store.insertAction({ lead_id: "lead-1", kind: "answer_question", trigger: "uji", dedupe_key: "r:1", status: "disetujui", autonomy: "otomatis", reason: null, body: "Balasan", data: {}, recipient: "customer", reply: true, not_after: null }, ms(0));
+  const out = await dispatch(store, wa, ms(1000), { onlyReplies: true });
+  assert.equal(out?.reply, true);
+  assert.match(wa.sent[0].text, /Balasan/);
+});

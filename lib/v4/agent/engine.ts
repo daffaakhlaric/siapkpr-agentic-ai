@@ -150,7 +150,8 @@ export async function plan(store: AgentStore, now: Date, deps: { bi?: BiRunner; 
 const pendingProofs = (rows: { lead_id: string; status: string }[]) => rows.filter((p) => p.status === "perlu_cek").reduce<Record<string, number>>((m, p) => ({ ...m, [p.lead_id]: (m[p.lead_id] ?? 0) + 1 }), {});
 
 /** Mengirim paling banyak satu pesan dari antrean. Worker memanggilnya berulang dengan jeda acak. */
-export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Date): Promise<AgentAction | null> {
+/** onlyReplies: jalur cepat balasan; pesan proaktif tetap lewat putaran worker dengan jeda anti-blokir. */
+export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Date, opts: { onlyReplies?: boolean } = {}): Promise<AgentAction | null> {
   const settings = await store.settings();
   const rows = await store.actions();
   // Sewa kirim yang kedaluwarsa (worker mati di tengah jalan): hasilnya tidak pasti, jangan diulang otomatis.
@@ -165,7 +166,7 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
   const [customers, messages] = await Promise.all([store.customers(), store.messages()]);
   const sent = rows.filter((a) => a.sent_at || a.data.simulated_at).map((a) => ({ at: a.sent_at ?? String(a.data.simulated_at), cold: a.data.cold === true }));
   const queue = rows
-    .filter((a) => a.status === "disetujui" && (!a.next_attempt_at || Date.parse(a.next_attempt_at) <= now.getTime()))
+    .filter((a) => a.status === "disetujui" && (!a.next_attempt_at || Date.parse(a.next_attempt_at) <= now.getTime()) && (!opts.onlyReplies || a.reply))
     .sort((a, b) => Number(b.reply) - Number(a.reply) || a.created_at.localeCompare(b.created_at));
   for (const a of queue) {
     const manual = manualKinds.includes(a.kind);
@@ -273,11 +274,17 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
         }
         const bubbles = settings.humanize && a.recipient === "customer" && !simulate && wa.typing ? splitBubbles(text) : [text];
         waId = "";
+        let tType = 0, tSend = 0;
         for (const [i, b] of bubbles.entries()) {
+          const t1 = Date.now();
           if (wa.typing && a.recipient === "customer" && !simulate) await wa.typing(to, typingDelay(b.length)).catch(() => {});
+          const t2 = Date.now();
           const id = await wa.sendText(to, b);
+          tType += t2 - t1; tSend += Date.now() - t2;
           if (i === 0) waId = id;
         }
+        latencySink.fn?.("kirim_ketik", tType);
+        latencySink.fn?.("kirim_teks", tSend);
         a.body = text;
       }
     } catch {
