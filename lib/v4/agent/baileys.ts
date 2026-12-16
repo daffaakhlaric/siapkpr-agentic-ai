@@ -129,6 +129,10 @@ export class BaileysTransport implements WhatsAppTransport {
     if (!key || this.state.state !== "connected") return;
     try { await this.sock.readMessages([key]); } catch {}
   }
+  async presence(to: string, state: "composing" | "paused") {
+    if (this.state.state !== "connected") return;
+    try { await this.sock.sendPresenceUpdate(state, `${to}@s.whatsapp.net`); } catch {}
+  }
   async typing(to: string, ms: number) {
     if (this.state.state !== "connected") return;
     const jid = `${to}@s.whatsapp.net`;

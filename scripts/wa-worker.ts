@@ -12,6 +12,7 @@ import { dispatch, fastCycle, handleInbound, plan, queueMessage } from "../lib/v
 import { releaseProspects } from "../lib/v4/companion/prospect";
 import { handlePortalEntry } from "../lib/v4/companion/portal-flow";
 import { bankFromText } from "../lib/v4/portal-bank";
+import { listingFromText } from "../lib/v4/companion/portal-listings";
 import { tick } from "../lib/v4/agent/playbook-engine";
 import { intents, normalizePhone } from "../lib/v4/agent/inbound";
 import { emptyReading, parseProof } from "../lib/v4/agent/proof";
@@ -154,7 +155,10 @@ async function use(name: TransportName) {
         known = false;
       if (phone) for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).length) { target = s; known = true; break; }
       // Nomor baru yang mengirim kode rumah dari portal (WA_PORTAL_ORG_ID, mis. demo Bank BRI) dibuka sebagai prospek di organisasi itu.
+      // Nomor yang dikenal atau pesan portal baru: "sedang mengetik" langsung menyala selagi pesan diproses (dimatikan bila tidak dijawab).
       const entryOrg = portalOrgOf(m.text);
+      const willReply = !!phone && (known || (!!entryOrg && !!listingFromText(m.text || "")));
+      if (willReply) void transport.presence?.(phone!, "composing").catch(() => {});
       const portal = !known && entryOrg ? stores.find((s) => s.org === entryOrg) : undefined;
       if (portal && (await handlePortalEntry(portal.store, m, new Date(), env.WA_PORTAL_PROJECT_ID && env.WA_PORTAL_COMPANY_ID ? { project_id: env.WA_PORTAL_PROJECT_ID, company_id: env.WA_PORTAL_COMPANY_ID } : undefined).catch(() => false))) {
         await transport.markRead?.(m.wa_id).catch(() => {});
@@ -163,8 +167,9 @@ async function use(name: TransportName) {
       const r = await handleInbound(target.store, m, new Date(), { llm: classify, readProof: readProofFor(target.org), document: documentDeps, conversation: conversationDeps });
       // Status dibaca hanya untuk nomor nasabah yang pesannya sudah diproses.
       if (r !== "ignored" && r !== "duplicate") await transport.markRead?.(m.wa_id).catch(() => {});
+      else if (willReply) void transport.presence?.(phone!, "paused").catch(() => {});
       return r;
-    }).catch(() => console.error("Pesan masuk gagal diproses."));
+    }).catch(() => console.error("Pesan masuk gagal diproses.")).finally(wake);
   });
   transport.onReceipt((id, status) => { for (const s of stores) s.store.updateMessageStatus(id, status).catch(() => {}); });
   if (name === "baileys" && (await session.load())) await transport.connect(); // pulihkan sesi setelah restart
@@ -191,10 +196,15 @@ async function aiSettings() {
   return aiCache.env;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Tidur yang bisa dibangunkan: pesan masuk membangunkan putaran seketika dan menyalakan mode cepat 90 detik (periksa tiap 1,5 detik),
+// supaya balasan tidak menunggu putaran 10 detik. Pesan proaktif tetap memakai jeda acak; balasan atas pesan nasabah hanya jeda singkat.
+let hotUntil = 0;
+let wakeUp: (() => void) | null = null;
+const wake = () => { hotUntil = Date.now() + 90_000; wakeUp?.(); };
+const nap = (ms: number) => new Promise<void>((r) => { const t = setTimeout(() => { wakeUp = null; r(); }, ms); wakeUp = () => { clearTimeout(t); wakeUp = null; r(); }; });
 async function loop() {
   for (;;) {
-    let wait = 10_000;
+    let wait = Date.now() < hotUntil ? 1_500 : 10_000;
     try {
       const settings = await store.settings();
       await store.loadAgentActor(env.WA_AGENT_USER_ID);
@@ -223,7 +233,10 @@ async function loop() {
         // Prospek baru dibuka segera (tanpa menunggu siklus plan 15 menit). Batas harian, jam tenang, dan persetujuan legal tetap berlaku.
         if (allowed !== "mock" && ss.enabled) await releaseProspects(st, new Date()).catch(() => {});
         // Mock tidak pernah menandai pesan sebagai terkirim di database sungguhan.
-        if ((transportName !== "mock" || (ss.mode !== "normal" && allowed !== "mock")) && (await dispatch(st, transport, new Date()))) sentWait = Math.max(sentWait ?? 0, 1000 * (ss.jitterMin + Math.random() * Math.max(0, ss.jitterMax - ss.jitterMin)));
+        if (transportName !== "mock" || (ss.mode !== "normal" && allowed !== "mock")) {
+          const out = await dispatch(st, transport, new Date());
+          if (out) sentWait = Math.max(sentWait ?? 0, out.reply ? 500 + Math.random() * 500 : 1000 * (ss.jitterMin + Math.random() * Math.max(0, ss.jitterMax - ss.jitterMin)));
+        }
       }
       if (sentWait !== null) wait = sentWait;
       lastError = null;
@@ -232,7 +245,7 @@ async function loop() {
       console.error(lastError);
       wait = 30_000;
     }
-    await sleep(wait);
+    await nap(wait);
   }
 }
 
