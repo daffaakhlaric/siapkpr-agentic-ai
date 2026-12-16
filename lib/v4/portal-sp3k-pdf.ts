@@ -3,9 +3,12 @@
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, degrees, rgb, type PDFFont } from "pdf-lib";
 import { FONT_DATA } from "../fonts/font-data";
+import { BANKS, type PortalBank } from "./portal-bank";
 
 export type Sp3kFee = [label: string, value: string, note?: string];
 export type Sp3kData = {
+  /** bank portal; kosong = BRI */
+  bank?: PortalBank;
   number: string; date: string; validUntil: string; name: string; product: string; object: string; price: string; loan: string; tenor: string; rate: string; installment: string;
   provision: string; admin: string; insurance: string; developer: string; debtor?: [string, string][]; scoreLine?: string;
   /** Tambahan untuk templat dua halaman. Bila kosong, bagian terkait memakai nilai bawaan. */
@@ -25,7 +28,8 @@ export async function portalSp3kPdf(d: Sp3kData): Promise<Uint8Array> {
   const xbold = await pdf.embedFont(b64("plus-jakarta-sans-latin-800-normal"), opts);
   const mono = await pdf.embedFont(b64("jetbrains-mono-latin-400-normal"), opts);
 
-  const blue = rgb(0, 0.32, 0.612), orange = rgb(0.953, 0.439, 0.129), ink = rgb(0.082, 0.137, 0.18), ink2 = rgb(0.2, 0.286, 0.353), mute = rgb(0.373, 0.431, 0.486), line = rgb(0.89, 0.91, 0.93), soft = rgb(0.957, 0.969, 0.98), white = rgb(1, 1, 1);
+  const bk = BANKS[d.bank ?? "bri"];
+  const blue = rgb(...bk.color), orange = rgb(...bk.accent), ink = rgb(0.082, 0.137, 0.18), ink2 = rgb(0.2, 0.286, 0.353), mute = rgb(0.373, 0.431, 0.486), line = rgb(0.89, 0.91, 0.93), soft = rgb(0.957, 0.969, 0.98), white = rgb(1, 1, 1);
 
   const sets = new Map<PDFFont, Set<number>>();
   const clean = (s: string, f: PDFFont) => { let c = sets.get(f); if (!c) { c = new Set(f.getCharacterSet()); sets.set(f, c); } return Array.from(s).map((ch) => (c!.has(ch.codePointAt(0)!) ? ch : "?")).join(""); };
@@ -63,7 +67,7 @@ export async function portalSp3kPdf(d: Sp3kData): Promise<Uint8Array> {
     // kop
     page.drawRectangle({ x: 0, y: Y(36), width: W, height: 36, color: blue });
     page.drawRectangle({ x: 0, y: Y(39), width: 150, height: 3, color: orange });
-    text("BANK BRI", M, 22, 12.5, xbold, white);
+    text(bk.caps, M, 22, 12.5, xbold, white);
     text("Kredit Pemilikan Rumah", M + 62, 22, 9.5, reg, rgb(0.82, 0.9, 0.97));
     right(docId, W - M - 150, 22, 8, mono, rgb(0.82, 0.9, 0.97));
     page.drawRectangle({ x: W - M - 138, y: Y(29), width: 138, height: 17, color: rgb(0.992, 0.925, 0.875) });

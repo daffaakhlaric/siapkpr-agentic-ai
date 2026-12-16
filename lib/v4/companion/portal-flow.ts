@@ -5,6 +5,7 @@
 import { ageOn } from "../simple-rac";
 import { enrichmentSchema, initialEnrichment } from "../enrichment";
 import { jakartaDate, sourceDob } from "../birth-date";
+import { BANKS, bankFromText, bankOf, type PortalBank } from "../portal-bank";
 import { ktpAddress, ocrFieldsFor } from "../prefill";
 import { facilities } from "../bank-detail";
 import { indicativeSlikScore } from "../slik-indicative";
@@ -26,7 +27,7 @@ import type { Prospect } from "./prospect";
 import { slikFacts, slikMessageVars, type SlikFacts } from "./recommend";
 import { loadOnboarding } from "./onboarding";
 
-export const PORTAL_SOURCE = "Portal rumah BRI: nasabah memulai percakapan";
+export const PORTAL_SOURCE = BANKS.bri.source;
 const DAY = 86_400_000;
 const APPLY = /\b(ajukan|ajuin|lanjut|lanjutkan|mau\s+ajukan|ya|iya|oke|ok|siap|setuju)\b/i;
 const AGREE = /\b(setuju|ya|iya|oke|ok|siap|sepakat|terima)\b/i;
@@ -44,9 +45,9 @@ async function say(store: AgentStore, lead: string, key: string, body: string, n
 }
 
 /* ---------- teks ---------- */
-export function houseText(l: Listing) {
+export function houseText(l: Listing, bank: PortalBank = "bri") {
   return [
-    `Halo 👋 Saya Jennie, asisten KPR Bank BRI. Terima kasih sudah tertarik dengan *${l.name}*.`,
+    `Halo 👋 Saya Jennie, asisten KPR ${BANKS[bank].name}. Terima kasih sudah tertarik dengan *${l.name}*.`,
     `🏠 ${l.name}, ${l.cluster}\nLB ${l.lb} m² / LT ${l.lt} m² · ${l.kt} KT ${l.km} KM\nHarga ${rp(l.price)}\nDeveloper: ${l.developer}`,
   ].join("\n\n");
 }
@@ -67,15 +68,16 @@ export async function handlePortalEntry(store: AgentStore, msg: Inbound, now: Da
   const phone = normalizePhone(msg.from);
   const listing = msg.text ? listingFromText(msg.text) : null;
   if (!phone || !listing) return false;
+  const bank = bankFromText(msg.text);
   if ((await store.consentsByPhone(store.hashPhone(phone))).length) return false; // nomor yang sudah dikenal ditangani handleInbound
   const lead = await store.createProspectLead(`Prospek ····${phone.slice(-4)}`, refs);
-  await store.saveConsent({ lead_id: lead, phone, phone_hash: store.hashPhone(phone), opted_in_at: now.toISOString(), opted_out_at: null, source: PORTAL_SOURCE, paused: false, paused_reason: null });
-  const state: PortalState = { code: listing.code, stage: "rumah", started_at: now.toISOString(), ...simChoice(msg.text ?? "") };
+  await store.saveConsent({ lead_id: lead, phone, phone_hash: store.hashPhone(phone), opted_in_at: now.toISOString(), opted_out_at: null, source: BANKS[bank].source, paused: false, paused_reason: null });
+  const state: PortalState = { code: listing.code, ...(bank === "btn" ? { bank } : {}), stage: "rumah", started_at: now.toISOString(), ...simChoice(msg.text ?? "") };
   state.sim = simSnapshot(listing, state, now);
   await store.saveProspect({ lead_id: lead, nickname: null, source: "portal" as never, project: listing.name, registered_by: "portal", funnel: { registered_at: now.toISOString(), consented_at: now.toISOString() }, status: "aktif", portal: state });
-  await store.audit({ actor: "agen", lead_id: lead, action_id: null, kind: "opt_in", body: null, reason: PORTAL_SOURCE, result: `nasabah memulai percakapan dari portal (${listing.code})` });
+  await store.audit({ actor: "agen", lead_id: lead, action_id: null, kind: "opt_in", body: null, reason: BANKS[bank].source, result: `nasabah memulai percakapan dari portal (${listing.code})` });
   if (!(await store.insertMessage({ lead_id: lead, direction: "in", author: "customer", body: msg.text, status: "diterima", wa_id: msg.wa_id, action_id: null, at: now.toISOString() }))) return true;
-  await say(store, lead, `portal-house:${lead}`, houseText(listing), now);
+  await say(store, lead, `portal-house:${lead}`, houseText(listing, bank), now);
   await say(store, lead, `portal-sim:${lead}`, simText(listing, state), now);
   return true;
 }
@@ -94,7 +96,7 @@ export async function handlePortalText(store: AgentStore, c: Customer, msg: Inbo
   if (st.stage === "rumah") {
     if (picked && picked.code !== st.code) {
       await store.saveProspect({ ...p, project: picked.name, portal: { ...st, code: picked.code, sim: simSnapshot(picked, st, now) } });
-      if (live) { await say(store, lead, `portal-house:${lead}:${msg.wa_id}`, houseText(picked), now); await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(picked, st), now); }
+      if (live) { await say(store, lead, `portal-house:${lead}:${msg.wa_id}`, houseText(picked, st.bank ?? "bri"), now); await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(picked, st), now); }
       return "answered";
     }
     if (APPLY.test(text) && text.length <= 40) {
@@ -178,7 +180,7 @@ export async function portalSlikResult(store: AgentStore, p: Prospect, c: Custom
     : `Riwayat kredit ${who.sapa} lancar.`;
   const row = await say(store, lead, `prospect-slik:${lead}`, body, now, { kind: "program_update" as never, data: { slik_resume: false } });
   if (!row) return null;
-  await store.saveProspect({ ...p, path: "KPR BRI", agreed_at: p.agreed_at ?? now.toISOString(), funnel: { ...p.funnel, slik_at: p.funnel.slik_at ?? latest.at }, portal: stop ? { ...st, stage: "ditolak" as const, closed: { reason: "Ada fasilitas Kol 3-5 aktif di SLIK", at: now.toISOString() } } : { ...st, stage: "penghasilan" as const }, ...(stop ? { declined_at: now.toISOString() } : {}) });
+  await store.saveProspect({ ...p, path: bankOf(st).path, agreed_at: p.agreed_at ?? now.toISOString(), funnel: { ...p.funnel, slik_at: p.funnel.slik_at ?? latest.at }, portal: stop ? { ...st, stage: "ditolak" as const, closed: { reason: "Ada fasilitas Kol 3-5 aktif di SLIK", at: now.toISOString() } } : { ...st, stage: "penghasilan" as const }, ...(stop ? { declined_at: now.toISOString() } : {}) });
   if (stop) await escalateToAdmin(store, { lead_id: lead, key: `portal-closed:${lead}`, reason: "Pengajuan KPR ditutup otomatis: SLIK menunjukkan fasilitas macet aktif. Tindak lanjuti nasabah bila perlu.", trigger: "KPR ditutup di tahap SLIK" }, now);
   return row;
 }
@@ -551,6 +553,7 @@ export async function portalSp3kAttachment(store: AgentStore, leadId: string, no
   const notary = Math.round((s.loan * 0.0125) / 100000) * 100000;
   const { portalSp3kPdf } = await import("../portal-sp3k-pdf");
   const bytes = await portalSp3kPdf({
+    bank: st.bank,
     debtor, scoreLine: a ? `Skor kredit ${a.score} / 1000  ·  RAC ${a.checks.filter((x) => x.ok).length}/${a.checks.length} terpenuhi${a.dbr === null || a.dbrStress === null ? "" : `  ·  DBR ${(a.dbr * 100).toFixed(1).replace(".", ",")}% (stress ${(a.dbrStress * 100).toFixed(1).replace(".", ",")}%)`}` : undefined,
     number: `SP3K/${st.app_no ?? "KPR"}/${wibDate(now).slice(0, 4)}`, date: fmt(now), validUntil: fmt(new Date(now.getTime() + 30 * DAY)),
     name: c?.name && !/^(draf|draft|prospek\b)/i.test(c.name.trim()) ? c.name : "Debitur", product: "KPR Non Subsidi", object: `${l.name}, ${l.cluster}`, developer: l.developer,

@@ -279,3 +279,10 @@ Mengisi alat `cari_pengetahuan` (Fase 3). Yang **belum** dikerjakan dari Fase 3B
 
 ## Ukuran keberhasilan dan catatan nasabah (Fase 6, 11 Des 2026)
 Tab Kinerja di halaman Agen Pendamping membaca `GET /api/agent?resource=performance`. Angka dihitung dari tindakan, pesan, dan program yang sudah ada. Bila data belum cukup, tampil "belum terukur". Gerbang mode (pemetaan 95%, jawaban 90%, 14 hari bayangan, sampel 20) hanya informasi untuk admin, tidak mengubah mode otomatis. Catatan per nasabah disusun deterministik, hanya untuk admin SiapKPR.
+
+## Demo Bank BTN (portal /portalbtn)
+Duplikat demo BRI dengan merek BTN, memakai nomor WhatsApp yang sama.
+- Organisasi baru "Bank BTN Demo" (peran `organization_admin`, tampilan dan menu seperti BRI, logo BTN). Dibuat dengan `scripts/create-demo-bank-org.mjs` (menyalin pengaturan agen dari "Bank BRI"). Organisasi "Bank BTN" yang lama (`bank_admin`) tidak berubah.
+- Portal `public/portalbtn.html` dibuat dari `portalbri.html` oleh `scripts/make-portalbtn.mjs` (warna dan logo BTN, pesan WhatsApp "KPR BTN"). Jalankan ulang skrip itu setiap `portalbri.html` berubah.
+- Worker membedakan bank dari teks pesan ("KPR BTN" = BTN, selain itu BRI). Env server: `WA_PORTAL_BTN_ORG_ID` (id organisasi BTN Demo), dan id yang sama ditambahkan ke `WA_EXTRA_ORG_IDS` serta `SKORPINTAR_ORGANIZATION_ID`.
+- Status portal prospek menyimpan `bank: "btn"`; sapaan Jennie, label jalur, prompt profil, dan SP3K memakai nama bank itu. Cadangan SkorPintar demo (OCR KTP lokal + hasil BI contoh) berlaku untuk kedua organisasi portal.

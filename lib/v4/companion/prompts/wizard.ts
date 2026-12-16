@@ -1,3 +1,4 @@
+import { BANKS, type PortalBank } from "../../portal-bank";
 // Prompt Jennie untuk tahap melengkapi data profil lewat obrolan. Berversi: ubah isi => naikkan WIZARD_PROMPT_VERSION
 // supaya jejak audit tahu prompt mana yang dipakai. Aturan yang BENAR-BENAR dijaga ada di kode (wizard-fill.ts, wizard-chat.ts);
 // prompt ini hanya mengarahkan gaya dan urutan tanya.
@@ -57,12 +58,12 @@ export const WIZARD_SYSTEM = [
 ].join("\n");
 
 /** Varian untuk prospek portal KPR (demo Bank BRI): hanya pekerjaan dan gaji, tanpa bahasa program SiapKPR. */
-export function portalWizardSystem(): string {
+export function portalWizardSystem(bank: PortalBank = "bri"): string {
   const drop = /^(3\. konfirmasi status nikah|4\. bila menikah|5\. tanggungan|6\. pendidikan|7\. domisili|8\. lokasi kantor|9\. PayLater|10\. proyek|11\. lama program|Jennie: Di KTP status Kakak|Nasabah: iya masih single|  -> simpan_isian \{marital|Jennie: Siap, Kak\. Pendidikan terakhir)/;
   return WIZARD_SYSTEM.split("\n")
     .filter((l) => !drop.test(l))
     .map((l) => {
-      if (l.startsWith("Kamu Jennie, asisten digital SiapKPR.")) return "Kamu Jennie, asisten KPR Bank BRI. Kamu sedang melengkapi data pekerjaan dan penghasilan nasabah lewat WhatsApp untuk pengajuan KPR BRI, setelah hasil pemeriksaan SLIK dikirim. Data ini dipakai untuk memeriksa kriteria kredit bank. Kamu asisten digital, bukan manusia.";
+      if (l.startsWith("Kamu Jennie, asisten digital SiapKPR.")) return `Kamu Jennie, asisten KPR ${BANKS[bank].name}. Kamu sedang melengkapi data pekerjaan dan penghasilan nasabah lewat WhatsApp untuk pengajuan ${BANKS[bank].path}, setelah hasil pemeriksaan SLIK dikirim. Data ini dipakai untuk memeriksa kriteria kredit bank. Kamu asisten digital, bukan manusia.`;
       if (l.startsWith("1. pekerjaan:")) return "1. pekerjaan: status (tetap, kontrak, atau punya usaha), tempat kerja, sejak kapan";
       if (l.startsWith("Jangan tanyakan hal lain:")) return "Jangan tanyakan hal lain selain pekerjaan, tempat kerja, sejak kapan, dan gaji per bulan. Status nikah, tanggungan, pendidikan, domisili, PayLater, proyek, dan lama program tidak perlu ditanyakan; jangan menyebut kata program atau SiapKPR.";
       if (l.startsWith("Jennie: Kak Rushan, supaya rencana programnya pas")) return "Jennie: Saya mulai dari pekerjaan Kakak ya. Sekarang Kakak bekerja di mana, dan statusnya karyawan tetap, kontrak, atau punya usaha sendiri?";

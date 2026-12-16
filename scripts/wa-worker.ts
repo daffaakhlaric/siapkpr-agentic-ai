@@ -11,6 +11,7 @@ import { BaileysTransport } from "../lib/v4/agent/baileys";
 import { dispatch, fastCycle, handleInbound, plan, queueMessage } from "../lib/v4/agent/engine";
 import { releaseProspects } from "../lib/v4/companion/prospect";
 import { handlePortalEntry } from "../lib/v4/companion/portal-flow";
+import { bankFromText } from "../lib/v4/portal-bank";
 import { tick } from "../lib/v4/agent/playbook-engine";
 import { intents, normalizePhone } from "../lib/v4/agent/inbound";
 import { emptyReading, parseProof } from "../lib/v4/agent/proof";
@@ -45,6 +46,10 @@ const store = new SupabaseStore(db, org);
 // Satu nomor WhatsApp untuk beberapa organisasi (mis. demo Bank BRI memakai nomor SiapKPR). Organisasi pertama (WA_ORG_ID) memegang sesi dan pilihan transport;
 // WA_EXTRA_ORG_IDS (dipisah koma) hanya menambah antrean kirim, siklus agen, dan pencocokan pesan masuk lewat nomor nasabah masing-masing.
 const portalOrg = env.WA_PORTAL_ORG_ID?.trim() || null;
+// Portal BTN (demo, nomor WhatsApp sama): organisasi sendiri; bank dikenali dari teks pesan portal ("KPR BTN").
+const portalBtnOrg = env.WA_PORTAL_BTN_ORG_ID?.trim() || null;
+const portalOrgOf = (text: string | null | undefined) => (bankFromText(text) === "btn" ? portalBtnOrg : portalOrg);
+const isPortalOrg = (o: string) => !!o && (o === portalOrg || o === portalBtnOrg);
 const extraOrgs = (env.WA_EXTRA_ORG_IDS || "").split(",").map((v) => v.trim()).filter((v) => v && v !== org);
 const stores = [{ org, store }, ...extraOrgs.map((o) => ({ org: o, store: new SupabaseStore(db, o) }))];
 // Pengguna agen per organisasi: organisasi utama memakai WA_AGENT_USER_ID, lainnya admin organisasi pertama yang ditemukan.
@@ -149,7 +154,8 @@ async function use(name: TransportName) {
         known = false;
       if (phone) for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).length) { target = s; known = true; break; }
       // Nomor baru yang mengirim kode rumah dari portal (WA_PORTAL_ORG_ID, mis. demo Bank BRI) dibuka sebagai prospek di organisasi itu.
-      const portal = !known && portalOrg ? stores.find((s) => s.org === portalOrg) : undefined;
+      const entryOrg = portalOrgOf(m.text);
+      const portal = !known && entryOrg ? stores.find((s) => s.org === entryOrg) : undefined;
       if (portal && (await handlePortalEntry(portal.store, m, new Date(), env.WA_PORTAL_PROJECT_ID && env.WA_PORTAL_COMPANY_ID ? { project_id: env.WA_PORTAL_PROJECT_ID, company_id: env.WA_PORTAL_COMPANY_ID } : undefined).catch(() => false))) {
         await transport.markRead?.(m.wa_id).catch(() => {});
         return "started";
@@ -204,7 +210,7 @@ async function loop() {
         if (o.org !== org) await st.loadAgentActor(await agentUserOf(o.org));
         const agentUser = await agentUserOf(o.org);
         // Cadangan demo (OCR KTP lokal + hasil BI contoh bila SkorPintar error) hanya untuk organisasi portal; matikan dengan WA_DEMO_FALLBACK=0.
-        const bi = agentUser ? createBiRunner(db, o.org, agentUser, undefined, { fallback: !!portalOrg && o.org === portalOrg && env.WA_DEMO_FALLBACK !== "0" }) : undefined;
+        const bi = agentUser ? createBiRunner(db, o.org, agentUser, undefined, { fallback: isPortalOrg(o.org) && env.WA_DEMO_FALLBACK !== "0" }) : undefined;
         if (allowed !== "mock" && Date.now() >= (nextPlan.get(o.org) ?? 0)) {
           await plan(st, new Date(), { bi, milestones: async (input) => aiMilestones(input, await aiSettings()) });
           // Tabel playbook boleh belum ada: pengingat biasa tetap jalan.

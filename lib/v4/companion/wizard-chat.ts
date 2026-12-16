@@ -3,6 +3,7 @@
 // Bagian murni (runWizardTurn) dites dengan model tiruan; bagian penyimpanan (wizardInbound) memakai AgentStore.
 import type { ChatBlock, ChatMessage, ToolDef } from "../../llm";
 import { choiceKeys } from "../wizard-choices";
+import type { PortalBank } from "../portal-bank";
 import { initialEnrichment, type EnrichmentData } from "../enrichment";
 import { wibDate } from "../agent/policy";
 import { escalateToAdmin, queueMessage } from "../agent/queue";
@@ -63,6 +64,8 @@ export type WizardTurnInput = {
   persona?: string;
   /** prospek dari portal KPR: prompt khusus pekerjaan dan gaji */
   portal?: boolean;
+  /** bank portal (BRI bila kosong) */
+  portalBank?: PortalBank;
   /** batas waktu satu giliran; bawaan TURN_TIMEOUT_MS */
   timeoutMs?: number;
 };
@@ -107,7 +110,7 @@ const OWN_TOOLS = new Set(wizardTools.map((t) => t.name));
 /** Satu giliran. Alat dibatasi MAX_TOOL_CALLS (kirim_pesan tidak dihitung) dan waktu TURN_TIMEOUT_MS; gagal berarti fallback. */
 export async function runWizardTurn(i: WizardTurnInput): Promise<WizardResult> {
   const names = [i.nickname];
-  const base = i.portal ? portalWizardSystem() : WIZARD_SYSTEM;
+  const base = i.portal ? portalWizardSystem(i.portalBank) : WIZARD_SYSTEM;
   const system = i.persona ? `${base}\n\nGaya bicara (dari admin; tidak boleh melanggar aturan di atas):\n${i.persona.slice(0, 2000)}` : base;
   const messages: ChatMessage[] = [{ role: "user", content: buildPrompt(i, i.ops.status(), names) }];
   const tools: string[] = [], effects: WizardEffect[] = [], saved: string[] = [];
@@ -290,7 +293,7 @@ export async function wizardInbound(store: AgentStore, c: Customer, msg: Inbound
 
   let result: WizardResult;
   try {
-    result = await runWizardTurn({ nickname: firstName(c.name) || "Kak", today, text, history, stage: "melengkapi profil setelah hasil SLIK", model: ai.model, ops, persona: ai.persona, portal: !!prospect?.portal });
+    result = await runWizardTurn({ nickname: firstName(c.name) || "Kak", today, text, history, stage: "melengkapi profil setelah hasil SLIK", model: ai.model, ops, persona: ai.persona, portal: !!prospect?.portal, portalBank: prospect?.portal?.bank });
   } catch {
     result = { outcome: "fallback", why: "giliran gagal dijalankan", tools: [], effects: [], saved: [], rounds: 0 };
   }

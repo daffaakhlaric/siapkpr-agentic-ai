@@ -9,6 +9,7 @@ import { mainMenu, masterMenu, moreMenu, ownMenuGroups, menuActive, type CountKe
 import { agentApi } from "@/lib/v4/agent/client";
 import { BRI_LEADS_LABEL, briMenuGroups, briMenuItems, isBriOrg } from "@/lib/v4/bri-ui";
 import { BriContext } from "./bri-context";
+import { isBtnDemoOrg } from "@/lib/v4/portal-bank";
 import type { Portal } from "@/lib/v2/portal";
 import { BrandLogo } from "@/components/brand-logo";
 import { api } from "@/lib/v2/client";
@@ -85,10 +86,13 @@ export function BankFrame({ portal = "btn", orgName, email, onSignOut, children 
   const path = usePathname() || "";
   const own = portal === "siapkpr";
   // Demo Bank BRI: tampilan dan fungsi sama dengan admin SiapKPR (organisasi sendiri), hanya mereknya berganti.
-  const bri = own && isBriOrg(orgName);
+  // Demo Bank BTN (organisasi "Bank BTN Demo"): fungsi sama dengan BRI, hanya merek dan logonya BTN.
+  const btnDemo = own && isBtnDemoOrg(orgName);
+  const bri = own && (isBriOrg(orgName) || btnDemo);
+  const bankLogo = btnDemo ? { src: "/brand/btn-logo.png", alt: "BTN", w: 46 } : { src: "/brand/bri-logo.jpg", alt: "BRI", w: 50 };
   const ownGroups = bri ? briMenuGroups(ownGroupsAll) : ownGroupsAll;
   const ownMore = bri ? briMenuItems(ownMoreAll) : ownMoreAll;
-  const adminName = bri ? "Admin Bank BRI" : "Admin SiapKPR";
+  const adminName = btnDemo ? "Admin Bank BTN" : bri ? "Admin Bank BRI" : "Admin SiapKPR";
   // Admin SiapKPR: bawaan berupa rel ikon (sesuai desain); BTN tetap melebar seperti semula.
   const storeKey = own ? "siapkpr-admin-rail" : "siapkpr-bank-collapsed";
   const [collapsed, setCollapsed] = useState(own),
@@ -125,12 +129,12 @@ export function BankFrame({ portal = "btn", orgName, email, onSignOut, children 
       <aside className={"bk-sidebar" + (collapsed ? " collapsed" : "") + (open ? " open" : "")} aria-label="Navigasi bank">
         <Link href="/leads" className="bk-brand" aria-label={own ? adminName : "SiapKPR untuk Bank BTN"} onClick={() => setOpen(false)}>
           <span className="bk-brand-box">
-            {own && collapsed ? (bri ? <img className="bk-brand-bri-mark" src="/brand/bri-logo.jpg" alt="BRI" /> : <span className="bk-brand-mark" aria-hidden="true">S</span>) : <BrandLogo />}
+            {own && collapsed ? (bri ? <img className="bk-brand-bri-mark" src={bankLogo.src} alt={bankLogo.alt} /> : <span className="bk-brand-mark" aria-hidden="true">S</span>) : <BrandLogo />}
             {bri && !collapsed && (
               <>
                 <span className="bk-brand-x">×</span>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className="bk-brand-btn" src="/brand/bri-logo.jpg" alt="BRI" width={50} height={26} />
+                <img className="bk-brand-btn" src={bankLogo.src} alt={bankLogo.alt} width={bankLogo.w} height={26} />
               </>
             )}
             {!own && (

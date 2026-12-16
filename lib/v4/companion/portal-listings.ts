@@ -1,6 +1,7 @@
 // Alur KPR dari portal rumah (demo Bank BRI): katalog contoh, simulasi KPR, dan bentuk status percakapan. Fungsi murni, tanpa database.
 // Semua nama proyek, harga, promo, dan angka di sini ilustrasi untuk demo; bukan penawaran resmi bank.
 
+import type { PortalBank } from "../portal-bank";
 export type Listing = { code: string; name: string; cluster: string; lb: number; lt: number; kt: number; km: number; price: number; developer: string; promos: string[] };
 
 export const LISTINGS: Listing[] = [
@@ -23,7 +24,7 @@ const LEGACY: Record<string, string> = {
 };
 export const BANK_PROMOS = ["Bunga fix 4,75% selama 3 tahun", "Gratis biaya provisi untuk pengajuan lewat portal", "DP mulai 10% untuk rumah pertama"];
 /** Kode rumah di portal: dua huruf dan empat angka, misalnya KI-0181 (boleh didahului "BRI"). */
-export const LISTING_RE = /(?<![A-Z0-9])(?:BRI[-\s]?)?([A-Z]{2})[-\s]?(\d{4})(?!\d)/i;
+export const LISTING_RE = /(?<![A-Z0-9])(?:(?:BRI|BTN)[-\s]?)?([A-Z]{2})[-\s]?(\d{4})(?!\d)/i;
 const LEGACY_RE = /\bBRI[-\s]?([A-Z]{3})[-\s]?(\d{2})\b/i;
 
 /** Kode rumah dari teks pesan ("... kode KI-0181"); null bila tidak ada atau tidak dikenal. */
@@ -78,6 +79,8 @@ export const short = (n: number) => (n >= 1e9 ? "Rp " + (n / 1e9).toLocaleString
 export type PortalStage = "rumah" | "berjalan" | "penghasilan" | "dokumen" | "ditolak" | "persetujuan" | "sp3k" | "akad" | "selesai";
 export type PortalState = {
   code: string;
+  /** bank portal asal pengajuan; kosong = BRI (data lama) */
+  bank?: PortalBank;
   /** pilihan DP (%) dan tenor (tahun) dari portal; bawaan 10% dan 20 tahun */
   dp?: number;
   tenor?: number;
