@@ -241,6 +241,8 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
       }
     }
     const attempts = a.attempts + 1;
+    const sendT0 = Date.now();
+    const eligibleAt = Date.parse(a.next_attempt_at && a.attempts === 0 && Date.parse(a.next_attempt_at) <= now.getTime() ? a.next_attempt_at : a.created_at);
     if (!(await store.claim(a.id, { status: "mengirim", attempts, next_attempt_at: new Date(now.getTime() + 5 * 60_000).toISOString() }))) continue;
     Object.assign(a, { status: "mengirim", attempts });
     let waId: string;
@@ -275,6 +277,11 @@ export async function dispatch(store: AgentStore, wa: WhatsAppTransport, now: Da
         : { status: "disetujui", reason: `Gagal kirim, diulang (${attempts}/3).`, next_attempt_at: new Date(now.getTime() + [1, 5, 15][attempts - 1] * 60_000).toISOString() });
       return a;
     }
+    if (a.recipient === "customer") {
+      // Waktu tunggu antrean dihitung dari saat boleh dikirim (next_attempt_at bila ada), bukan dari saat dibuat.
+      latencySink.fn?.(a.reply ? "balasan_antre" : "proaktif_antre", Math.max(0, now.getTime() - eligibleAt));
+      latencySink.fn?.("kirim", Date.now() - sendT0);
+    }
     await change(store, a, { status: "terkirim", sent_at: now.toISOString(), next_attempt_at: null, data: { ...a.data, cold } });
     if (a.recipient === "customer")
       await store.insertMessage({ lead_id: a.lead_id!, direction: "out", author: a.kind === "manual" ? "admin" : "agent", body: file ? `${a.body}\n[Lampiran: ${file.name}]` : a.body!, status: "terkirim", wa_id: waId, action_id: a.id, at: now.toISOString() });
@@ -294,6 +301,9 @@ export type InboundDeps = {
   /** geokode alamat teks (Nominatim lewat proksi server); bawaan memanggil layanan nyata */
   geocode?: (query: string) => Promise<{ lat: number; lng: number; label: string; kind?: string }[]>;
 };
+
+/** Pencatat waktu per tahap (milidetik); worker memasangnya, tes dan simulasi memakainya untuk persentil. Tidak memuat isi pesan. */
+export const latencySink: { fn?: (stage: string, ms: number) => void } = {};
 
 export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, deps: InboundDeps = {}) {
   const phone = normalizePhone(msg.from);

@@ -9,7 +9,9 @@ export interface WhatsAppTransport {
   /** indikator "sedang mengetik" selama ms milidetik; opsional */
   typing?(to: string, ms: number): Promise<void>;
   /** menyalakan atau mematikan "sedang mengetik" tanpa batas waktu (dipakai saat pesan masuk sedang diproses); opsional */
-  presence?(to: string, state: "composing" | "paused"): Promise<void>;
+  presence?(to: string, state: "composing" | "paused", holdMs?: number): Promise<void>;
+  /** dipanggil begitu pesan tiba, sebelum media diunduh dan sebelum diproses (untuk centang biru dan "mengetik" segera); opsional */
+  onArrive?(handler: (from: string, waId: string) => void): void;
   /** menandai pesan masuk sebagai dibaca (centang biru); opsional */
   markRead?(waId: string): Promise<void>;
   sendDocument(to: string, bytes: Uint8Array, fileName: string, mime: string, caption?: string): Promise<string>;

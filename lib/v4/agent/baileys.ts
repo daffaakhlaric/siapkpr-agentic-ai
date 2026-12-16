@@ -95,6 +95,8 @@ export class BaileysTransport implements WhatsAppTransport {
       // Baileys 7 bisa memberi pengirim sebagai @lid; nomor aslinya ada di remoteJidAlt.
       const jid = [m.key?.remoteJid, m.key?.remoteJidAlt].find((j) => typeof j === "string" && j.endsWith("@s.whatsapp.net"));
       if (!jid || m.key.fromMe || !m.message) continue;
+      this.keys.set(String(m.key.id), m.key);
+      try { this.arrive?.(digits(jid), String(m.key.id)); } catch {}
       const image = m.message.imageMessage;
       const doc = m.message.documentMessage || m.message.documentWithCaptionMessage?.message?.documentMessage;
       const text = m.message.conversation || m.message.extendedTextMessage?.text || image?.caption || doc?.caption || "";
@@ -118,12 +120,30 @@ export class BaileysTransport implements WhatsAppTransport {
   status() { return this.state; }
   private async send(to: string, content: unknown) {
     if (this.state.state !== "connected") throw new Error("WhatsApp belum terhubung.");
+    this.release(to, false); // pesan terkirim menghapus "mengetik" dengan sendirinya
     const sent = await this.sock.sendMessage(`${to}@s.whatsapp.net`, content);
     if (!sent?.key?.id) throw new Error("Pengiriman tidak dikonfirmasi.");
     return String(sent.key.id);
   }
   sendText(to: string, text: string) { return this.send(to, { text }); }
   private keys = new Map<string, unknown>();
+  private arrive: ((from: string, waId: string) => void) | null = null;
+  onArrive(handler: (from: string, waId: string) => void) { this.arrive = handler; }
+  /** "Mengetik" yang dijaga: WhatsApp menghapusnya sendiri, jadi diperbarui tiap 8 detik sampai balasan terkirim atau batas waktu, lalu selalu ditutup dengan "paused". */
+  private holds = new Map<string, number>();
+  private holdTimer: ReturnType<typeof setInterval> | null = null;
+  private release(to: string, pause: boolean) {
+    if (!this.holds.delete(to)) return;
+    if (pause && this.state.state === "connected") void Promise.resolve(this.sock?.sendPresenceUpdate("paused", `${to}@s.whatsapp.net`)).catch(() => {});
+    if (!this.holds.size && this.holdTimer) { clearInterval(this.holdTimer); this.holdTimer = null; }
+  }
+  private tickHolds() {
+    const now = Date.now();
+    for (const [to, until] of [...this.holds]) {
+      if (now >= until) { this.release(to, true); continue; }
+      void this.presence(to, "composing");
+    }
+  }
   async markRead(waId: string) {
     const key = this.keys.get(waId);
     if (!key || this.state.state !== "connected") return;
@@ -138,8 +158,13 @@ export class BaileysTransport implements WhatsAppTransport {
     this.offTimer = setTimeout(() => { this.lastOnline = 0; void Promise.resolve(this.sock?.sendPresenceUpdate("unavailable")).catch(() => {}); }, 20_000);
     this.offTimer.unref?.();
   }
-  async presence(to: string, state: "composing" | "paused") {
+  async presence(to: string, state: "composing" | "paused", holdMs = 0) {
     if (this.state.state !== "connected") return;
+    if (state === "paused") this.release(to, false);
+    else if (holdMs > 0) {
+      this.holds.set(to, Date.now() + holdMs);
+      if (!this.holdTimer) { this.holdTimer = setInterval(() => this.tickHolds(), 8_000); this.holdTimer.unref?.(); }
+    }
     try {
       if (state === "composing") await this.goOnline();
       await this.sock.sendPresenceUpdate(state, `${to}@s.whatsapp.net`);
@@ -147,6 +172,7 @@ export class BaileysTransport implements WhatsAppTransport {
   }
   async typing(to: string, ms: number) {
     if (this.state.state !== "connected") return;
+    this.release(to, false);
     const jid = `${to}@s.whatsapp.net`;
     try {
       await this.goOnline();
@@ -162,6 +188,8 @@ export class BaileysTransport implements WhatsAppTransport {
   /** Berhenti tanpa menghapus sesi (worker dimatikan). */
   async stop() {
     this.closing = true;
+    this.holds.clear();
+    if (this.holdTimer) { clearInterval(this.holdTimer); this.holdTimer = null; }
     await this.saving;
     await this.sock?.end?.(undefined);
     this.state = { state: "disconnected" };

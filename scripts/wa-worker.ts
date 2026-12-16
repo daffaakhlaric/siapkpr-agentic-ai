@@ -8,7 +8,7 @@ import { createClient } from "@supabase/supabase-js";
 import { classifyText } from "../lib/ai";
 import { aiEnv } from "../lib/v4/agent/ai-config";
 import { BaileysTransport } from "../lib/v4/agent/baileys";
-import { dispatch, fastCycle, handleInbound, plan, queueMessage } from "../lib/v4/agent/engine";
+import { dispatch, fastCycle, handleInbound, plan, queueMessage, latencySink } from "../lib/v4/agent/engine";
 import { releaseProspects } from "../lib/v4/companion/prospect";
 import { handlePortalEntry } from "../lib/v4/companion/portal-flow";
 import { bankFromText } from "../lib/v4/portal-bank";
@@ -141,7 +141,22 @@ async function use(name: TransportName) {
   if (transport instanceof BaileysTransport) await transport.stop();
   transport = await create(name);
   transportName = name;
+  // Segera setelah pesan tiba (sebelum media diunduh dan sebelum antrean): centang biru dan "mengetik" untuk nomor nasabah yang dikenal.
+  transport.onArrive?.((from, waId) => {
+    const t0 = Date.now();
+    void (async () => {
+      if (simSession.claims(from)) return;
+      const phone = normalizePhone(from);
+      if (!phone) return;
+      let known = false;
+      for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).length) { known = true; break; }
+      if (!known) return;
+      await Promise.all([transport.markRead?.(waId).catch(() => {}), transport.presence?.(phone, "composing", 30_000).catch(() => {})]);
+      lat("tiba_ke_tanda_baca", Date.now() - t0);
+    })().catch(() => {});
+  });
   transport.onMessage((m) => {
+    const recvAt = Date.now();
     // satu per satu, supaya dua pesan bersamaan tidak saling menimpa status nasabah
     // Pesan simulasi punya antrean sendiri, supaya jeda kirim simulasi tidak menahan pesan nasabah sungguhan.
     if (simSession.claims(m.from)) {
@@ -158,13 +173,18 @@ async function use(name: TransportName) {
       // Nomor yang dikenal atau pesan portal baru: "sedang mengetik" langsung menyala selagi pesan diproses (dimatikan bila tidak dijawab).
       const entryOrg = portalOrgOf(m.text);
       const willReply = !!phone && (known || (!!entryOrg && !!listingFromText(m.text || "")));
-      if (willReply) void transport.presence?.(phone!, "composing").catch(() => {});
+      if (willReply) void transport.presence?.(phone!, "composing", 30_000).catch(() => {});
       const portal = !known && entryOrg ? stores.find((s) => s.org === entryOrg) : undefined;
       if (portal && (await handlePortalEntry(portal.store, m, new Date(), env.WA_PORTAL_PROJECT_ID && env.WA_PORTAL_COMPANY_ID ? { project_id: env.WA_PORTAL_PROJECT_ID, company_id: env.WA_PORTAL_COMPANY_ID } : undefined).catch(() => false))) {
         await transport.markRead?.(m.wa_id).catch(() => {});
         return "started";
       }
+      const h0 = Date.now();
       const r = await handleInbound(target.store, m, new Date(), { llm: classify, readProof: readProofFor(target.org), document: documentDeps, conversation: conversationDeps });
+      lat(m.document || m.image ? "proses_berkas" : "proses_pesan", Date.now() - h0);
+      lat("tiba_ke_selesai_proses", Date.now() - recvAt);
+      // Berkas: balasan (ringkasan gelombang) menyusul setelah jendela tunggu; "mengetik" dijaga sampai terkirim.
+      if (willReply && (m.document || m.image) && r !== "ignored" && r !== "duplicate") void transport.presence?.(phone!, "composing", 40_000).catch(() => {});
       // Status dibaca hanya untuk nomor nasabah yang pesannya sudah diproses.
       if (r !== "ignored" && r !== "duplicate") await transport.markRead?.(m.wa_id).catch(() => {});
       else if (willReply) void transport.presence?.(phone!, "paused").catch(() => {});
@@ -174,6 +194,10 @@ async function use(name: TransportName) {
   transport.onReceipt((id, status) => { for (const s of stores) s.store.updateMessageStatus(id, status).catch(() => {}); });
   if (name === "baileys" && (await session.load())) await transport.connect(); // pulihkan sesi setelah restart
 }
+
+// Waktu per tahap sebagai satu baris JSON (tanpa isi pesan, tanpa nomor): dibaca npm run sim:latensi di produksi lewat log.
+const lat = (stage: string, ms: number) => console.log(JSON.stringify({ t: "lat", stage, ms: Math.round(ms) }));
+latencySink.fn = lat;
 
 let wasConnected = false;
 const nextPlan = new Map<string, number>();

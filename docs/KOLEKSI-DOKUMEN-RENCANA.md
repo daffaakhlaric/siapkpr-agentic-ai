@@ -1,6 +1,6 @@
 # Rencana: koleksi dokumen WhatsApp yang mengenali isi dokumen
 
-Status: **menunggu persetujuan**. Belum ada kode fitur yang ditulis. Dokumen ini hasil membaca kode yang ada, untuk prompt koleksi dokumen, simulasi, latensi, dan pengingat.
+Status: **Tahap A dan B disetujui dan dikerjakan** (16 Des 2026; rekening koran tetap 6 bulan). Tahap C sampai E menunggu persetujuan. Dokumen ini hasil membaca kode yang ada, untuk prompt koleksi dokumen, simulasi, latensi, dan pengingat.
 
 Berlaku untuk semua organisasi (SiapKPR, BRI, BTN): pipeline berkas ada di jalur WhatsApp bersama (`scripts/wa-worker.ts`, `lib/v4/agent`, `lib/v4/companion`), jadi satu perubahan berlaku untuk semuanya.
 
@@ -76,3 +76,10 @@ Persetujuan manusia untuk tindakan finansial, opt-in/STOP, jam senyap, rate limi
 1. Mulai dari **Tahap A + B** (kecepatan, tanda baca, debounce, satu ringkasan) dulu, lalu C sampai E?
 2. `statement_months` default tetap 6, atau ikut kebijakan per organisasi (BRI/BTN)?
 3. Pengingat otomatis (Tahap D) di organisasi demo BRI/BTN **dimatikan** agar tidak mengirim ke nomor uji. Setuju?
+
+## 6. Catatan Tahap A dan B (selesai di cabang feat/agen-pendamping)
+- Centang biru dan "mengetik" dikirim begitu pesan tiba, sebelum media diunduh (pengait `onArrive` di Baileys), untuk nomor nasabah yang dikenal. "Mengetik" dijaga tiap 8 dtk sampai balasan terkirim atau batas 30 dtk (40 dtk untuk berkas), lalu ditutup dengan `paused`.
+- Setiap balasan dan pengiriman dicatat sebagai baris log JSON `{"t":"lat","stage":...,"ms":...}` (tanpa isi pesan dan nomor): `tiba_ke_tanda_baca`, `proses_pesan`, `proses_berkas`, `tiba_ke_selesai_proses`, `balasan_antre`, `kirim`.
+- `npm run sim:latensi`: 200 percakapan simulasi (teks, teks dengan antrean proaktif lebih dulu, satu berkas, tiga berkas). Mengukur kode kita saja; waktu model dan jaringan WhatsApp diukur di produksi lewat log di atas.
+- Gelombang berkas (`lib/v4/companion/doc-wave.ts`): satu ack ("Saya terima, saya baca dulu ya.") per gelombang, lalu satu ringkasan setelah jendela 20 dtk sejak berkas terakhir (batas 2 menit sejak berkas pertama). Ringkasan memuat yang dikenali, yang ditolak beserta alasannya, dan daftar yang masih kurang dari database.
+- Belum dikerjakan di Tahap A/B: debounce 3 sampai 6 dtk untuk pesan teks (sengaja ditunda karena menambah jeda balasan), pertanyaan periode ("1 untuk Juni") dan antrean admin masih berupa pesan terpisah, pemrosesan berkas paralel, ack foto menunggu OCR foto (bukan di bawah 2 dtk).

@@ -12,6 +12,8 @@ import type { AgentStore } from "../agent/store";
 import type { TemplateCode } from "../agent/text";
 import type { Inbound } from "../agent/transport";
 import type { Actor, AgentAction, Customer } from "../agent/types";
+import { firstName } from "../agent/tools";
+import { addToWave, ackWave } from "./doc-wave";
 import { readEvidence } from "./document-evidence";
 import { captionMonths, classifyDocument, decideRoute, kindLabels, maskForModel, monthLabel, type Candidate, type DocKind, type Evidence, type RouteResult } from "./document-router";
 
@@ -146,6 +148,8 @@ export type IntakeOptions = {
   /** surat pernyataan sedang ditunggu: PDF tanpa isi dokumen yang jelas dianggap surat */
   waiting: boolean;
   say: Say;
+  /** jendela tunggu gelombang kiriman (detik); bawaan 20 */
+  waveSec?: number;
 };
 
 /**
@@ -160,6 +164,9 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
   const leadId = customer.lead_id;
 
   const settings = await store.settings();
+  // Ack singkat dulu (satu per gelombang), supaya nasabah tahu berkasnya diterima selagi dibaca.
+  // PDF langsung; foto setelah dipastikan bukan bukti bayar (foto bisa struk transfer, yang punya alur sendiri).
+  if (opts.live && !isImage && !opts.waiting) await ackWave(store, leadId, now).catch(() => {});
   const ev = await (deps.evidence ?? ((b, m, n) => readEvidence(b, m, n)))(file.bytes, file.mime, name).catch(() => null);
   if (!ev) return "skipped";
   const spouse: string = (customer.state as any)?.enrichment?.data?.co_borrower?.name ?? "";
@@ -178,6 +185,7 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
   if (isImage && ((!contentKnown && r.source !== "keterangan") || (PROOF_WORDS.test(ev.text) && r.source !== "keterangan"))) return "skipped";
   if (!isImage && opts.waiting && !contentKnown) return "skipped";
 
+  if (opts.live && isImage) await ackWave(store, leadId, now).catch(() => {});
   const decision = decideRoute(r, { auto: settings.docAuto / 100, ask: settings.docAsk / 100 });
   if (opts.shadow) {
     await trace(store, leadId, msg.wa_id, now, "selesai", "Berkas WhatsApp (bayangan)", r, { state: "bayangan", shadow: true, decision });
@@ -202,7 +210,8 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
     const docId = await mapDocument(store, { leadId, path, bytes: file.bytes, mime: file.mime, name, kind: r.kind, owner: r.owner, periods: r.periods, meta: r.meta, note: r.evidence.join("; "), categorize: settings.docAi ? deps.categorize : undefined }, now);
     if (!docId) return queued("Pemetaan otomatis gagal disimpan.");
     await trace(store, leadId, msg.wa_id, now, "selesai", "Berkas WhatsApp dipetakan", r, { state: "dipetakan", path, doc_id: docId, name, decision });
-    await replyMapped(store, leadId, r.kind, r.periods, r.flags.includes("keterangan_bertentangan"), opts.say, key, now);
+    const left = remaining((await store.customers()).find((x) => x.lead_id === leadId), today);
+    await addToWave(store, leadId, { ok: true, text: `${dokumenText(r.kind, r.periods)} sudah masuk${r.flags.includes("keterangan_bertentangan") ? " (dicatat sesuai isi berkasnya, bukan keterangan yang ditulis)" : ""}` }, firstName(customer.name), left.list, now, opts.waveSec);
     return "mapped";
   }
   if (decision === "tanya" && r.kind && path) {
@@ -215,11 +224,14 @@ export async function routeInboundFile(store: AgentStore, customer: Customer, ms
     const kind = r.kind ?? "statement";
     await trace(store, leadId, msg.wa_id, now, "selesai", "Berkas WhatsApp ditolak", r, { state: "ditolak", path, name, decision });
     const code = r.problem!.code;
-    if (code === "duplikat") await opts.say("reply_doc_dup", { sisa: left.gaps.length ? `Masih kurang: ${left.list}.` : "Berkas wajib sudah lengkap." }, key);
-    else if (code === "pdf_sandi") await opts.say("reply_doc_password", {}, key);
-    else if (code === "rekening_koran_foto") await opts.say("reply_doc_photo_statement", {}, key);
-    else if (code === "halaman_terpotong") await opts.say("reply_doc_truncated", {}, key);
-    else await opts.say("reply_doc_wrong_period", { dokumen: documentList(left.gaps.filter((g) => (kind === "salary" ? /slip gaji/i : /rekening koran/i).test(g))) || kindLabels[kind].toLowerCase() }, key);
+    const lines: Record<string, string> = {
+      duplikat: "Berkas ini sudah pernah masuk, tidak perlu dikirim lagi",
+      pdf_sandi: "PDF-nya dikunci sandi sehingga belum bisa saya buka; mohon kirim versi tanpa sandi atau unduh ulang dari aplikasi bank",
+      rekening_koran_foto: "Rekening koran perlu berupa file PDF resmi dari bank, bukan foto atau tangkapan layar",
+      halaman_terpotong: "Saldo rekening koran tidak nyambung antar halaman, mungkin ada halaman yang terpotong; mohon kirim PDF lengkap dari bank",
+    };
+    const wanted = documentList(left.gaps.filter((g) => (kind === "salary" ? /slip gaji/i : /rekening koran/i).test(g))) || kindLabels[kind].toLowerCase();
+    await addToWave(store, leadId, { ok: false, text: lines[code] ?? `Periode di berkas ini bukan yang dibutuhkan. Yang diperlukan: ${wanted}` }, firstName(customer.name), left.list, now, opts.waveSec);
     return "rejected";
   }
   // Jenis tidak dikenali dari isi maupun keterangan: tanya nasabah, jangan "cek dulu".

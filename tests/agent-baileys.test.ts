@@ -79,3 +79,27 @@ test("kode pairing diminta untuk sesi baru", async () => {
   assert.equal(t.status().pairingCode, "ABCD-1234");
   assert.equal(t.status().qr, null);
 });
+
+test("pesan tiba: pengait onArrive dipanggil sebelum media diunduh; 'mengetik' dijaga lalu ditutup dengan paused", async () => {
+  const { lib, sockets } = fakeLib();
+  const order: string[] = [];
+  lib.downloadMediaMessage = async () => (order.push("unduh"), Buffer.from([1]));
+  const t = new BaileysTransport(lib, memory());
+  t.onArrive((from, id) => order.push(`tiba:${from}:${id}`));
+  t.onMessage((m) => void order.push(`pesan:${m.wa_id}`));
+  await t.connect();
+  sockets[0].ev.emit("connection.update", { connection: "open" });
+  const presence: string[] = [];
+  sockets[0].sendPresenceUpdate = async (s: string) => void presence.push(s);
+  sockets[0].ev.emit("messages.upsert", { type: "notify", messages: [{ key: { id: "9", remoteJid: "6281200000001@s.whatsapp.net" }, message: { imageMessage: { mimetype: "image/jpeg", fileLength: 10 } } }] });
+  await tick();
+  assert.deepEqual(order, ["tiba:6281200000001:9", "unduh", "pesan:9"]);
+  // dijaga 30 detik; balasan terkirim melepas penjagaan tanpa paused tambahan yang mengganggu
+  await t.presence("6281200000001", "composing", 30_000);
+  assert.ok(presence.includes("composing"));
+  await t.sendText("6281200000001", "halo");
+  await t.presence("6281200000001", "paused");
+  assert.equal(presence.at(-1), "paused");
+  assert.equal(presence.filter((p) => p === "composing").length, presence.filter((p) => p === "paused").length + 0, "setiap composing berpasangan dengan paused");
+  await t.stop();
+});
