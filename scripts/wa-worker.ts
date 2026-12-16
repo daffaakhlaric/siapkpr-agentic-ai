@@ -2,6 +2,7 @@
 // Env (nama): NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY, INTEGRATION_ENCRYPTION_KEY, WA_ORG_ID, WA_WORKER_TOKEN,
 // WA_WORKER_PORT, WA_TRANSPORT, WA_ADMIN_NUMBER, WA_AGENT_USER_ID, AI_API_KEY, AI_BASE_URL, AI_MODEL. Lihat docs/AGEN-WA.md.
 import { createServer } from "node:http";
+import { optedIn } from "../lib/v4/agent/tools";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import * as nextEnv from "@next/env";
 import { createClient } from "@supabase/supabase-js";
@@ -148,8 +149,9 @@ async function use(name: TransportName) {
       if (simSession.claims(from)) return;
       const phone = normalizePhone(from);
       if (!phone) return;
+      // Hanya nomor yang boleh dihubungi: sudah opt-in, belum STOP, percakapan tidak dijeda.
       let known = false;
-      for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).length) { known = true; break; }
+      for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).some((c: any) => optedIn(c) && !c.paused)) { known = true; break; }
       if (!known) return;
       await Promise.all([transport.markRead?.(waId).catch(() => {}), transport.presence?.(phone, "composing", 30_000).catch(() => {})]);
       lat("tiba_ke_tanda_baca", Date.now() - t0);
@@ -167,12 +169,13 @@ async function use(name: TransportName) {
       // Pesan masuk dicocokkan ke organisasi yang punya nomor itu; tidak ada yang cocok → organisasi utama (diabaikan seperti biasa).
       const phone = normalizePhone(m.from);
       let target = stores[0],
-        known = false;
-      if (phone) for (const s of stores) if ((await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => [])).length) { target = s; known = true; break; }
+        known = false,
+        contactable = false;
+      if (phone) for (const s of stores) { const rows = await s.store.consentsByPhone(s.store.hashPhone(phone)).catch(() => []); if (rows.length) { target = s; known = true; contactable = rows.some((c: any) => optedIn(c) && !c.paused); break; } }
       // Nomor baru yang mengirim kode rumah dari portal (WA_PORTAL_ORG_ID, mis. demo Bank BRI) dibuka sebagai prospek di organisasi itu.
       // Nomor yang dikenal atau pesan portal baru: "sedang mengetik" langsung menyala selagi pesan diproses (dimatikan bila tidak dijawab).
       const entryOrg = portalOrgOf(m.text);
-      const willReply = !!phone && (known || (!!entryOrg && !!listingFromText(m.text || "")));
+      const willReply = !!phone && (contactable || (!!entryOrg && !!listingFromText(m.text || "")));
       if (willReply) void transport.presence?.(phone!, "composing", 30_000).catch(() => {});
       const portal = !known && entryOrg ? stores.find((s) => s.org === entryOrg) : undefined;
       if (portal && (await handlePortalEntry(portal.store, m, new Date(), env.WA_PORTAL_PROJECT_ID && env.WA_PORTAL_COMPANY_ID ? { project_id: env.WA_PORTAL_PROJECT_ID, company_id: env.WA_PORTAL_COMPANY_ID } : undefined).catch(() => false))) {
