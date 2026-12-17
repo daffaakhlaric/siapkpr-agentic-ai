@@ -465,3 +465,27 @@ test("prospek portal: 'kamu bot?' dan minta petugas dijawab atas nama bank, buka
   assert.match(out, /sambungkan ke tim Bank BTN/);
   assert.doesNotMatch(out, /progres program|tim SiapKPR/);
 });
+
+test("prospek portal: keluhan dan pesan aneh tidak mematikan agen; keluhan tetap sampai ke admin", async () => {
+  const { store, t, tick, flush } = await world();
+  await handlePortalEntry(store, msg("kode KI-0181, saya mau ajukan KPR BTN"), tick());
+  await flush();
+  await handleInbound(store, msg("bank bodoh, lemot banget balasnya"), tick(), {});
+  await flush();
+  await handleInbound(store, msg("saya kesal, lemot banget pelayanannya"), tick(), {});
+  await flush();
+  const l = await lead(store);
+  assert.equal((await store.consent(l))?.paused, false, "agen tidak berhenti");
+  assert.ok(store.actionRows.some((a) => a.dedupe_key?.startsWith("esc:") || a.kind === ("escalation" as never)), "admin diberi tahu");
+  await handleInbound(store, msg("😀😀😀"), tick(), {});
+  await flush();
+  assert.equal((await store.consent(l))?.paused, false);
+  await handleInbound(store, msg("jangan hubungi saya lagi, ini mengganggu"), tick(), {});
+  assert.equal((await store.consent(l))?.paused, true, "permintaan jangan dihubungi tetap menghentikan agen");
+  await store.saveConsent({ ...(await store.consent(l))!, paused: false, paused_reason: null });
+  await handleInbound(store, msg("ada rumah subsidi?"), tick(), {});
+  await flush();
+  const out = t.sent.map((m) => m.text).join("\n");
+  assert.match(out, /Mohon maaf atas ketidaknyamanannya/);
+  assert.match(out, /Bumi Cendana/, "setelah keluhan agen masih menjawab pertanyaan rumah");
+});

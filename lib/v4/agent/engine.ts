@@ -535,6 +535,17 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
       return "answered" as const;
     }
   }
+  // Prospek portal KPR yang sedang menjelajah: keluhan atau pesan di luar jangkauan tidak mematikan agen. Keluhan tetap diteruskan ke admin;
+  // yang menghentikan agen hanya minta bicara dengan petugas dan STOP (ditangani lebih awal).
+  // Permintaan jangan dihubungi, laporan ke OJK, atau tuduhan penipuan tetap menghentikan agen dan diteruskan ke admin.
+  const hard = /jangan\s+(hubungi|kirim|ganggu)|ganggu|lapor|\bojk\b|penipu|tipu|spam/i.test(msg.text ?? "");
+  const portalSt = !shared && !hard && intent !== "relief" ? (await store.prospects()).find((p) => p.lead_id === leadId)?.portal : undefined;
+  if (portalSt) {
+    const bank = bankOf(portalSt).name;
+    if (intent === "complaint") await escalateToAdmin(store, { lead_id: leadId, key: `esc:${msg.wa_id}`, reason: "Keluhan nasabah portal. Agen tetap aktif; tinjau percakapan di Inbox.", trigger: "Pesan masuk", body: await conversationSummary(store, leadId) }, now);
+    await queueReply(store, leadId, intent === "complaint" ? "reply_complaint_portal" : "reply_outofscope_portal", { bank }, `portal-esc:${msg.wa_id}`, now);
+    return "answered" as const;
+  }
   // Keluhan, keringanan, atau nomor bersama: serahkan ke admin dan hentikan agen untuk nasabah ini.
   const reason = intent === "relief" ? "Minta keringanan atau ubah jadwal." : intent === "complaint" ? "Keluhan nasabah." : shared ? "Nomor ini dipakai lebih dari satu nasabah." : "Pesan di luar kemampuan agen.";
   await escalateToAdmin(store, { lead_id: leadId, key: `esc:${msg.wa_id}`, reason, trigger: "Pesan masuk", body: await conversationSummary(store, leadId) }, now);

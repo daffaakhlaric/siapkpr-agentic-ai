@@ -17,7 +17,7 @@ const has = (n: string) => process.argv.includes(n);
 async function loadScenarios(dir: string, only?: string): Promise<Scenario[]> {
   const out: Scenario[] = [];
   for (const f of (await readdir(dir)).filter((x) => x.endsWith(".json")).sort()) out.push(...JSON.parse(await readFile(join(dir, f), "utf8")));
-  return only ? out.filter((s) => s.id.startsWith(only)) : out;
+  return only ? out.filter((s) => only.split(",").some((o) => s.id.startsWith(o.trim()))) : out;
 }
 async function compare(base: string, runId: string, now: Result[]) {
   const runs = existsSync(base) ? (await readdir(base)).filter((d) => d !== runId && existsSync(join(base, d, "hasil.jsonl"))).sort() : [];

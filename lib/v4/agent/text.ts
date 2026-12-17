@@ -127,6 +127,8 @@ export const defaultTemplates = {
   reply_human_handoff: "Baik {nama}, saya sambungkan ke tim SiapKPR. Percakapan ini sekarang diambil alih tim kami dan akan dibalas pada jam kerja.",
   reply_is_bot_portal: "Saya Jennie, asisten digital KPR {bank}, bukan manusia. Saya bisa bantu cari rumah, simulasi KPR, dan proses pengajuan KPR Anda. Kalau Anda mau bicara dengan petugas, balas minta orang ya.",
   reply_human_handoff_portal: "Baik, saya sambungkan ke tim {bank}. Percakapan ini sekarang diambil alih petugas dan akan dibalas pada jam kerja. Berkas dan data yang sudah Anda kirim tetap aman tersimpan.",
+  reply_complaint_portal: "Mohon maaf atas ketidaknyamanannya. Masukan Anda sudah saya teruskan ke tim {bank}. Saya tetap di sini untuk membantu cari rumah, simulasi, dan pengajuan KPR Anda. Kalau ingin bicara dengan petugas, balas minta orang.",
+  reply_outofscope_portal: "Maaf, itu di luar yang bisa saya bantu. Saya bisa bantu cari rumah, simulasi KPR, dan proses pengajuan KPR {bank}. Kalau ingin bicara dengan petugas, balas minta orang.",
   reply_voice: "Maaf {nama}, saya belum bisa mendengarkan pesan suara. Boleh ditulis lewat teks ya? Tim kami juga sudah diberi tahu.",
   reply_relief_offer: "Baik {nama}, kami paham. Sesuai kebijakan, tanggal setoran ke-{ke} bisa digeser dari {dari} ke {sampai} ({hari} hari), satu kali untuk program ini. Mau? Balas YA, nanti kami ajukan ke tim untuk disetujui.",
   reply_relief_yes: "Baik {nama}, permintaan geser tanggal sudah kami ajukan ke tim. Kami kabari begitu ada keputusan.",
