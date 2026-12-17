@@ -45,3 +45,6 @@ deploy/
 # penguji WhatsApp (sesi tertaut dan hasil uji)
 /.wa-live/
 /tests/wa-live/hasil/
+
+# graphify (grafik pengetahuan lokal)
+/graphify-out/
