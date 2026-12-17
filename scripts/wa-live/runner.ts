@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Guard, mask } from "./guard";
 
-export type Step = { kirim: string; tunggu_detik?: number };
+export type Step = { kirim: string; tunggu_detik?: number; /** jumlah gelembung balasan minimal sebelum langkah berikutnya (bawaan 1) */ balasan_min?: number };
 export type Expect = { harus_memuat?: string[]; tidak_boleh_memuat?: string[]; balasan_maks_detik?: number; ada_ketik?: boolean };
 export type Scenario = { id: string; judul: string; langkah: Step[]; harapan?: Expect };
 export type Incoming = { at: number; text: string };
@@ -21,7 +21,7 @@ export interface LiveClient {
 export type StepResult = { kirim: string; sent_at: number; baca_ms: number | null; ketik_ms: number | null; balasan: { ms: number; text: string }[]; ganda: number };
 export type Result = { id: string; judul: string; lulus: boolean; masalah: string[]; langkah: StepResult[] };
 
-export async function runScenario(sc: Scenario, c: LiveClient, g: Guard, to: string, quietMs = 25_000, maxWaitMs = 120_000): Promise<Result> {
+export async function runScenario(sc: Scenario, c: LiveClient, g: Guard, to: string, quietMs = 20_000, maxWaitMs = 120_000): Promise<Result> {
   const masalah: string[] = [], langkah: StepResult[] = [];
   for (const st of sc.langkah) {
     const sentAt = await (async () => { await g.beforeSend(to); return c.send(to, st.kirim); })();
@@ -32,7 +32,7 @@ export async function runScenario(sc: Scenario, c: LiveClient, g: Guard, to: str
       await c.wait(500);
       const n = c.inbox(sentAt).length;
       if (n !== lastCount) { lastCount = n; lastChange = c.now(); }
-      if (n > 0 && c.now() - lastChange >= quietMs) break;
+      if (n >= (st.balasan_min ?? 1) && c.now() - lastChange >= quietMs) break;
     }
     const inbox = c.inbox(sentAt);
     const read = c.readAt(sentAt), typ = c.firstTyping(sentAt);

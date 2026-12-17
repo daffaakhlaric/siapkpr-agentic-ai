@@ -18,9 +18,17 @@ export class BaileysTransport implements WhatsAppTransport {
   private closing = false;
   constructor(private lib: any, private store: SessionStore) {}
 
+  private pendingSave = false;
+  /** Penyimpanan sesi digabung: banyak perubahan kunci dalam satu pengiriman hanya menulis sekali (snapshot terbaru), dan pengiriman tidak menunggunya. */
   private persist() {
-    const snapshot = this.auth;
-    this.saving = this.saving.then(() => (snapshot && this.auth === snapshot ? this.store.save(encrypt(JSON.stringify(snapshot, this.lib.BufferJSON.replacer))) : undefined)).catch(() => {});
+    if (this.pendingSave) return this.saving;
+    this.pendingSave = true;
+    this.saving = this.saving.then(async () => {
+      await new Promise((r) => setTimeout(r, 60)); // kumpulkan perubahan beruntun
+      this.pendingSave = false;
+      const snapshot = this.auth;
+      if (snapshot) await this.store.save(encrypt(JSON.stringify(snapshot, this.lib.BufferJSON.replacer)));
+    }).catch(() => { this.pendingSave = false; });
     return this.saving;
   }
 
@@ -40,7 +48,7 @@ export class BaileysTransport implements WhatsAppTransport {
           auth.keys[type] ||= {};
           for (const [id, value] of Object.entries(values)) if (value) auth.keys[type][id] = value; else delete auth.keys[type][id];
         }
-        await this.persist();
+        void this.persist(); // jangan menahan pengiriman; kunci tetap di memori dan disimpan sesaat lagi
       },
     };
     const make = this.lib.default ?? this.lib.makeWASocket;

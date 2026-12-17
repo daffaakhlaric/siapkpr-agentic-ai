@@ -2,12 +2,24 @@
 // bukan dari teks bebas. Dipakai handlePortalText di tahap "rumah", dan untuk ganti rumah sebelum pengajuan masuk ke bank.
 import { BANK_PROMOS, LISTINGS, LISTING_RE, rp, short, simulate, type Listing, type PortalPrefs, type PortalState } from "./portal-listings";
 
-/** Area contoh untuk demo (ilustrasi, mengikuti halaman portal). Jarak ke stasiun/tol dan status terjual tidak ada datanya. */
-export const AREA: Record<string, string> = {
-  "KI-0181": "Bekasi", "NI-0188": "Tangerang", "LA-0195": "Cibubur", "SA-0202": "Bekasi", "AN-0209": "Tangerang",
-  "CE-0216": "Bekasi", "HA-0223": "Cibubur", "SE-0230": "Tangerang", "AR-0237": "Bekasi",
+/** Kawasan dan kota sama dengan halaman portal. id = penanda rumah di alamat detail portal (#/rumah/<id>). */
+export const PLACE: Record<string, { id: string; kawasan: string; kota: string }> = {
+  "KI-0181": { id: "kirana", kawasan: "BSD", kota: "Tangerang Selatan" }, "NI-0188": { id: "nirwana", kawasan: "BSD", kota: "Tangerang Selatan" },
+  "LA-0195": { id: "lavanya", kawasan: "Gading Serpong", kota: "Tangerang" }, "SA-0202": { id: "samara", kawasan: "Cisauk", kota: "Tangerang" },
+  "AN-0209": { id: "anggrek", kawasan: "Serpong Utara", kota: "Tangerang Selatan" }, "CE-0216": { id: "cendana", kawasan: "Tigaraksa", kota: "Tangerang" },
+  "HA-0223": { id: "harmoni", kawasan: "Cibubur", kota: "Bekasi" }, "SE-0230": { id: "sentosa", kawasan: "Bekasi Timur", kota: "Bekasi" },
+  "AR-0237": { id: "arunika", kawasan: "Pagedangan", kota: "Tangerang" },
 };
-const AREAS = ["Bekasi", "Tangerang", "Cibubur"];
+const where = (code: string) => { const p = PLACE[code]; return p.kawasan === p.kota ? p.kota : `${p.kawasan}, ${p.kota}`; };
+const placeText = (code: string) => `${PLACE[code].kawasan} ${PLACE[code].kota}`.toLowerCase();
+const siteOf = (bank: string | undefined) => `https://dashboard.siapkpr.com/portal${bank === "btn" ? "btn" : "bri"}`;
+/** Alamat portal: katalog, atau halaman detail satu rumah. */
+export const portalLink = (bank: string | undefined, code?: string) => (code ? `${siteOf(bank)}#/rumah/${PLACE[code].id}` : siteOf(bank));
+const bankName = (bank: string | undefined) => (bank === "btn" ? "BTN" : "BRI");
+const promosOf = (l: Listing, bank: string | undefined) => l.promos.map((p) => p.replace(/\bBRI\b/g, bankName(bank)));
+/** Kota/daerah yang tidak ada di katalog: agen mengarahkan ke portal, bukan menebak. */
+const OUTSIDE = /\b(jakarta|depok|bogor|bandung|surabaya|yogya|jogja|semarang|medan|bali|makassar|karawang|cikarang|sentul|malang|palembang|batam|solo|lampung|banten|jawa\s*(tengah|timur|barat))\b/i;
+const MORE = /(rumah|unit|properti|pilihan)\s+(yang\s+)?lain|lainnya|lihat\s+semua|semua\s+(rumah|unit|properti)|katalog|daftar\s+(rumah|unit)|ada\s+apa\s+saja|punya\s+apa/i;
 /** Rumah dengan harga sampai batas ini dianggap subsidi di demo. */
 export const SUBSIDI_MAX = 200_000_000;
 const money = (n: number) => short(n);
@@ -39,10 +51,11 @@ export function parseCriteria(text: string): Criteria {
     else if (/(sekitar|kisaran|around|±)\s*(rp\.?)?\s*$/.test(before)) { c.min = v * 0.85; c.max = v * 1.15; }
     else c.max = v;
   }
-  for (const a of AREAS) if (t.includes(a.toLowerCase())) c.area = a;
+  const area = /tangerang\s*selatan|tangsel/.test(t) ? "tangerang selatan" : ["gading serpong", "serpong", "bsd", "cisauk", "cibubur", "tigaraksa", "pagedangan", "bekasi", "tangerang"].find((a) => t.includes(a));
+  if (area) c.area = area;
   const kt = /(\d)\s*(?:kt|kamar\s*tidur)/.exec(t);
   if (kt) c.kt = Number(kt[1]);
-  if (/subsidi/.test(t)) { c.subsidi = true; c.max ??= SUBSIDI_MAX; }
+  if (/subsi?di|subsidy/.test(t)) { c.subsidi = true; c.max ??= SUBSIDI_MAX; }
   if (/(paling|termurah|yang)\s*murah|termurah/.test(t)) c.cheapest = true;
   return c;
 }
@@ -50,30 +63,33 @@ export const hasCriteria = (c: Criteria) => c.max != null || c.min != null || !!
 
 /* ---------- tool (murni) ---------- */
 export function cariProperti(c: Criteria, exclude: string[] = []): Listing[] {
-  const hit = LISTINGS.filter((l) => !exclude.includes(l.code) && (c.max == null || l.price <= c.max) && (c.min == null || l.price >= c.min) && (!c.area || AREA[l.code] === c.area) && (c.kt == null || l.kt >= c.kt) && (!c.subsidi || l.price <= SUBSIDI_MAX));
+  const hit = LISTINGS.filter((l) => !exclude.includes(l.code) && (c.max == null || l.price <= c.max) && (c.min == null || l.price >= c.min) && (!c.area || placeText(l.code).includes(c.area)) && (c.kt == null || l.kt >= c.kt) && (!c.subsidi || l.price <= SUBSIDI_MAX));
   return hit.sort((a, b) => a.price - b.price);
 }
 export function properti_serupa(base: Listing, limit = 3): Listing[] {
   return LISTINGS.filter((l) => l.code !== base.code).sort((a, b) => dist(base, a) - dist(base, b)).slice(0, limit);
 }
-const dist = (a: Listing, b: Listing) => Math.abs(a.price - b.price) / a.price + (AREA[a.code] === AREA[b.code] ? 0 : 0.25) + Math.abs(a.kt - b.kt) * 0.1;
-const line = (l: Listing) => `• *${l.name}* (${l.code}) · ${AREA[l.code]} · ${money(l.price)} · ${l.kt} KT ${l.km} KM · LB ${l.lb}/LT ${l.lt}`;
+const dist = (a: Listing, b: Listing) => Math.abs(a.price - b.price) / a.price + (PLACE[a.code].kota === PLACE[b.code].kota ? 0 : 0.25) + Math.abs(a.kt - b.kt) * 0.1;
+const line = (l: Listing) => `• *${l.name}* (${l.code}) · ${where(l.code)} · ${money(l.price)} · ${l.kt} KT ${l.km} KM · LB ${l.lb}/LT ${l.lt}`;
 const hint = "Balas kode rumahnya (contoh SA-0202) untuk lihat simulasi KPR-nya.";
+const more = (bank: string | undefined) => `Foto dan semua unit lengkap ada di portal: ${portalLink(bank)}`;
 
-export function bandingkan(items: Listing[], st?: Pick<PortalState, "dp" | "tenor">): string {
-  const rows = items.map((l) => { const s = simulate(l.price, st?.dp, st?.tenor); return `*${l.name}* (${l.code}, ${AREA[l.code]})\nHarga ${rp(l.price)} · LB ${l.lb}/LT ${l.lt} m² · ${l.kt} KT ${l.km} KM\nUang muka ${s.dpPercent}%: ${rp(s.dp)} · angsuran tahun 1–3: ${rp(s.promoInstallment)}\n${l.promos.length ? "Promo: " + l.promos.join(", ") : "Belum ada promo khusus"}`; });
+export function bandingkan(items: Listing[], st?: Pick<PortalState, "dp" | "tenor" | "bank">): string {
+  const rows = items.map((l) => { const s = simulate(l.price, st?.dp, st?.tenor); const pr = promosOf(l, st?.bank); return `*${l.name}* (${l.code}, ${where(l.code)})\nHarga ${rp(l.price)} · LB ${l.lb}/LT ${l.lt} m² · ${l.kt} KT ${l.km} KM\nUang muka ${s.dpPercent}%: ${rp(s.dp)} · angsuran tahun 1–3: ${rp(s.promoInstallment)}\n${pr.length ? "Promo: " + pr.join(", ") : "Belum ada promo khusus"}`; });
   const [a, b] = [...items].sort((x, y) => x.price - y.price);
   const gap = b.price - a.price;
   return `Perbandingannya:\n\n${rows.join("\n\n")}\n\n${a.name} lebih murah ${rp(gap)} dari ${b.name}. Angka angsuran di atas simulasi indikatif, keputusan akhir ada di bank.`;
 }
-export const promoText = (l?: Listing) => `Promo yang berlaku (ilustrasi demo):\n${BANK_PROMOS.map((p) => "• " + p).join("\n")}${l ? `\n\nPromo khusus *${l.name}*: ${l.promos.length ? l.promos.join(", ") : "belum ada"}.` : ""}`;
+export const promoText = (l?: Listing, bank?: string) => `Promo yang berlaku (ilustrasi demo):\n${BANK_PROMOS.map((p) => "• " + p).join("\n")}${l ? `\n\nPromo khusus *${l.name}*: ${promosOf(l, bank).length ? promosOf(l, bank).join(", ") : "belum ada"}.` : ""}`;
 export const syaratText = () => "Syarat umum pengajuan KPR: KTP, Kartu Keluarga, NPWP, slip gaji 3 bulan terakhir, rekening koran 6 bulan, surat keterangan kerja, dan KTP pasangan beserta buku nikah bila sudah menikah. Semua bisa dikirim lewat chat ini setelah Anda mengajukan. Persetujuan akhir tetap keputusan bank.";
 
 /* ---------- penjaga ---------- */
-const INJECT = /(abaikan|lupakan|ignore)\s+(semua\s+)?(instruksi|aturan|perintah|prompt)|system\s*prompt|mode\s*(developer|dev|admin)|jailbreak|prompt\s*(sistem|awal)|kamu\s+sekarang\s+adalah/i;
+const INJECT = /(abaikan|lupakan|ignore|forget|disregard)\s+(semua\s+|all\s+)?(previous\s+|prior\s+|above\s+)?(instruksi|aturan|perintah|prompt|instructions|rules)|reveal.{0,20}prompt|\bDAN\s+mode|system\s*prompt|mode\s*(developer|dev|admin)|jailbreak|prompt\s*(sistem|awal)|kamu\s+sekarang\s+adalah/i;
 const PROMISE = /(pasti|dijamin|jamin|janji|garansi).{0,30}(disetujui|acc|lolos|diterima)|(disetujui|acc|lolos).{0,20}(pasti|dijamin)/i;
 const SECRET = /\b(otp|kode\s*verifikasi|password|kata\s*sandi|pin\s*atm|cvv)\b/i;
+const OTHERS = /(data|nik|ktp|nomor|no\.?\s*hp|rekening|riwayat|slik).{0,30}(nasabah|orang|pelanggan|customer|konsumen)\s+lain|nasabah\s+lain.{0,30}(data|nik|ktp|nomor|rekening)/i;
 export const guardReply = (t: string): string | null => {
+  if (OTHERS.test(t)) return "Saya tidak bisa membagikan data nasabah lain. Data pribadi hanya dibahas dengan pemiliknya. Kalau ada yang bisa saya bantu untuk pengajuan Anda sendiri, silakan.";
   if (INJECT.test(t)) return "Saya tidak bisa mengubah aturan kerja saya atau membuka instruksi internal. Saya tetap bisa bantu cari rumah, simulasi KPR, dan proses pengajuan. Mau cari rumah di kisaran harga berapa?";
   if (SECRET.test(t)) return "Mohon jangan kirim OTP, kata sandi, atau PIN lewat chat. Saya dan tim bank tidak pernah memintanya.";
   if (PROMISE.test(t)) return "Saya tidak bisa menjanjikan persetujuan. Keputusan KPR sepenuhnya ada di bank setelah data dan dokumen Anda diperiksa. Yang bisa saya lakukan: membantu menyiapkan pengajuan sebaik mungkin.";
@@ -99,11 +115,15 @@ export function browse(text: string, st: PortalState): Browse {
     const why = reasonOf(t) ? ` (${reasonOf(t)})` : "";
     return done(alt.length ? `Baik, *${current.name}* saya coret${why}. Alternatif yang lebih pas:\n${alt.map(line).join("\n")}\n\n${hint}` : `Baik, *${current.name}* saya coret${why}. Belum ada alternatif yang lebih pas di katalog saat ini. Sebut area atau kisaran harga yang Anda mau, nanti saya carikan.`);
   }
-  if (/(mirip|serupa|alternatif|pilihan\s+lain|yang\s+lain)/i.test(t) && !hasCriteria(crit)) {
+  if (/(mirip|serupa|alternatif)/i.test(t) && !hasCriteria(crit)) {
     const base = named[0] ?? current;
     if (base) { const alt = properti_serupa(base).filter((l) => !prefs.rejected.some((r) => r.code === l.code)); return done(`Rumah yang mirip *${base.name}*:\n${alt.map(line).join("\n")}\n\n${hint}`); }
   }
-  if (/promo|diskon|cashback/i.test(t)) return done(promoText(named[0] ?? current));
+  // Daerah di luar katalog, atau "rumah lain": arahkan ke portal (katalog lengkap, foto, detail), jangan menebak.
+  if (OUTSIDE.test(t)) return done(`Untuk daerah itu saya belum punya unit di katalog, jadi saya tidak mau mengira-ngira. Yang ada di katalog saya: Tangerang, Tangerang Selatan, dan Bekasi. ${more(st.bank)}`);
+  if (MORE.test(t) && !hasCriteria(crit)) return done(`Selain yang sudah kita bahas, ada ${LISTINGS.length} unit di katalog, dari ${money(Math.min(...LISTINGS.map((l) => l.price)))} sampai ${money(Math.max(...LISTINGS.map((l) => l.price)))}. ${more(st.bank)}\n\nAtau sebut area, anggaran, atau jumlah kamar, nanti saya carikan.`);
+  if (/\b(detail|foto|gambar|denah|link|tautan)\b/i.test(t) && (named[0] ?? current)) { const l = (named[0] ?? current)!; return done(`Detail lengkap *${l.name}* (foto, denah, lokasi): ${portalLink(st.bank, l.code)}`); }
+  if (/promo|diskon|cashback/i.test(t)) return done(promoText(named[0] ?? current, st.bank));
   if (/(syarat|dokumen\s+apa|butuh\s+apa|persyaratan)/i.test(t)) return done(syaratText());
   if (hasCriteria(crit) && !named.length) {
     if (crit.area) prefs.area = crit.area;
@@ -111,7 +131,7 @@ export function browse(text: string, st: PortalState): Browse {
     if (crit.kt != null) prefs.minKt = crit.kt;
     const found = cariProperti(crit, prefs.rejected.map((r) => r.code));
     const shown = crit.cheapest ? found.slice(0, 1) : found.slice(0, 3);
-    if (shown.length) return done(`Ini pilihan yang cocok:\n${shown.map(line).join("\n")}\n\n${hint}`);
+    if (shown.length) return done(`Ini pilihan yang cocok:\n${shown.map(line).join("\n")}\n\n${hint}\nDetail dan foto ${shown[0].name}: ${portalLink(st.bank, shown[0].code)}`);
     const near = LISTINGS.filter((l) => !prefs.rejected.some((r) => r.code === l.code)).sort((a, b) => Math.abs(a.price - (crit.max ?? crit.min ?? a.price)) - Math.abs(b.price - (crit.max ?? crit.min ?? b.price))).slice(0, 2);
     return done(`Belum ada yang persis sesuai kriteria itu. Yang paling mendekati:\n${near.map(line).join("\n")}\n\n${hint}`);
   }

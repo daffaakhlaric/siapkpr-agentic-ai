@@ -27,7 +27,7 @@ test("kunci sesi tersimpan terenkripsi dan dipulihkan", async () => {
   await a.connect();
   await sockets[0].auth.keys.set({ session: { x: { k: "kunci-1" } } });
   sockets[0].ev.emit("creds.update", {});
-  await tick();
+  await new Promise((r) => setTimeout(r, 150));
   assert.ok(store.peek() && !store.peek()!.includes("rahasia-sesi") && !store.peek()!.includes("kunci-1"));
   const b = new BaileysTransport(lib, store);
   await b.connect();
