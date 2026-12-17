@@ -21,7 +21,7 @@ export interface LiveClient {
 export type StepResult = { kirim: string; sent_at: number; baca_ms: number | null; ketik_ms: number | null; balasan: { ms: number; text: string }[]; ganda: number };
 export type Result = { id: string; judul: string; lulus: boolean; masalah: string[]; langkah: StepResult[] };
 
-export async function runScenario(sc: Scenario, c: LiveClient, g: Guard, to: string, quietMs = 8000, maxWaitMs = 60_000): Promise<Result> {
+export async function runScenario(sc: Scenario, c: LiveClient, g: Guard, to: string, quietMs = 25_000, maxWaitMs = 120_000): Promise<Result> {
   const masalah: string[] = [], langkah: StepResult[] = [];
   for (const st of sc.langkah) {
     const sentAt = await (async () => { await g.beforeSend(to); return c.send(to, st.kirim); })();
