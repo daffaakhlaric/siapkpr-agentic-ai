@@ -79,7 +79,7 @@ export async function handlePortalEntry(store: AgentStore, msg: Inbound, now: Da
   await store.audit({ actor: "agen", lead_id: lead, action_id: null, kind: "opt_in", body: null, reason: BANKS[bank].source, result: `nasabah memulai percakapan dari portal (${listing.code})` });
   if (!(await store.insertMessage({ lead_id: lead, direction: "in", author: "customer", body: msg.text, status: "diterima", wa_id: msg.wa_id, action_id: null, at: now.toISOString() }))) return true;
   await say(store, lead, `portal-house:${lead}`, houseText(listing, bank), now);
-  await say(store, lead, `portal-sim:${lead}`, simText(listing, state), now);
+  await say(store, lead, `portal-sim:${lead}`, simText(listing, state), new Date(now.getTime() + 1));
   return true;
 }
 
@@ -120,7 +120,7 @@ export async function handlePortalText(store: AgentStore, c: Customer, msg: Inbo
   if (st.stage === "rumah") {
     if (picked && picked.code !== st.code && !asksAbout) {
       await store.saveProspect({ ...p, project: picked.name, portal: { ...st, code: picked.code, sim: simSnapshot(picked, st, now) } });
-      if (live) { await say(store, lead, `portal-house:${lead}:${msg.wa_id}`, houseText(picked, st.bank ?? "bri"), now); await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(picked, st), now); }
+      if (live) { await say(store, lead, `portal-house:${lead}:${msg.wa_id}`, houseText(picked, st.bank ?? "bri"), now); await say(store, lead, `portal-sim:${lead}:${msg.wa_id}`, simText(picked, st), new Date(now.getTime() + 1)); }
       return "answered";
     }
     if (APPLY.test(text) && text.length <= 40 && !browse(text, st)) {

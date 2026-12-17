@@ -493,3 +493,16 @@ test("prospek portal: keluhan dan pesan aneh tidak mematikan agen; keluhan tetap
   assert.match(out, /Mohon maaf atas ketidaknyamanannya/);
   assert.match(out, /Bumi Cendana/, "setelah keluhan agen masih menjawab pertanyaan rumah");
 });
+
+test("ganti rumah lewat kode: sapaan rumah dikirim sebelum simulasi (urutan pasti)", async () => {
+  const { store, t, tick, flush } = await world();
+  await handlePortalEntry(store, msg("kode KI-0181, saya mau ajukan KPR BTN"), tick());
+  await flush();
+  const before = t.sent.length;
+  await handleInbound(store, msg("SA-0202"), tick(), {});
+  await flush();
+  const got = t.sent.slice(before).map((m) => m.text);
+  assert.equal(got.length, 2);
+  assert.match(got[0], /Terima kasih sudah tertarik dengan \*Griya Samara\*/);
+  assert.match(got[1], /simulasi KPR-nya/);
+});
