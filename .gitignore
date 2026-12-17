@@ -41,3 +41,7 @@ deploy/
 
 # hasil simulasi (npm run sim:dokumen)
 /.sim/
+
+# penguji WhatsApp (sesi tertaut dan hasil uji)
+/.wa-live/
+/tests/wa-live/hasil/
