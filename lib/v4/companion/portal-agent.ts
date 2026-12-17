@@ -51,7 +51,7 @@ export function parseCriteria(text: string): Criteria {
     else if (/(sekitar|kisaran|around|±)\s*(rp\.?)?\s*$/.test(before)) { c.min = v * 0.85; c.max = v * 1.15; }
     else c.max = v;
   }
-  const area = /tangerang\s*selatan|tangsel/.test(t) ? "tangerang selatan" : ["gading serpong", "serpong", "bsd", "cisauk", "cibubur", "tigaraksa", "pagedangan", "bekasi", "tangerang"].find((a) => t.includes(a));
+  const area = /tangerang\s*selatan|tangsel/.test(t) ? "tangerang selatan" : ["gading serpong", "serpong", "bsd", "cisauk", "cibubur", "tigaraksa", "pagedangan", "bekasi", "tangerang"].find((a) => new RegExp("(?<![a-z])" + a + "(?![a-z])").test(t));
   if (area) c.area = area;
   const kt = /(\d)\s*(?:kt|kamar\s*tidur)/.exec(t);
   if (kt) c.kt = Number(kt[1]);
@@ -108,16 +108,31 @@ export function browse(text: string, st: PortalState): Browse {
   const named = codesIn(t);
   const crit = parseCriteria(t);
   const done = (reply: string): Browse => ({ reply, prefs });
-  if (named.length >= 2 && /(banding|beda|vs|versus|lebih\s+(bagus|baik|murah)|pilih\s+mana)/i.test(t)) return done(bandingkan(named.slice(0, 3), st));
-  if (REJECT.test(t) && current) {
-    prefs.rejected.push({ code: current.code, ...(reasonOf(t) ? { reason: reasonOf(t) } : {}) });
-    const alt = properti_serupa(current, 6).filter((l) => !prefs.rejected.some((r) => r.code === l.code)).filter((l) => (reasonOf(t) === "terlalu mahal" ? l.price < current.price : reasonOf(t) === "terlalu kecil" ? l.lb > current.lb : true)).slice(0, 3);
-    const why = reasonOf(t) ? ` (${reasonOf(t)})` : "";
-    return done(alt.length ? `Baik, *${current.name}* saya coret${why}. Alternatif yang lebih pas:\n${alt.map(line).join("\n")}\n\n${hint}` : `Baik, *${current.name}* saya coret${why}. Belum ada alternatif yang lebih pas di katalog saat ini. Sebut area atau kisaran harga yang Anda mau, nanti saya carikan.`);
+  const listOf = (codes?: string[]) => (codes ?? []).map((c) => LISTINGS.find((l) => l.code === c)).filter((l): l is Listing => !!l);
+  const shownNow = (ls: Listing[]) => { prefs.lastShown = ls.map((l) => l.code); };
+  if (named.length >= 2 && /(banding|beda|vs|versus|lebih\s+(bagus|baik|murah)|pilih\s+mana)/i.test(t)) { shownNow(named.slice(0, 3)); return done(bandingkan(named.slice(0, 3), st)); }
+  if (REJECT.test(t) && (current || prefs.lastShown?.length)) {
+    // "kemahalan" merujuk ke rumah yang terakhir dibahas (hasil cari atau banding), bukan selalu rumah awal.
+    const ref = listOf(st.prefs?.lastShown).length ? listOf(st.prefs?.lastShown) : [current!];
+    const reason = reasonOf(t);
+    for (const l of ref) if (!prefs.rejected.some((r) => r.code === l.code)) prefs.rejected.push({ code: l.code, ...(reason ? { reason } : {}) });
+    const skip = new Set(prefs.rejected.map((r) => r.code));
+    const lowest = Math.min(...ref.map((l) => l.price)), widest = Math.max(...ref.map((l) => l.lb));
+    let alt = LISTINGS.filter((l) => !skip.has(l.code));
+    if (reason === "terlalu mahal") alt = alt.filter((l) => l.price < lowest).sort((a, b) => b.price - a.price);
+    else if (reason === "terlalu kecil") alt = alt.filter((l) => l.lb > widest).sort((a, b) => a.price - b.price);
+    else if (reason === "terlalu jauh") alt = alt.filter((l) => ref.every((r) => PLACE[r.code].kota !== PLACE[l.code].kota)).sort((a, b) => a.price - b.price);
+    else alt = properti_serupa(ref[0], 6).filter((l) => !skip.has(l.code));
+    alt = alt.slice(0, 3);
+    if (reason === "terlalu mahal") prefs.maxPrice = lowest - 1;
+    const names = ref.map((l) => "*" + l.name + "*").join(" dan ");
+    const why = reason ? ` (${reason})` : "";
+    if (alt.length) { shownNow(alt); return done(`Baik, ${names} saya coret${why}. Alternatif yang lebih pas:\n${alt.map(line).join("\n")}\n\n${hint}`); }
+    return done(`Baik, ${names} saya coret${why}. Di katalog saya belum ada yang lebih pas dari itu${reason === "terlalu mahal" ? ` (yang paling terjangkau ${money(Math.min(...LISTINGS.map((l) => l.price)))})` : ""}. Sebut kisaran anggaran atau area yang Anda mau, nanti saya carikan. ${more(st.bank)}`);
   }
   if (/(mirip|serupa|alternatif)/i.test(t) && !hasCriteria(crit)) {
     const base = named[0] ?? current;
-    if (base) { const alt = properti_serupa(base).filter((l) => !prefs.rejected.some((r) => r.code === l.code)); return done(`Rumah yang mirip *${base.name}*:\n${alt.map(line).join("\n")}\n\n${hint}`); }
+    if (base) { const alt = properti_serupa(base).filter((l) => !prefs.rejected.some((r) => r.code === l.code)); shownNow(alt); return done(`Rumah yang mirip *${base.name}*:\n${alt.map(line).join("\n")}\n\n${hint}`); }
   }
   // Daerah di luar katalog, atau "rumah lain": arahkan ke portal (katalog lengkap, foto, detail), jangan menebak.
   if (OUTSIDE.test(t)) return done(`Untuk daerah itu saya belum punya unit di katalog, jadi saya tidak mau mengira-ngira. Yang ada di katalog saya: Tangerang, Tangerang Selatan, dan Bekasi. ${more(st.bank)}`);
@@ -131,6 +146,7 @@ export function browse(text: string, st: PortalState): Browse {
     if (crit.kt != null) prefs.minKt = crit.kt;
     const found = cariProperti(crit, prefs.rejected.map((r) => r.code));
     const shown = crit.cheapest ? found.slice(0, 1) : found.slice(0, 3);
+    if (shown.length) shownNow(shown);
     if (shown.length) return done(`Ini pilihan yang cocok:\n${shown.map(line).join("\n")}\n\n${hint}\nDetail dan foto ${shown[0].name}: ${portalLink(st.bank, shown[0].code)}`);
     const near = LISTINGS.filter((l) => !prefs.rejected.some((r) => r.code === l.code)).sort((a, b) => Math.abs(a.price - (crit.max ?? crit.min ?? a.price)) - Math.abs(b.price - (crit.max ?? crit.min ?? b.price))).slice(0, 2);
     return done(`Belum ada yang persis sesuai kriteria itu. Yang paling mendekati:\n${near.map(line).join("\n")}\n\n${hint}`);

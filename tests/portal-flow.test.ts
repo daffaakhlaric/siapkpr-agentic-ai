@@ -451,3 +451,17 @@ test("agen demo T1: jelajah lewat chat, tolak + alasan, ganti rumah dengan konfi
   assert.equal(p.project, "Bumi Cendana");
   assert.match(t.sent.map((m) => m.text).join("\n"), /Sudah saya ganti ke \*Bumi Cendana\*/);
 });
+
+test("prospek portal: 'kamu bot?' dan minta petugas dijawab atas nama bank, bukan program SiapKPR", async () => {
+  const { store, t, tick, flush } = await world();
+  await handlePortalEntry(store, msg("kode KI-0181, saya mau ajukan KPR BTN"), tick());
+  await flush();
+  await handleInbound(store, msg("kamu bot ya?"), tick(), {});
+  await flush();
+  await handleInbound(store, msg("saya mau bicara dengan petugas"), tick(), {});
+  await flush();
+  const out = t.sent.map((m) => m.text).join("\n");
+  assert.match(out, /asisten digital KPR Bank BTN, bukan manusia/);
+  assert.match(out, /sambungkan ke tim Bank BTN/);
+  assert.doesNotMatch(out, /progres program|tim SiapKPR/);
+});

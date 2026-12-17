@@ -78,7 +78,7 @@ export const short = (n: number) => (n >= 1e9 ? "Rp " + (n / 1e9).toLocaleString
 /** Tahap percakapan dari portal. Tahap KTP, SLIK, profil, dan dokumen mengikuti onboarding yang sudah ada; di sini hanya yang khusus KPR. */
 export type PortalStage = "rumah" | "berjalan" | "penghasilan" | "dokumen" | "ditolak" | "persetujuan" | "sp3k" | "akad" | "selesai";
 /** Preferensi nasabah yang dicatat agen selama menjelajah rumah. */
-export type PortalPrefs = { area?: string; maxPrice?: number; minKt?: number; rejected: { code: string; reason?: string }[]; pendingSwitch?: string };
+export type PortalPrefs = { area?: string; maxPrice?: number; minKt?: number; rejected: { code: string; reason?: string }[]; pendingSwitch?: string; /** rumah yang terakhir dibahas (hasil cari, banding, serupa); "kemahalan" merujuk ke sini */ lastShown?: string[] };
 export type PortalState = {
   code: string;
   /** bank portal asal pengajuan; kosong = BRI (data lama) */

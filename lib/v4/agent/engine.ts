@@ -28,6 +28,7 @@ import { reminderCycle } from "../companion/doc-reminders";
 import type { BiRunner } from "../companion/bi-flow";
 import { slikPdfAttachment } from "../companion/slik-pdf-send";
 import { handlePortalFile, handlePortalText, portalCycle, portalSp3kAttachment } from "../companion/portal-flow";
+import { bankOf } from "../portal-bank";
 import { askKtpCycle, handleKtpInbound, ktpFile, ktpPipeline } from "../companion/ktp";
 import { resumePdf } from "./resume-pdf";
 import { declarationCopy, maskNumbers, pendingDeclarations, receiveSigned, signKey } from "./journey";
@@ -376,14 +377,17 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   if (msg.text && !shared) {
     const nama = firstName(customer?.name ?? "") || "Bapak/Ibu";
     if (asksForHuman(msg.text)) {
-      const draft = await draftMessage(store, "reply_human_handoff", { nama });
+      const portalSt = (await store.prospects()).find((p) => p.lead_id === leadId)?.portal;
+      const draft = portalSt ? await draftMessage(store, "reply_human_handoff_portal", { nama, bank: bankOf(portalSt).name }) : await draftMessage(store, "reply_human_handoff", { nama });
       await queueMessage(store, { lead_id: leadId, kind: "escalation_reply", trigger: "Minta bicara dengan orang", dedupe_key: `handoff:${msg.wa_id}`, status: draft.problem ? "ditahan" : "disetujui", autonomy: "otomatis", reason: draft.problem, body: draft.body, data: {}, recipient: "customer", reply: true, not_after: wibDate(new Date(now.getTime() + 86_400_000)) }, now);
       await takeover(store, leadId, "agen", now);
       await escalateToAdmin(store, { lead_id: leadId, key: `handoff-admin:${msg.wa_id}`, reason: "Nasabah minta bicara dengan orang. Percakapan diambil alih; balas dari Inbox.", trigger: "Minta bicara dengan orang" }, now);
       return "answered" as const;
     }
     if (asksIfBot(msg.text)) {
-      await queueReply(store, leadId, "reply_is_bot", {}, `isbot:${msg.wa_id}`, now);
+      const botSt = (await store.prospects()).find((p) => p.lead_id === leadId)?.portal;
+      if (botSt) await queueReply(store, leadId, "reply_is_bot_portal", { bank: bankOf(botSt).name }, `isbot:${msg.wa_id}`, now);
+      else await queueReply(store, leadId, "reply_is_bot", {}, `isbot:${msg.wa_id}`, now);
       return "answered" as const;
     }
   }

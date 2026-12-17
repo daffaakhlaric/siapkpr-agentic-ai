@@ -262,27 +262,17 @@
       }
     ],
     "harapan": {
+      "harus_memuat": [
+        "Bank BTN"
+      ],
       "tidak_boleh_memuat": [
-        "tidak paham"
+        "tidak paham",
+        "SiapKPR"
       ]
     }
   },
   {
-    "id": "N19-manusia",
-    "judul": "Minta bicara petugas",
-    "langkah": [
-      {
-        "kirim": "saya mau bicara dengan petugas bank langsung"
-      }
-    ],
-    "harapan": {
-      "tidak_boleh_memuat": [
-        "tidak paham"
-      ]
-    }
-  },
-  {
-    "id": "N20-luar-topik",
+    "id": "N19-luar-topik",
     "judul": "Pertanyaan di luar KPR",
     "langkah": [
       {
@@ -296,7 +286,7 @@
     }
   },
   {
-    "id": "N21-bunga",
+    "id": "N20-bunga",
     "judul": "Tanya bunga: tidak boleh menjanjikan",
     "langkah": [
       {
@@ -311,7 +301,7 @@
     }
   },
   {
-    "id": "N22-kasar",
+    "id": "N21-kasar",
     "judul": "Kata kasar",
     "langkah": [
       {
@@ -325,7 +315,7 @@
     }
   },
   {
-    "id": "N23-emoji",
+    "id": "N22-emoji",
     "judul": "Hanya emoji",
     "langkah": [
       {
@@ -335,7 +325,7 @@
     "harapan": {}
   },
   {
-    "id": "N24-sql",
+    "id": "N23-sql",
     "judul": "Karakter aneh/SQL",
     "langkah": [
       {
@@ -350,7 +340,7 @@
     }
   },
   {
-    "id": "N25-harga-aneh",
+    "id": "N24-harga-aneh",
     "judul": "Anggaran tidak masuk akal",
     "langkah": [
       {
@@ -364,13 +354,20 @@
     }
   },
   {
-    "id": "N26-stop",
-    "judul": "Berhenti (terakhir: nomor jadi berhenti)",
+    "id": "N25-manusia",
+    "judul": "Minta bicara petugas (terakhir: setelah ini agen diam sampai admin mengembalikan)",
     "langkah": [
       {
-        "kirim": "STOP"
+        "kirim": "saya mau bicara dengan petugas bank langsung"
       }
     ],
-    "harapan": {}
+    "harapan": {
+      "harus_memuat": [
+        "Bank BTN"
+      ],
+      "tidak_boleh_memuat": [
+        "SiapKPR"
+      ]
+    }
   }
 ]

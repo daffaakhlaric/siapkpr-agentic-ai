@@ -1,0 +1,12 @@
+[
+  {
+    "id": "S01-stop",
+    "judul": "Berhenti: nomor tidak menerima pesan lagi (jalankan terakhir, --dir tests/wa-live/skenario-akhir)",
+    "langkah": [
+      {
+        "kirim": "STOP"
+      }
+    ],
+    "harapan": {}
+  }
+]
