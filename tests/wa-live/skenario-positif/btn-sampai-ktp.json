@@ -1,0 +1,10 @@
+[
+  { "id": "P01-masuk", "judul": "Masuk dari portal BTN dengan unit mahal (Kirana 750 jt)", "langkah": [{ "kirim": "Halo Jennie, saya tertarik Kirana Residence (Cluster Arumdalu, Rp 750 jt, kode KI-0181). Saya mau ajukan KPR BTN.", "balasan_min": 2 }], "harapan": { "harus_memuat": ["Bank BTN", "Kirana Residence", "Angsuran"], "tidak_boleh_memuat": ["Bank BRI"] } },
+  { "id": "P02-kemahalan", "judul": "Unit terlalu mahal, minta yang lebih murah", "langkah": [{ "kirim": "kayaknya kemahalan buat saya, ada yang lebih murah?" }], "harapan": { "harus_memuat": ["saya coret", "Alternatif"] } },
+  { "id": "P03-ganti-unit", "judul": "Ganti ke unit lebih murah lewat kode (Griya Samara 400 jt)", "langkah": [{ "kirim": "SA-0202", "balasan_min": 2 }], "harapan": { "harus_memuat": ["Griya Samara", "Angsuran"] } },
+  { "id": "P04-promo", "judul": "Tanya promo unit yang dipilih", "langkah": [{ "kirim": "promonya apa aja?" }], "harapan": { "harus_memuat": ["Diskon 5% unit ready"], "tidak_boleh_memuat": ["BRI"] } },
+  { "id": "P05-simulasi", "judul": "Ubah DP dan tenor", "langkah": [{ "kirim": "kalau DP 20%, tenor 15 tahun gimana?" }], "harapan": { "harus_memuat": ["Uang muka 20%", "15 tahun"] } },
+  { "id": "P06-syarat", "judul": "Tanya syarat dokumen", "langkah": [{ "kirim": "syaratnya apa aja ya?" }], "harapan": { "harus_memuat": ["slip gaji", "keputusan bank"] } },
+  { "id": "P07-banding", "judul": "Bandingkan dengan unit lain", "langkah": [{ "kirim": "bandingkan SA-0202 dan AN-0209" }], "harapan": { "harus_memuat": ["Griya Samara", "Puri Anggrek", "lebih murah"] } },
+  { "id": "P08-ajukan", "judul": "Tertarik lalu AJUKAN: agen meminta foto KTP untuk cek SLIK (penguji berhenti di sini)", "langkah": [{ "kirim": "AJUKAN" }], "harapan": { "harus_memuat": ["KTP", "SLIK"] } }
+]
