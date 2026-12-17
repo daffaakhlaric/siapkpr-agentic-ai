@@ -73,6 +73,7 @@ test("BTN: promo memakai nama BTN, link ke portalbtn; daerah di luar katalog dan
   assert.match(promo, /Promo KPR BTN/); assert.doesNotMatch(promo, /BRI/);
   const out = browse("ada rumah di Jakarta Selatan?", btn)!.reply;
   assert.match(out, /portalbtn/); assert.match(out, /tidak mau mengira-ngira/);
+  assert.equal(browse("cuaca besok di Jakarta gimana?", btn), null, "kota tanpa maksud cari rumah bukan permintaan rumah");
   const lain = browse("ada rumah lain?", btn)!.reply;
   assert.match(lain, /9 unit/); assert.match(lain, /https:\/\/dashboard\.siapkpr\.com\/portalbtn\b/);
   assert.match(browse("minta link detailnya", btn)!.reply, /portalbtn#\/rumah\/anggrek/);

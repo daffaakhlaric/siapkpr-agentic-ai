@@ -479,6 +479,10 @@ test("prospek portal: keluhan dan pesan aneh tidak mematikan agen; keluhan tetap
   assert.ok(store.actionRows.some((a) => a.dedupe_key?.startsWith("esc:") || a.kind === ("escalation" as never)), "admin diberi tahu");
   await handleInbound(store, msg("😀😀😀"), tick(), {});
   await flush();
+  await handleInbound(store, msg("halo selamat pagi"), tick(), {});
+  await flush();
+  assert.doesNotMatch(t.sent.map((m) => m.text).join("\n"), /menabung|program/i, "tidak memakai templat program SiapKPR");
+  assert.match(t.sent.map((m) => m.text).join("\n"), /asisten KPR Bank BTN/);
   assert.equal((await store.consent(l))?.paused, false);
   await handleInbound(store, msg("jangan hubungi saya lagi, ini mengganggu"), tick(), {});
   assert.equal((await store.consent(l))?.paused, true, "permintaan jangan dihubungi tetap menghentikan agen");

@@ -471,6 +471,15 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
     await queueReply(store, leadId, template, { nama: firstName(customer!.name), ...vars }, `answer:${msg.wa_id}`, now, answer.autonomy === "usulan");
     return "answered" as const;
   };
+  // Prospek portal KPR: pesan yang tidak ditangani alur portal/pengetahuan dijawab atas nama bank, bukan dengan templat program menabung SiapKPR.
+  // Keluhan dan pesan di luar jangkauan tidak mematikan agen; "jangan hubungi", OJK, dan penipuan tetap menghentikan (alur lama di bawah).
+  const portalProspect = canAnswer && !shared && !HARD_COMPLAINT.test(msg.text ?? "") && !["ack", "relief", "stop"].includes(intent) && !yes ? (await store.prospects()).find((p) => p.lead_id === leadId)?.portal : undefined;
+  if (portalProspect) {
+    const bank = bankOf(portalProspect).name;
+    if (intent === "greeting") return say("reply_greeting_portal", { bank });
+    if (intent === "complaint") await escalateToAdmin(store, { lead_id: leadId, key: `esc:${msg.wa_id}`, reason: "Keluhan nasabah portal. Agen tetap aktif; tinjau percakapan di Inbox.", trigger: "Pesan masuk", body: await conversationSummary(store, leadId) }, now);
+    return say(intent === "complaint" ? "reply_complaint_portal" : "reply_outofscope_portal", { bank });
+  }
   // "ok/ya/siap": jawaban atas pertanyaan agen sebelumnya, lalu langkah berikutnya. Tanpa keduanya tidak dibalas.
   if ((intent === "ack" || yes) && canAnswer) return acknowledge(store, customer!, msg, now, answer.autonomy === "usulan", yes);
   if (intent === "ack") return "recorded" as const;
@@ -535,17 +544,6 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
       return "answered" as const;
     }
   }
-  // Prospek portal KPR yang sedang menjelajah: keluhan atau pesan di luar jangkauan tidak mematikan agen. Keluhan tetap diteruskan ke admin;
-  // yang menghentikan agen hanya minta bicara dengan petugas dan STOP (ditangani lebih awal).
-  // Permintaan jangan dihubungi, laporan ke OJK, atau tuduhan penipuan tetap menghentikan agen dan diteruskan ke admin.
-  const hard = /jangan\s+(hubungi|kirim|ganggu)|ganggu|lapor|\bojk\b|penipu|tipu|spam/i.test(msg.text ?? "");
-  const portalSt = !shared && !hard && intent !== "relief" ? (await store.prospects()).find((p) => p.lead_id === leadId)?.portal : undefined;
-  if (portalSt) {
-    const bank = bankOf(portalSt).name;
-    if (intent === "complaint") await escalateToAdmin(store, { lead_id: leadId, key: `esc:${msg.wa_id}`, reason: "Keluhan nasabah portal. Agen tetap aktif; tinjau percakapan di Inbox.", trigger: "Pesan masuk", body: await conversationSummary(store, leadId) }, now);
-    await queueReply(store, leadId, intent === "complaint" ? "reply_complaint_portal" : "reply_outofscope_portal", { bank }, `portal-esc:${msg.wa_id}`, now);
-    return "answered" as const;
-  }
   // Keluhan, keringanan, atau nomor bersama: serahkan ke admin dan hentikan agen untuk nasabah ini.
   const reason = intent === "relief" ? "Minta keringanan atau ubah jadwal." : intent === "complaint" ? "Keluhan nasabah." : shared ? "Nomor ini dipakai lebih dari satu nasabah." : "Pesan di luar kemampuan agen.";
   await escalateToAdmin(store, { lead_id: leadId, key: `esc:${msg.wa_id}`, reason, trigger: "Pesan masuk", body: await conversationSummary(store, leadId) }, now);
@@ -555,6 +553,8 @@ export async function handleInbound(store: AgentStore, msg: Inbound, now: Date, 
   return "escalated" as const;
 }
 
+/** Permintaan jangan dihubungi, laporan ke OJK, atau tuduhan penipuan tetap menghentikan agen dan diteruskan ke admin. */
+const HARD_COMPLAINT = /jangan\s+(hubungi|kirim|ganggu)|ganggu|lapor|\bojk\b|penipu|tipu|spam/i;
 const PROMO = /promo|diskon|potongan harga|cashback|voucher|gratis|bonus/i;
 
 /** Pesan agen terakhir ke nasabah (≤ 72 jam) yang meminta jawaban: perpanjangan persetujuan atau tawaran jadwal baru. */

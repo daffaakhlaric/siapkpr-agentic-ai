@@ -19,6 +19,8 @@ const bankName = (bank: string | undefined) => (bank === "btn" ? "BTN" : "BRI");
 const promosOf = (l: Listing, bank: string | undefined) => l.promos.map((p) => p.replace(/\bBRI\b/g, bankName(bank)));
 /** Kota/daerah yang tidak ada di katalog: agen mengarahkan ke portal, bukan menebak. */
 const OUTSIDE = /\b(jakarta|depok|bogor|bandung|surabaya|yogya|jogja|semarang|medan|bali|makassar|karawang|cikarang|sentul|malang|palembang|batam|solo|lampung|banten|jawa\s*(tengah|timur|barat))\b/i;
+/** Kata yang menandakan pertanyaan soal rumah; nama kota saja ("cuaca di Jakarta") bukan permintaan rumah. */
+const PROPERTY = /rumah|rmh|unit|properti|perumahan|cluster|apartemen|kpr|beli|cari|tinggal|lokasi|area|daerah|wilayah|dekat|ada\s+di/i;
 const MORE = /(rumah|unit|properti|pilihan)\s+(yang\s+)?lain|lainnya|lihat\s+semua|semua\s+(rumah|unit|properti)|katalog|daftar\s+(rumah|unit)|ada\s+apa\s+saja|punya\s+apa/i;
 /** Rumah dengan harga sampai batas ini dianggap subsidi di demo. */
 export const SUBSIDI_MAX = 200_000_000;
@@ -135,7 +137,7 @@ export function browse(text: string, st: PortalState): Browse {
     if (base) { const alt = properti_serupa(base).filter((l) => !prefs.rejected.some((r) => r.code === l.code)); shownNow(alt); return done(`Rumah yang mirip *${base.name}*:\n${alt.map(line).join("\n")}\n\n${hint}`); }
   }
   // Daerah di luar katalog, atau "rumah lain": arahkan ke portal (katalog lengkap, foto, detail), jangan menebak.
-  if (OUTSIDE.test(t)) return done(`Untuk daerah itu saya belum punya unit di katalog, jadi saya tidak mau mengira-ngira. Yang ada di katalog saya: Tangerang, Tangerang Selatan, dan Bekasi. ${more(st.bank)}`);
+  if (OUTSIDE.test(t) && PROPERTY.test(t)) return done(`Untuk daerah itu saya belum punya unit di katalog, jadi saya tidak mau mengira-ngira. Yang ada di katalog saya: Tangerang, Tangerang Selatan, dan Bekasi. ${more(st.bank)}`);
   if (MORE.test(t) && !hasCriteria(crit)) return done(`Selain yang sudah kita bahas, ada ${LISTINGS.length} unit di katalog, dari ${money(Math.min(...LISTINGS.map((l) => l.price)))} sampai ${money(Math.max(...LISTINGS.map((l) => l.price)))}. ${more(st.bank)}\n\nAtau sebut area, anggaran, atau jumlah kamar, nanti saya carikan.`);
   if (/\b(detail|foto|gambar|denah|link|tautan)\b/i.test(t) && (named[0] ?? current)) { const l = (named[0] ?? current)!; return done(`Detail lengkap *${l.name}* (foto, denah, lokasi): ${portalLink(st.bank, l.code)}`); }
   if (/promo|diskon|cashback/i.test(t)) return done(promoText(named[0] ?? current, st.bank));
